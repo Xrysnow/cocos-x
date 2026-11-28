@@ -18,9 +18,12 @@ class DeviceRegistry;
 class FrameBuilder;
 }
 
+/** Opaque ID for one controller connection. */
 enum class DeviceId : std::uint32_t {};
+/** Feedback submission ID carried by its completion event. */
 enum class CommandId : std::uint32_t {};
 
+/** Logical button positions shared by controller layouts. Query label() for display text. */
 enum class Button : std::uint8_t {
     South, East, West, North, Back, Guide, Start, LeftStick, RightStick,
     LeftShoulder, RightShoulder, DpadUp, DpadDown, DpadLeft, DpadRight,
@@ -28,20 +31,28 @@ enum class Button : std::uint8_t {
     Misc2, Misc3, Misc4, Misc5, Misc6
 };
 
+/** Logical stick and trigger axes after applying the controller mapping. */
 enum class Axis { LeftX, LeftY, RightX, RightY, LeftTrigger, RightTrigger };
+/** Acceleration or angular velocity, for the whole controller or an individual grip. */
 enum class Sensor { Accel, Gyro, AccelLeft, GyroLeft, AccelRight, GyroRight };
+/** Left or right side of a controller. */
 enum class Side { Left, Right };
+/** Input or feedback capability advertised by the current route. */
 enum class Feature {
     BodyRumble, TriggerRumble, MonoLed, RgbLed, PlayerLights, AdaptiveLeft, AdaptiveRight, BodyHaptics
 };
+/** Cause of a published transition, including synthetic focus and resynchronization changes. */
 enum class Reason {
     Physical, Connect, Disconnect, FocusLost, FocusGained, Remap, Resync, Configuration, Command
 };
+/** Synchronous query or submission error. None means the operation succeeded. */
 enum class Error {
     None, Unsupported, Disconnected, Busy, PermissionDenied, InvalidArgument,
     NoMapping, BackendFailure, QueueFull, StaleFrame
 };
+/** Source of an event timestamp, from host receipt to a calibrated device clock. */
 enum class TimeQuality { ReceiveOnly, ConvertedOS, CalibratedDevice };
+/** Controller family reported by the primary input endpoint. */
 enum class GamepadType : std::uint8_t {
     Unknown, XboxCompatible, DualShock4, DualSense, DualSenseEdge,
     SwitchPro, JoyConLeft, JoyConRight, JoyConPair
@@ -52,6 +63,7 @@ inline constexpr unsigned AxisCount = static_cast<unsigned>(Axis::RightTrigger) 
 inline constexpr unsigned SensorCount = static_cast<unsigned>(Sensor::GyroRight) + 1;
 inline constexpr unsigned FeatureCount = static_cast<unsigned>(Feature::BodyHaptics) + 1;
 
+/** A successful query value or an error. An optional value inside a successful result can itself be empty. */
 template<class T>
 struct Result {
     std::optional<T> value;
@@ -59,6 +71,7 @@ struct Result {
     explicit operator bool() const noexcept { return value.has_value(); }
 };
 
+/** Identity, connection metadata and selected mapping for one pad. */
 struct DeviceInfo {
     DeviceId id{};
     std::string name;
@@ -72,6 +85,7 @@ struct DeviceInfo {
     GamepadType controllerType = GamepadType::Unknown; // Reported by the primary input endpoint.
 };
 
+/** Adaptive trigger modes supported on one side, with the vibration frequency range in hertz. */
 struct TriggerLimits {
     bool resistance = false;
     bool vibration = false;
@@ -80,15 +94,24 @@ struct TriggerLimits {
     bool operator==(const TriggerLimits&) const = default;
 };
 
+/** Controls, sensors and feedback currently advertised for a physical device. */
 class CC_DLL Capabilities {
 public:
+    /** Check for a mapped logical button. */
     bool has(Button) const noexcept;
+    /** Check for a mapped logical axis. */
     bool has(Axis) const noexcept;
+    /** Check whether a motion sensor is available. */
     bool has(Sensor) const noexcept;
+    /** Check the availability of a feedback or input feature. */
     bool has(Feature) const noexcept;
+    /** Return the maximum simultaneous contacts per touch surface. */
     std::span<const unsigned> fingersPerPad() const noexcept;
+    /** Read the nominal sensor sample rate, when known. */
     std::optional<float> nominalHz(Sensor) const noexcept;
+    /** Read the adaptive trigger limits for one side, when available. */
     std::optional<TriggerLimits> triggerLimits(Side) const noexcept;
+    /** Return the supported player-indicator bits. */
     std::uint32_t playerLightMask() const noexcept;
 
 private:
@@ -106,7 +129,9 @@ private:
     std::uint32_t _playerLightMask = 0;
 };
 
+/** Lifetime stage of one touch contact. */
 enum class ContactPhase { Down, Move, Up, Cancel };
+/** Touch position on a surface with normalized coordinates and optional pressure. */
 struct Contact {
     unsigned pad = 0;
     unsigned finger = 0;
@@ -116,13 +141,16 @@ struct Contact {
     std::optional<float> pressure;
 };
 
+/** Three-component sensor sample with an optional device timestamp in nanoseconds. */
 struct Motion {
     Sensor sensor = Sensor::Accel;
     std::array<float, 3> xyz{};
     std::optional<std::uint64_t> deviceTimeNs;
 };
 
+/** Power or charging state reported by the device. */
 enum class PowerState { Unknown, OnBattery, Charging, Charged, External };
+/** Battery status with optional percentage or coarse level from 0 to 3. */
 struct Power {
     using State = PowerState;
     State state = State::Unknown;
@@ -130,6 +158,7 @@ struct Power {
     std::optional<unsigned> level;  // 0..3 for devices that report a coarse level.
 };
 
+/** Connection transport reported by the backend. */
 enum class Link { Unknown, Wired, Wireless };
 
 } // namespace cc::input

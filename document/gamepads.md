@@ -2,6 +2,8 @@
 
 Use `cc::input::GamepadService` for controller input, mappings, motion and feedback. Get the service from `cc::Director::getInstance()->getGamepads()` in C++ or `cc.Director:getInstance():getGamepads()` in Lua. The Director owns the service and publishes one frame for each logical update. Lua service userdata expires when the Director destroys the service. Call the service on the engine thread. [Public API](../cocos/input/gamepad/GamepadService.h) · [Lua binding](../cocos/scripting/lua-bindings/manual/gamepad/cclua_gamepad.cpp)
 
+To play a Meta, AHAP or RichTap HE preset on a controller, pass the frame's device ID to `HapticService::gamepad`. The preset service handles scheduling, mixing and target capabilities. [Haptic presets and playback](haptics.md)
+
 ## Read a frame and send feedback
 
 Read the current `Frame` during your update. Use `pressed` and `released` for edges and `down` for held state. A short tap can produce both edges in one frame. Keep the `DeviceId` while the controller is connected and look up its `Pad` again each tick. Views and cursors report `StaleFrame` after publication or service destruction. Borrowed C++ data shares the view's lifetime. [Frame and events](../cocos/input/gamepad/GamepadFrame.h)

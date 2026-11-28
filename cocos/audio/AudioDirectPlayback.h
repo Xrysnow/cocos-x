@@ -53,6 +53,7 @@ private:
     AudioOutputError _error = AudioOutputError::None;
 };
 
+/** Lifecycle of direct audio or controller waveform playback, including buffering, natural end and explicit closure. */
 enum class AudioPlaybackState { Ready, Buffering, Playing, Paused, Stopped, Ended, Failed, Closed };
 
 struct AudioDirectPlaybackSnapshot {
