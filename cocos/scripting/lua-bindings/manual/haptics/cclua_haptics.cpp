@@ -1,5 +1,6 @@
 #include "cclua_haptics.hpp"
 #include "cclua_haptics_conversions.hpp"
+#include "HapticsLua.h"
 #include "base/Director.h"
 #include "scripting/lua-bindings/auto/cclua_haptics_auto.hpp"
 
@@ -39,55 +40,6 @@ template<class T> void registerPrivateType(lua_State* L,const char* name)
     lua::registerLuaType<T>(name,name);
     lua::register_value_metatable<T>(L,name);
 }
-constexpr char facade[] = R"lua(
-local h = cc.haptics
-local lastService, scope
-local function service() return cc.Director:getInstance():getHaptics() end
-local function defaultScope()
-    local current = service()
-    if lastService ~= current or not scope then
-        if scope then scope:close() end
-        local created, err = current:createScope()
-        scope, lastService = created, current
-        if not created then return nil, err end
-    end
-    return scope
-end
-local function checked(method, receiver, ...)
-    local ok, result, err = pcall(method, receiver, ...)
-    if not ok then return nil, {code="invalidArgument", diagnostics={}} end
-    if result == nil then return nil, err end
-    return result
-end
-for _, name in ipairs({"load","parse"}) do
-    h[name] = function(...)
-        local result, err = checked(h.HapticClip[name], h.HapticClip, ...)
-        if not result then return nil, err end
-        return result.clip, result.diagnostics
-    end
-end
-for _, name in ipairs({"enumerate","handset","gamepad","capabilities","now","createScope","setCalibration",
-                       "setOutputSettings","setPcmModeTiming","preparePcm"}) do
-    h[name] = function(...)
-        local s = service()
-        return checked(s[name],s,...)
-    end
-end
-for _, name in ipairs({"play","stop","stopTarget","readPlayback","readOperation","acquireRaw"}) do
-    h[name] = function(...)
-        local s, err = defaultScope()
-        if not s then return nil, err end
-        return checked(s[name],s,...)
-    end
-end
-h.android, h.apple = {}, {}
-for group, methods in pairs({[h.android]={"oneShot","waveform","predefined","composition","envelope","cancel"},
-                            [h.apple]={"playPattern","sendParameters","sendCurve","stop"}}) do
-    for _, name in ipairs(methods) do
-        group[name] = function(raw,...) return checked(h.RawSession[name],raw,...) end
-    end
-end
-)lua";
 }
 template<> struct lua::value_type<Lifetime> : std::true_type {};
 void lua::to_lua<lua::borrowed_value<h::HapticService>>::F(lua_State* L, borrowed_value<h::HapticService> value)
@@ -131,7 +83,7 @@ int register_cc_haptics_manual(lua_State* L)
     lua_pushcfunction(L,directorGetHaptics);
     lua_setfield(L,-2,"getHaptics");
     lua_pop(L,1);
-    if (luaL_loadbuffer(L,facade,sizeof(facade)-1,"@cc/haptics.lua") || lua_pcall(L,0,0,0))
+    if (luaL_loadbuffer(L,hapticsLua,sizeof(hapticsLua)-1,"@cc/haptics.lua") || lua_pcall(L,0,0,0))
         return lua_error(L);
     return 0;
 }

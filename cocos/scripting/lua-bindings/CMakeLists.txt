@@ -187,6 +187,16 @@ list(APPEND lua_bindings_files ${lua_bindings_headers})
 set(COCOS_LUA_LIB luacocos2d CACHE INTERNAL "The lua bindings lib name" )
 set(COCOS_CORE_LIB cocos2d)
 
+# Register the Lua shortcuts even in hosts that do not install the engine scripts.
+set(haptics_script "${CMAKE_CURRENT_SOURCE_DIR}/manual/haptics/Haptics.lua")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${haptics_script}")
+file(READ "${haptics_script}" haptics_lua_source)
+file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/HapticsLua.h" CONTENT [=[
+#pragma once
+static constexpr char hapticsLua[] = R"lua(@haptics_lua_source@)lua";
+]=] @ONLY)
+set_property(SOURCE manual/haptics/cclua_haptics.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+
 add_library(${COCOS_LUA_LIB} STATIC ${lua_bindings_files})
 target_link_libraries(${COCOS_LUA_LIB} ${COCOS_CORE_LIB})
 if(CC_EXTENSION_LIBS)
