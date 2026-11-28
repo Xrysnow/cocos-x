@@ -163,9 +163,11 @@ public:
     /** Polls the events. */
     virtual void pollEvents();
 
+    /** Return the view's editing service. Begin sessions on the engine thread. */
     TextInputService& getTextInputService() { return _textInputService; }
+    /** Return this view's registered text-input window ID, or zero before registration. */
     TextInputWindowId getTextInputWindow() const { return _textInputWindow; }
-    // Converts main-view design coordinates into top-left coordinates in the view frame.
+    /** Convert design-space editing geometry to top-left window coordinates when a transform is available. */
     std::optional<TextInputArea> textInputAreaToWindow(const TextInputArea& area) const;
 
     /**

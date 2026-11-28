@@ -7,7 +7,9 @@
 
 namespace cc
 {
-// Project the same local geometry used to draw the field into GLView design coordinates.
+/** Project the field's local caret and line bounds to GLView design coordinates.
+ * @return The candidate area, or an empty optional if no applicable camera can project this node.
+ */
 inline std::optional<TextInputArea> textInputAreaForNode(const Node& node, const Rect& caret, const Rect& line)
 {
     auto camera = Camera::getVisitingCamera();

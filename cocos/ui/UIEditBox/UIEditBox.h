@@ -631,11 +631,14 @@ public:
      * @lua NA
      */
     virtual void onExit() override;
+    /** Update the keyboard-covered area and its transition duration in seconds. */
     void updateKeyboardOcclusion(const std::optional<TextInputRect>& area, float duration);
 
     void setGlobalZOrder(float globalZOrder) override;
 
+    /** Start native editing for this box and request the on-screen keyboard where available. */
     void openKeyboard() const;
+    /** End native editing for this box and dismiss its keyboard where available. */
     void closeKeyboard() const;
 
 protected:
