@@ -20,8 +20,8 @@
  This file was modified to fit the cocos2d-x project
  */
 
-#ifndef __cocos2d_libs__CCProperties__
-#define __cocos2d_libs__CCProperties__
+#ifndef __cocos_libs__CCProperties__
+#define __cocos_libs__CCProperties__
 
 #include <string>
 #include <functional>
@@ -601,4 +601,4 @@ private:
 };
 }
 
-#endif  // __cocos2d_libs__CCProperties__
+#endif  // __cocos_libs__CCProperties__

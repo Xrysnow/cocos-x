@@ -23,7 +23,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
-#include "platform/android/GLViewImpl-android.h"
+#include "platform/android/RenderViewImpl-android.h"
 #include "base/Director.h"
 #include "base/Macros.h"
 #include "platform/android/jni/JniHelper.h"
@@ -49,9 +49,9 @@ NS_CC_BEGIN
 
 std::unique_ptr<TextInputBackend> createAndroidTextInputBackend();
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor, bool resizable)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret && ret->initWithRect(viewName, rect, frameZoomFactor, resizable))
     {
         return ret;
@@ -59,9 +59,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewNam
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret && ret->initWithFullScreen(viewName))
     {
         return ret;
@@ -69,9 +69,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName)
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
 {
-    cc::IntrusivePtr ret{new GLViewImpl()};
+    cc::IntrusivePtr ret{new RenderViewImpl()};
     if (ret && ret->initWithFullScreen(viewName))
     {
         return ret;
@@ -79,14 +79,14 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view v
     return nullptr;
 }
 
-GLViewImpl::GLViewImpl() = default;
+RenderViewImpl::RenderViewImpl() = default;
 
-GLViewImpl::~GLViewImpl()
+RenderViewImpl::~RenderViewImpl()
 {
     detachTextInputWindow();
 }
 
-void GLViewImpl::attachTextInputWindow()
+void RenderViewImpl::attachTextInputWindow()
 {
     if (getTextInputWindow())
         return;
@@ -111,7 +111,7 @@ void GLViewImpl::attachTextInputWindow()
         }));
 }
 
-void GLViewImpl::detachTextInputWindow()
+void RenderViewImpl::detachTextInputWindow()
 {
     if (getTextInputWindow())
     {
@@ -120,23 +120,23 @@ void GLViewImpl::detachTextInputWindow()
     }
 }
 
-bool GLViewImpl::initWithRect(std::string_view /*viewName*/, const Rect& /*rect*/, float /*frameZoomFactor*/, bool /*resizable*/)
+bool RenderViewImpl::initWithRect(std::string_view /*viewName*/, const Rect& /*rect*/, float /*frameZoomFactor*/, bool /*resizable*/)
 {
     // RenderHost establishes the gfx device and native window before any view.
     return cc::gfx::Device::getInstance() != nullptr;
 }
 
-bool GLViewImpl::initWithFullScreen(std::string_view viewName)
+bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
 {
     return cc::gfx::Device::getInstance() != nullptr;
 }
 
-bool GLViewImpl::isOpenGLReady()
+bool RenderViewImpl::isRenderReady()
 {
     return (_screenSize.width != 0 && _screenSize.height != 0);
 }
 
-void GLViewImpl::end()
+void RenderViewImpl::end()
 {
     detachTextInputWindow();
     cocos_android_render_host_ended();
@@ -144,16 +144,16 @@ void GLViewImpl::end()
     release();
 }
 
-void GLViewImpl::swapBuffers() {}
+void RenderViewImpl::swapBuffers() {}
 
-Size GLViewImpl::getNativeSurfaceSize() const
+Size RenderViewImpl::getNativeSurfaceSize() const
 {
     return cocos_android_render_host_size();
 }
 
-Rect GLViewImpl::getSafeAreaRect() const
+Rect RenderViewImpl::getSafeAreaRect() const
 {
-    Rect safeAreaRect       = GLView::getSafeAreaRect();
+    Rect safeAreaRect       = RenderView::getSafeAreaRect();
     float deviceAspectRatio = 0;
     if (safeAreaRect.size.height > safeAreaRect.size.width)
     {
@@ -293,7 +293,7 @@ Rect GLViewImpl::getSafeAreaRect() const
     return safeAreaRect;
 }
 
-void GLViewImpl::queueOperation(void (*op)(void*), void* param)
+void RenderViewImpl::queueOperation(void (*op)(void*), void* param)
 {
     JniHelper::callStaticVoidMethod("org.cocos.lib.CocosEngine", "queueOperation", (jlong)(uintptr_t)op,
                                     (jlong)(uintptr_t)param);

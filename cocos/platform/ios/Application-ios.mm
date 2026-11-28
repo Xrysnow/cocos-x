@@ -32,7 +32,7 @@
 #import "haptics/private/MobileHaptics.h"
 #import "math/Math.h"
 #import "platform/ios/DirectorCaller-ios.h"
-#import "platform/GLView.h"
+#import "platform/RenderView.h"
 #import "base/ccUtils.h"
 
 @interface CCIOSHapticFocus : NSObject
@@ -81,8 +81,8 @@
 
 - (UIScene*)windowScene API_AVAILABLE(ios(13.0))
 {
-    auto* view = cc::Director::getInstance()->getOpenGLView();
-    UIView* host = view ? (__bridge UIView*)view->getEAGLView() : nil;
+    auto* view = cc::Director::getInstance()->getRenderView();
+    UIView* host = view ? (__bridge UIView*)view->getNativeView() : nil;
     return host.window.windowScene;
 }
 
@@ -213,7 +213,7 @@ int Application::run()
         s_hapticFocus = [[CCIOSHapticFocus alloc] init];
         [s_hapticFocus startWithGamepadFocus:[](bool active) {
             auto* director = Director::getInstance();
-            if (auto* view = director->getOpenGLView())
+            if (auto* view = director->getRenderView())
                 director->setGamepadWindowFocus(view, active);
         }];
     }

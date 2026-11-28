@@ -30,7 +30,7 @@
 #ifndef SPINE_SKELETONBATCH_H_
 #define SPINE_SKELETONBATCH_H_
 
-#include "cocos2d.h"
+#include "cocos.h"
 
 #include "renderer/backend/ProgramState.h"
 #include <spine/spine.h>

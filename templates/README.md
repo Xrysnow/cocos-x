@@ -127,7 +127,7 @@ sh ./gradlew :app:assembleDebug
 Set `sdk.dir` in the ignored `local.properties` or use `ANDROID_HOME`.
 `PROP_APP_ABI` defaults to `arm64-v8a`; colon-separated ABIs are supported.
 The demo uses the `:libcocos` Android library module.
-Gradle enables `CC_BUILD_DEMO=ON` and builds `libcocos_demo.so` through the root
+Gradle enables `CC_BUILD_DEMO=ON` and builds the `cocos` target as `libcocos.so` through the root
 cocos-x CMake project. JNI glue is retained with whole-archive linking; the
 manifest library name matches the CMake target. The APK packages `Resources/`
 directly as assets and uses generated mdpi through xxxhdpi launcher icons.

@@ -50,8 +50,8 @@ void ccMessageBox(const char* msg, const char* title)
     [alert setInformativeText:tmpTitle];
     [alert setAlertStyle:NSAlertStyleWarning];
 
-    auto glView = Director::getInstance()->getOpenGLView();
-    id window   = glView->getCocoaWindow();
+    auto renderView = Director::getInstance()->getRenderView();
+    id window   = renderView->getCocoaWindow();
     [alert beginSheetModalForWindow:window completionHandler:nil];
 }
 

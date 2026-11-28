@@ -25,7 +25,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
 
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #include "platform/FileDialogInternal.h"
 #include "platform/desktop/TextInputGLFW.h"
 #include "platform/Application.h"
@@ -55,9 +55,9 @@ THE SOFTWARE.
 #include "base/threading/MessageQueue.h"
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-#include "platform/mac/GLViewImpl-desktop-mac.h"
+#include "platform/mac/RenderViewImpl-desktop-mac.h"
 #if !defined(CC_USE_METAL) || defined(CC_USE_VULKAN) || defined(CC_USE_GLES2) || defined(CC_USE_GLES3)
-#error "macOS GLViewImpl requires GFX Metal only."
+#error "macOS RenderViewImpl requires GFX Metal only."
 #endif
 #else
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
@@ -153,7 +153,7 @@ public:
             _view->onGLFWWindowPosCallback(windows, x, y);
     }
 
-    static void setGLViewImpl(GLViewImpl* view) { _view = view; }
+    static void setRenderViewImpl(RenderViewImpl* view) { _view = view; }
 
     static void onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
     {
@@ -172,13 +172,13 @@ public:
     }
 
 private:
-    static GLViewImpl* _view;
+    static RenderViewImpl* _view;
 };
-GLViewImpl* GLFWEventHandler::_view = nullptr;
+RenderViewImpl* GLFWEventHandler::_view = nullptr;
 
-const std::string GLViewImpl::EVENT_WINDOW_RESIZED   = "glview_window_resized";
-const std::string GLViewImpl::EVENT_WINDOW_FOCUSED   = "glview_window_focused";
-const std::string GLViewImpl::EVENT_WINDOW_UNFOCUSED = "glview_window_unfocused";
+const std::string RenderViewImpl::EVENT_WINDOW_RESIZED   = "renderview_window_resized";
+const std::string RenderViewImpl::EVENT_WINDOW_FOCUSED   = "renderview_window_focused";
+const std::string RenderViewImpl::EVENT_WINDOW_UNFOCUSED = "renderview_window_unfocused";
 
 ////////////////////////////////////////////////////
 
@@ -320,10 +320,10 @@ static keyCodeItem g_keyCodeStructArray[] = {
     {GLFW_KEY_LAST, EventKeyboard::KeyCode::KEY_NONE}};
 
 //////////////////////////////////////////////////////////////////////////
-// implement GLViewImpl
+// implement RenderViewImpl
 //////////////////////////////////////////////////////////////////////////
 
-GLViewImpl::GLViewImpl(bool initglfw)
+RenderViewImpl::RenderViewImpl(bool initglfw)
     : _captured(false)
     , _isInRetinaMonitor(false)
     , _isRetinaEnabled(false)
@@ -341,7 +341,7 @@ GLViewImpl::GLViewImpl(bool initglfw)
         g_keyCodeMap[item.glfwKeyCode] = item.keyCode;
     }
 
-    GLFWEventHandler::setGLViewImpl(this);
+    GLFWEventHandler::setRenderViewImpl(this);
     if (initglfw)
     {
         glfwSetErrorCallback(GLFWEventHandler::onGLFWError);
@@ -349,10 +349,10 @@ GLViewImpl::GLViewImpl(bool initglfw)
     }
 }
 
-GLViewImpl::~GLViewImpl()
+RenderViewImpl::~RenderViewImpl()
 {
-    CCLOGINFO("deallocing GLViewImpl: %p", this);
-    GLFWEventHandler::setGLViewImpl(nullptr);
+    CCLOGINFO("deallocing RenderViewImpl: %p", this);
+    GLFWEventHandler::setRenderViewImpl(nullptr);
     TextInputGLFW::detachWindows(getTextInputService());
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     backend::DeviceGFX::shutdownSurface();
@@ -363,14 +363,14 @@ GLViewImpl::~GLViewImpl()
     glfwTerminate();
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
 {
-    return GLViewImpl::create(viewName, false);
+    return RenderViewImpl::create(viewName, false);
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName, bool resizable)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret->initWithRect(viewName, Rect(0, 0, 960, 640), 1.0f, resizable))
     {
         return ret;
@@ -378,9 +378,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName, bool 
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret->initWithRect(viewName, rect, frameZoomFactor, resizable))
     {
         return ret;
@@ -388,9 +388,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewNam
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
 {
-    cc::IntrusivePtr ret{new GLViewImpl()};
+    cc::IntrusivePtr ret{new RenderViewImpl()};
     if (ret->initWithFullScreen(viewName))
     {
         return ret;
@@ -398,11 +398,11 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view v
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view viewName,
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName,
                                              const GLFWvidmode& videoMode,
                                              GLFWmonitor* monitor)
 {
-    cc::IntrusivePtr ret{new GLViewImpl()};
+    cc::IntrusivePtr ret{new RenderViewImpl()};
     if (ret->initWithFullscreen(viewName, videoMode, monitor))
     {
         return ret;
@@ -410,20 +410,20 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view v
     return nullptr;
 }
 
-bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
+bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
 {
     setViewName(viewName);
 
 #if CC_DEBUG && (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-    // Opt-in cold-start coverage until Lua can configure GLContextAttrs.vsync.
+    // Opt-in cold-start coverage until Lua can configure RenderViewAttributes.vsync.
     if (const char* initialVSync = std::getenv("CC_P2_INITIAL_VSYNC"))
     {
         if (initialVSync[0] == '0' && initialVSync[1] == '\0')
-            _glContextAttrs.vsync = false;
+            _renderViewAttributes.vsync = false;
         else if (initialVSync[0] == '1' && initialVSync[1] == '\0')
-            _glContextAttrs.vsync = true;
+            _renderViewAttributes.vsync = true;
         CC_LOG_INFO("P2 diagnostic: initial VSync request %s, effective %s",
-            initialVSync, _glContextAttrs.vsync ? "on" : "off");
+            initialVSync, _renderViewAttributes.vsync ? "on" : "off");
     }
     auto diagnosticCount = [](const char* name) -> unsigned long long {
         const char* value = std::getenv(name);
@@ -453,7 +453,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
                              family == Value::Type::DOUBLE;
         if (!numeric || configuredAPI.asDouble() != static_cast<double>(desiredApi))
         {
-            CC_LOG_ERROR("macOS GLViewImpl: GFXDesiredAPI must be Metal (%d), got %s",
+            CC_LOG_ERROR("macOS RenderViewImpl: GFXDesiredAPI must be Metal (%d), got %s",
                 static_cast<int>(desiredApi), configuredAPI.getDescription().c_str());
             return false;
         }
@@ -495,17 +495,17 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
 #endif
 
     glfwWindowHint(GLFW_RESIZABLE, resizable ? GLFW_TRUE : GLFW_FALSE);
-    glfwWindowHint(GLFW_RED_BITS, _glContextAttrs.redBits);
-    glfwWindowHint(GLFW_GREEN_BITS, _glContextAttrs.greenBits);
-    glfwWindowHint(GLFW_BLUE_BITS, _glContextAttrs.blueBits);
-    glfwWindowHint(GLFW_ALPHA_BITS, _glContextAttrs.alphaBits);
-    glfwWindowHint(GLFW_DEPTH_BITS, _glContextAttrs.depthBits);
-    glfwWindowHint(GLFW_STENCIL_BITS, _glContextAttrs.stencilBits);
+    glfwWindowHint(GLFW_RED_BITS, _renderViewAttributes.redBits);
+    glfwWindowHint(GLFW_GREEN_BITS, _renderViewAttributes.greenBits);
+    glfwWindowHint(GLFW_BLUE_BITS, _renderViewAttributes.blueBits);
+    glfwWindowHint(GLFW_ALPHA_BITS, _renderViewAttributes.alphaBits);
+    glfwWindowHint(GLFW_DEPTH_BITS, _renderViewAttributes.depthBits);
+    glfwWindowHint(GLFW_STENCIL_BITS, _renderViewAttributes.stencilBits);
 
-    glfwWindowHint(GLFW_SAMPLES, _glContextAttrs.multisamplingCount);
+    glfwWindowHint(GLFW_SAMPLES, _renderViewAttributes.multisamplingCount);
 
-    glfwWindowHint(GLFW_VISIBLE, _glContextAttrs.visible);
-    glfwWindowHint(GLFW_DECORATED, _glContextAttrs.decorated);
+    glfwWindowHint(GLFW_VISIBLE, _renderViewAttributes.visible);
+    glfwWindowHint(GLFW_DECORATED, _renderViewAttributes.decorated);
 
     int neededWidth  = (int)(rect.size.width * _frameZoomFactor);
     int neededHeight = (int)(rect.size.height * _frameZoomFactor);
@@ -522,8 +522,8 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
         }
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-        // No GLView has been installed in Director yet; the legacy alert assumes one exists.
-        CC_LOG_ERROR("macOS GLViewImpl: %s", message.c_str());
+        // No RenderView has been installed in Director yet; the legacy alert assumes one exists.
+        CC_LOG_ERROR("macOS RenderViewImpl: %s", message.c_str());
 #else
         ccMessageBox(message.c_str(), "Error launch application");
         utils::killCurrentProcess();  // kill current process, don't cause crash when driver issue.
@@ -535,7 +535,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
     _macBridge = detail::createMacWindowBridge(_mainWindow);
     if (!_macBridge)
     {
-        CC_LOG_ERROR("macOS GLViewImpl: failed to create the Cocoa window bridge");
+        CC_LOG_ERROR("macOS RenderViewImpl: failed to create the Cocoa window bridge");
         return false;
     }
 #endif
@@ -578,7 +578,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
         TextInputGLFW::handleGeometry(window);
     });
 
-    GLView::setFrameSize(rect.size.width, rect.size.height);
+    RenderView::setFrameSize(rect.size.width, rect.size.height);
     setTextInputWindow(TextInputGLFW::attachWindow(getTextInputService(), _mainWindow, [this](const TextInputArea& area) {
         auto converted = textInputAreaToWindow(area);
         if (!converted || area.space == TextInputSpace::window)
@@ -648,7 +648,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
     if (!device)
     {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-        CC_LOG_ERROR("macOS GLViewImpl: failed to create a GFX Metal device");
+        CC_LOG_ERROR("macOS RenderViewImpl: failed to create a GFX Metal device");
 #else
         ccMessageBox("Failed to create device", "Error");
 #endif
@@ -659,7 +659,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     if (api != cc::gfx::API::METAL)
     {
-        CC_LOG_ERROR("macOS GLViewImpl: Metal device creation fell back to unsupported API %d",
+        CC_LOG_ERROR("macOS RenderViewImpl: Metal device creation fell back to unsupported API %d",
             static_cast<int>(api));
         // No renderer adapter or swapchain exists yet; destroy the rejected GFX device first.
         device->destroy();
@@ -676,13 +676,13 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
 
     refreshRenderSurfaceState();
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-    backend::DeviceGFX::setSwapchainInfo(hdl, _glContextAttrs.vsync,
+    backend::DeviceGFX::setSwapchainInfo(hdl, _renderViewAttributes.vsync,
         static_cast<uint32_t>(_renderFramebufferSize.width),
         static_cast<uint32_t>(_renderFramebufferSize.height), detail::getMacMetalLayer(_macBridge));
     CC_LOG_INFO("macOS Metal surface: window %.0fx%.0f, framebuffer %.0fx%.0f, VSync %s",
         _renderWindowSize.width, _renderWindowSize.height,
         _renderFramebufferSize.width, _renderFramebufferSize.height,
-        _glContextAttrs.vsync ? "on" : "off");
+        _renderViewAttributes.vsync ? "on" : "off");
 #else
 #if CC_TARGET_PLATFORM == CC_PLATFORM_LINUX
     if (api == cc::gfx::API::VULKAN)
@@ -695,7 +695,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
 
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX
     if (useGL)
-        glfwSwapInterval(_glContextAttrs.vsync ? 1 : 0);
+        glfwSwapInterval(_renderViewAttributes.vsync ? 1 : 0);
 #endif
 
     const auto& cfgExclusive = Configuration::getInstance()->getValue("CreateWithFullScreenExclusive");
@@ -707,7 +707,7 @@ bool GLViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZ
     return true;
 }
 
-bool GLViewImpl::initWithFullScreen(std::string_view viewName)
+bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
 {
     // Create fullscreen window on primary monitor at its current video mode.
     _monitor = glfwGetPrimaryMonitor();
@@ -720,7 +720,7 @@ bool GLViewImpl::initWithFullScreen(std::string_view viewName)
     return initWithRect(viewName, Rect(0, 0, (float)videoMode->width, (float)videoMode->height), 1.0f, false);
 }
 
-bool GLViewImpl::initWithFullscreen(std::string_view viewname, const GLFWvidmode& videoMode, GLFWmonitor* monitor)
+bool RenderViewImpl::initWithFullscreen(std::string_view viewname, const GLFWvidmode& videoMode, GLFWmonitor* monitor)
 {
     // Create fullscreen on specified monitor at the specified video mode.
     _monitor = monitor;
@@ -738,15 +738,15 @@ bool GLViewImpl::initWithFullscreen(std::string_view viewname, const GLFWvidmode
     return initWithRect(viewname, Rect(0, 0, (float)videoMode.width, (float)videoMode.height), 1.0f, false);
 }
 
-bool GLViewImpl::isOpenGLReady()
+bool RenderViewImpl::isRenderReady()
 {
     return nullptr != _mainWindow;
 }
 
-void GLViewImpl::end()
+void RenderViewImpl::end()
 {
     dialog::forgetView(this);
-    GLFWEventHandler::setGLViewImpl(nullptr);
+    GLFWEventHandler::setRenderViewImpl(nullptr);
     _renderSurfaceAvailable = false;
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     backend::DeviceGFX::shutdownSurface();
@@ -758,16 +758,16 @@ void GLViewImpl::end()
         glfwSetWindowShouldClose(_mainWindow, 1);
         _mainWindow = nullptr;
     }
-    // Release self. Otherwise, GLViewImpl could not be freed.
+    // Release self. Otherwise, RenderViewImpl could not be freed.
     release();
 }
 
-void GLViewImpl::swapBuffers()
+void RenderViewImpl::swapBuffers()
 {
     // gfx presents through its own swapchain; no GLFW swap is needed.
 }
 
-bool GLViewImpl::windowShouldClose()
+bool RenderViewImpl::windowShouldClose()
 {
     if (_mainWindow)
         return glfwWindowShouldClose(_mainWindow) ? true : false;
@@ -775,7 +775,7 @@ bool GLViewImpl::windowShouldClose()
         return true;
 }
 
-void GLViewImpl::pollEvents()
+void RenderViewImpl::pollEvents()
 {
     if (!_mainWindow)
         return;
@@ -784,10 +784,10 @@ void GLViewImpl::pollEvents()
     TextInputGLFW::pollNativeEvents();
 #endif
     refreshRenderSurfaceState(true);
-    GLView::pollEvents();
+    RenderView::pollEvents();
 }
 
-void GLViewImpl::refreshRenderSurfaceState(bool polled)
+void RenderViewImpl::refreshRenderSurfaceState(bool polled)
 {
     // GLFW can change the backing without sending a logical window-size event.
     // Publish both sizes together before the renderer acquires the next frame.
@@ -836,7 +836,7 @@ void GLViewImpl::refreshRenderSurfaceState(bool polled)
         return;
 
     auto* director = Director::getInstance();
-    if (director->getOpenGLView() != this)
+    if (director->getRenderView() != this)
         return;
 
     const Vec2 frameSize = _renderWindowSize / _frameZoomFactor;
@@ -845,7 +845,7 @@ void GLViewImpl::refreshRenderSurfaceState(bool polled)
                                 _renderFramebufferSize != previousFramebufferSize;
     if (layoutChanged)
     {
-        GLView::setFrameSize(frameSize.width, frameSize.height);
+        RenderView::setFrameSize(frameSize.width, frameSize.height);
         updateDesignResolutionSize();
     }
     else if (surfaceChanged)
@@ -859,7 +859,7 @@ void GLViewImpl::refreshRenderSurfaceState(bool polled)
     }
 }
 
-void GLViewImpl::enableRetina(bool enabled)
+void RenderViewImpl::enableRetina(bool enabled)
 {  // official v4 comment follow sources
    // #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
    //     _isRetinaEnabled = enabled;
@@ -876,12 +876,12 @@ void GLViewImpl::enableRetina(bool enabled)
 }
 
 #if CC_ICON_SET_SUPPORT
-void GLViewImpl::setIcon(std::string_view filename) const
+void RenderViewImpl::setIcon(std::string_view filename) const
 {
     this->setIcon(std::vector<std::string_view>{filename});
 }
 
-void GLViewImpl::setIcon(const std::vector<std::string_view>& filelist) const
+void RenderViewImpl::setIcon(const std::vector<std::string_view>& filelist) const
 {
     if (filelist.empty())
         return;
@@ -913,14 +913,14 @@ void GLViewImpl::setIcon(const std::vector<std::string_view>& filelist) const
 
 }
 
-void GLViewImpl::setDefaultIcon() const
+void RenderViewImpl::setDefaultIcon() const
 {
     GLFWwindow* window = this->getWindow();
     glfwSetWindowIcon(window, 0, nullptr);
 }
 #endif /* CC_ICON_SET_SUPPORT */
 
-void GLViewImpl::setCursorVisible(bool isVisible)
+void RenderViewImpl::setCursorVisible(bool isVisible)
 {
     if (!_mainWindow)
         return;
@@ -931,7 +931,7 @@ void GLViewImpl::setCursorVisible(bool isVisible)
         glfwSetInputMode(_mainWindow, GLFW_CURSOR, GLFW_CURSOR_HIDDEN);
 }
 
-void GLViewImpl::setFrameZoomFactor(float zoomFactor)
+void RenderViewImpl::setFrameZoomFactor(float zoomFactor)
 {
     CCASSERT(zoomFactor > 0.0f, "zoomFactor must be larger than 0");
 
@@ -944,22 +944,22 @@ void GLViewImpl::setFrameZoomFactor(float zoomFactor)
     setFrameSize(_screenSize.width, _screenSize.height);
 }
 
-float GLViewImpl::getFrameZoomFactor() const
+float RenderViewImpl::getFrameZoomFactor() const
 {
     return _frameZoomFactor;
 }
 
-bool GLViewImpl::isFullscreen() const
+bool RenderViewImpl::isFullscreen() const
 {
     return _monitor != nullptr || _borderlessFullscreen;
 }
 
-void GLViewImpl::setFullscreen(bool exclusive)
+void RenderViewImpl::setFullscreen(bool exclusive)
 {
     setFullscreen(-1, -1, -1, exclusive);
 }
 
-void GLViewImpl::setFullscreen(int w, int h, int refreshRate, bool exclusive)
+void RenderViewImpl::setFullscreen(int w, int h, int refreshRate, bool exclusive)
 {
     auto monitor = glfwGetWindowMonitor(_mainWindow);
     if (!monitor)
@@ -973,12 +973,12 @@ void GLViewImpl::setFullscreen(int w, int h, int refreshRate, bool exclusive)
     this->setFullscreen(monitor, w, h, refreshRate, exclusive);
 }
 
-void GLViewImpl::setFullscreen(int monitorIndex, bool exclusive)
+void RenderViewImpl::setFullscreen(int monitorIndex, bool exclusive)
 {
     setFullscreen(monitorIndex, -1, -1, -1, exclusive);
 }
 
-void GLViewImpl::setFullscreen(int monitorIndex, int w, int h, int refreshRate, bool exclusive)
+void RenderViewImpl::setFullscreen(int monitorIndex, int w, int h, int refreshRate, bool exclusive)
 {
     int count              = 0;
     GLFWmonitor** monitors = glfwGetMonitors(&count);
@@ -994,7 +994,7 @@ void GLViewImpl::setFullscreen(int monitorIndex, int w, int h, int refreshRate, 
     this->setFullscreen(monitor, w, h, refreshRate, exclusive);
 }
 
-void GLViewImpl::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRate, bool exclusive)
+void RenderViewImpl::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRate, bool exclusive)
 {
     if (!monitor)
         return;
@@ -1057,9 +1057,9 @@ void GLViewImpl::setFullscreen(GLFWmonitor* monitor, int w, int h, int refreshRa
         SetDeviceFullScreenExclusiveMode(true);
 }
 
-namespace { std::optional<DisplayRect> placementRect(const GLViewImpl&); }
+namespace { std::optional<DisplayRect> placementRect(const RenderViewImpl&); }
 
-void GLViewImpl::setWindowed(int width, int height)
+void RenderViewImpl::setWindowed(int width, int height)
 {
     if (width <= 0 || height <= 0)
         return;
@@ -1101,7 +1101,7 @@ void GLViewImpl::setWindowed(int width, int height)
         glfwSetWindowAttrib(_mainWindow, GLFW_DECORATED, GLFW_TRUE);
 }
 
-int GLViewImpl::getMonitorCount() const
+int RenderViewImpl::getMonitorCount() const
 {
     int count = 0;
     glfwGetMonitors(&count);
@@ -1109,7 +1109,7 @@ int GLViewImpl::getMonitorCount() const
 }
 
 namespace {
-std::optional<DisplayRect> placementRect(const GLViewImpl& view)
+std::optional<DisplayRect> placementRect(const RenderViewImpl& view)
 {
     auto info = view.getCurrentDisplayInfo();
     if (!info) info = cc::Display::getPrimaryDisplayInfo();
@@ -1118,7 +1118,7 @@ std::optional<DisplayRect> placementRect(const GLViewImpl& view)
 }
 }
 
-void GLViewImpl::centerWindowOnDisplay()
+void RenderViewImpl::centerWindowOnDisplay()
 {
     if (!_mainWindow || isFullscreen()) return;
 #ifdef CC_GLFW_WAYLAND
@@ -1131,7 +1131,7 @@ void GLViewImpl::centerWindowOnDisplay()
     }
 }
 
-void GLViewImpl::setFrameSize(float width, float height)
+void RenderViewImpl::setFrameSize(float width, float height)
 {
     if (!_mainWindow || width <= 0 || height <= 0)
         return;
@@ -1141,7 +1141,7 @@ void GLViewImpl::setFrameSize(float width, float height)
         static_cast<int>(height * _frameZoomFactor));
 }
 
-Vec2 GLViewImpl::getFrameToFramebufferScale() const
+Vec2 RenderViewImpl::getFrameToFramebufferScale() const
 {
     if (_screenSize.x > 0 && _screenSize.y > 0 &&
         _renderFramebufferSize.x > 0 && _renderFramebufferSize.y > 0)
@@ -1153,7 +1153,7 @@ Vec2 GLViewImpl::getFrameToFramebufferScale() const
     return {scale, scale};
 }
 
-void GLViewImpl::setViewPortInPoints(float x, float y, float w, float h)
+void RenderViewImpl::setViewPortInPoints(float x, float y, float w, float h)
 {
     const auto scale = getFrameToFramebufferScale();
     Viewport vp;
@@ -1164,7 +1164,7 @@ void GLViewImpl::setViewPortInPoints(float x, float y, float w, float h)
     Camera::setDefaultViewport(vp);
 }
 
-void GLViewImpl::setScissorInPoints(float x, float y, float w, float h)
+void RenderViewImpl::setScissorInPoints(float x, float y, float w, float h)
 {
     const auto scale = getFrameToFramebufferScale();
     const auto pixelX = static_cast<int>((x * _scaleX + _viewPortRect.origin.x) * scale.x);
@@ -1174,7 +1174,7 @@ void GLViewImpl::setScissorInPoints(float x, float y, float w, float h)
     Director::getInstance()->getRenderer()->setScissorRect(pixelX, pixelY, pixelWidth, pixelHeight);
 }
 
-Rect GLViewImpl::getScissorRect() const
+Rect RenderViewImpl::getScissorRect() const
 {
     const auto scale = getFrameToFramebufferScale();
     const auto& rect = Director::getInstance()->getRenderer()->getScissorRect();
@@ -1186,21 +1186,17 @@ Rect GLViewImpl::getScissorRect() const
 }
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
-HWND GLViewImpl::getWin32Window()
+HWND RenderViewImpl::getWin32Window()
 {
     return glfwGetWin32Window(_mainWindow);
 }
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-id GLViewImpl::getCocoaWindow()
+id RenderViewImpl::getCocoaWindow()
 {
     return reinterpret_cast<id>(detail::getMacWindowHandle(_macBridge));
 }
-id GLViewImpl::getNSGLContext()
-{
-    return reinterpret_cast<id>(detail::getMacNSGLContext(_macBridge));
-}
 #else
-void* GLViewImpl::getLinuxWindow()
+void* RenderViewImpl::getLinuxWindow()
 {
 #ifdef CC_GLFW_WAYLAND
     if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
@@ -1214,7 +1210,7 @@ void* GLViewImpl::getLinuxWindow()
 }
 #endif
 
-void* GLViewImpl::getWindowHandle()
+void* RenderViewImpl::getWindowHandle()
 {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
     return glfwGetWin32Window(_mainWindow);
@@ -1225,7 +1221,7 @@ void* GLViewImpl::getWindowHandle()
 #endif
 }
 
-void* GLViewImpl::getRenderSurfaceHandle()
+void* RenderViewImpl::getRenderSurfaceHandle()
 {
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     return detail::getMacRenderSurfaceHandle(_macBridge);
@@ -1234,7 +1230,7 @@ void* GLViewImpl::getRenderSurfaceHandle()
 #endif
 }
 
-void GLViewImpl::onGLFWError(int errorID, const char* errorDesc)
+void RenderViewImpl::onGLFWError(int errorID, const char* errorDesc)
 {
     if (_mainWindow)
     {
@@ -1247,7 +1243,7 @@ void GLViewImpl::onGLFWError(int errorID, const char* errorDesc)
     CC_LOG_ERROR("%s", _glfwError.c_str());
 }
 
-void GLViewImpl::onGLFWMouseCallBack(GLFWwindow* /*window*/, int button, int action, int /*modify*/)
+void RenderViewImpl::onGLFWMouseCallBack(GLFWwindow* /*window*/, int button, int action, int /*modify*/)
 {
     if (GLFW_MOUSE_BUTTON_LEFT == button)
     {
@@ -1292,7 +1288,7 @@ void GLViewImpl::onGLFWMouseCallBack(GLFWwindow* /*window*/, int button, int act
     }
 }
 
-void GLViewImpl::onGLFWMouseMoveCallBack(GLFWwindow* window, double x, double y)
+void RenderViewImpl::onGLFWMouseMoveCallBack(GLFWwindow* window, double x, double y)
 {
     _mouseX = (float)x;
     _mouseY = (float)y;
@@ -1337,7 +1333,7 @@ void GLViewImpl::onGLFWMouseMoveCallBack(GLFWwindow* window, double x, double y)
     Director::getInstance()->getEventDispatcher()->dispatchEvent(&event);
 }
 
-void GLViewImpl::onGLFWMouseScrollCallback(GLFWwindow* /*window*/, double x, double y)
+void RenderViewImpl::onGLFWMouseScrollCallback(GLFWwindow* /*window*/, double x, double y)
 {
     EventMouse event(EventMouse::MouseEventType::MOUSE_SCROLL);
     // Because OpenGL and cocos2d-x uses different Y axis, we need to convert the coordinate here
@@ -1348,7 +1344,7 @@ void GLViewImpl::onGLFWMouseScrollCallback(GLFWwindow* /*window*/, double x, dou
     Director::getInstance()->getEventDispatcher()->dispatchEvent(&event);
 }
 
-void GLViewImpl::onGLFWKeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
+void RenderViewImpl::onGLFWKeyCallback(GLFWwindow* window, int key, int /*scancode*/, int action, int mods)
 {
     // Resolve the text target before a game listener can open a field in response to this key.
     if (action != GLFW_RELEASE && getTextInputService().hasTextFocus())
@@ -1365,12 +1361,12 @@ void GLViewImpl::onGLFWKeyCallback(GLFWwindow* window, int key, int /*scancode*/
     }
 }
 
-void GLViewImpl::onGLFWCharCallback(GLFWwindow* window, unsigned int character)
+void RenderViewImpl::onGLFWCharCallback(GLFWwindow* window, unsigned int character)
 {
     TextInputGLFW::handleCharacter(window, character);
 }
 
-void GLViewImpl::onGLFWWindowPosCallback(GLFWwindow* window, int x, int y)
+void RenderViewImpl::onGLFWWindowPosCallback(GLFWwindow* window, int x, int y)
 {
     TextInputGLFW::handleGeometry(window);
     Director::getInstance()->setViewport();
@@ -1380,7 +1376,7 @@ void GLViewImpl::onGLFWWindowPosCallback(GLFWwindow* window, int x, int y)
     }
 }
 
-void GLViewImpl::onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
+void RenderViewImpl::onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
 {
     Director::getInstance()->setGamepadWindowFocus(
         this, iconified == GLFW_FALSE && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE);
@@ -1388,27 +1384,27 @@ void GLViewImpl::onGLFWWindowIconifyCallback(GLFWwindow* window, int iconified)
     if (iconified == GLFW_TRUE)
     {
         Application::getInstance()->applicationDidEnterBackground();
-        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent("glview_window_iconified", nullptr);
+        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent("renderview_window_iconified", nullptr);
     }
     else
     {
         Application::getInstance()->applicationWillEnterForeground();
-        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent("glview_window_uniconified", nullptr);
+        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent("renderview_window_uniconified", nullptr);
     }
 }
 
-void GLViewImpl::onGLFWWindowFocusCallback(GLFWwindow* window, int focused)
+void RenderViewImpl::onGLFWWindowFocusCallback(GLFWwindow* window, int focused)
 {
     Director::getInstance()->setGamepadWindowFocus(
         this, focused == GLFW_TRUE && glfwGetWindowAttrib(window, GLFW_ICONIFIED) == GLFW_FALSE);
     TextInputGLFW::handleFocus(window, focused == GLFW_TRUE);
     if (focused == GLFW_TRUE)
     {
-        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(GLViewImpl::EVENT_WINDOW_FOCUSED, nullptr);
+        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(RenderViewImpl::EVENT_WINDOW_FOCUSED, nullptr);
     }
     else
     {
-        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(GLViewImpl::EVENT_WINDOW_UNFOCUSED, nullptr);
+        Director::getInstance()->getEventDispatcher()->dispatchCustomEvent(RenderViewImpl::EVENT_WINDOW_UNFOCUSED, nullptr);
     }
 }
 

@@ -654,7 +654,7 @@ bool ParticleSystem::initWithDictionary(const ValueMap& dictionary, std::string_
                 _yCoordFlipped = optValue(dictionary, "yCoordFlipped").asInt(1);
 
                 if (!this->_texture)
-                    CCLOGWARN("cocos2d: Warning: ParticleSystemQuad system without a texture");
+                    CCLOGWARN("cocos: Warning: ParticleSystemQuad system without a texture");
             }
             ret = true;
         }

@@ -38,7 +38,7 @@ THE SOFTWARE.
 #include "base/Vector.h"
 #include "2d/Scene.h"
 #include "math/Math.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 NS_CC_BEGIN
 
@@ -49,7 +49,6 @@ NS_CC_BEGIN
 
 /* Forward declarations. */
 class LabelAtlas;
-// class GLView;
 class DirectorDelegate;
 class Node;
 class Scheduler;
@@ -75,8 +74,8 @@ namespace haptics { class HapticService; }
  and when to execute the Scenes.
 
  The Director is also responsible for:
- - initializing the OpenGL context
- - setting the OpenGL buffer depth (default one is 0-bit)
+ - initializing the render view
+ - selecting the depth buffer
  - setting the projection (default one is 3D)
 
  Since the Director is a singleton, the standard way to use it is by calling:
@@ -106,7 +105,7 @@ public:
     static const char* EVENT_BEFORE_DRAW;
 
     /**
-     * @brief Possible OpenGL projections used by director
+     * @brief Possible projections used by the Director
      */
     enum class Projection
     {
@@ -165,15 +164,18 @@ public:
     /** Sets the FPS value. */
 
     /**
-     * Get the GLView.
+     * Get the RenderView.
      * @lua NA
      */
-    GLView* getOpenGLView() { return _openGLView; }
+    RenderView* getRenderView() { return _renderView; }
     /**
-     * Sets the GLView.
+     * Sets the RenderView.
      * @lua NA
      */
-    void setOpenGLView(GLView* openGLView);
+    void setRenderView(RenderView* renderView);
+
+    RenderView* getOpenGLView() { return getRenderView(); }
+    void setOpenGLView(RenderView* view) { setRenderView(view); }
 
     /*
      * Gets singleton of TextureCache.
@@ -196,15 +198,15 @@ public:
     /** How many frames were called since the director started */
     unsigned int getTotalFrames() { return _totalFrames; }
 
-    /** Gets an OpenGL projection.
+    /** Gets the current projection.
      * @since v0.8.2
      * @lua NA
      */
     Projection getProjection() { return _projection; }
-    /** Sets OpenGL projection. */
+    /** Sets the projection. */
     void setProjection(Projection projection);
 
-    /** Sets the glViewport.*/
+    /** Sets the viewport.*/
     void setViewport();
 
     /** Whether or not the replaced scene will receive the cleanup message.
@@ -228,34 +230,35 @@ public:
 
     // window size
 
-    /** Returns the size of the OpenGL view in points. */
+    /** Returns the size of the render view in points. */
     const Vec2& getWinSize() const;
 
-    /** Returns the size of the OpenGL view in pixels. */
+    /** Returns the size of the render view in pixels. */
     Vec2 getWinSizeInPixels() const;
 
     /**
-     * Returns visible size of the OpenGL view in points.
-     * The value is equal to `Director::getWinSize()` if don't invoke `GLView::setDesignResolutionSize()`.
+     * Returns visible size of the render view in points.
+     * The value is equal to `Director::getWinSize()` if don't invoke `RenderView::setDesignResolutionSize()`.
      */
     Vec2 getVisibleSize() const;
 
-    /** Returns visible origin coordinate of the OpenGL view in points. */
+    /** Returns visible origin coordinate of the render view in points. */
     Vec2 getVisibleOrigin() const;
 
     /**
-     * Returns safe area rectangle of the OpenGL view in points.
+     * Returns safe area rectangle of the render view in points.
      */
     Rect getSafeAreaRect() const;
 
     /**
-     * Converts a screen coordinate to an OpenGL coordinate.
+     * Converts a screen coordinate to the world plane at z = 0.
      * Useful to convert (multi) touch coordinates to the current layout (portrait or landscape).
      */
-    Vec2 convertToGL(const Vec2& point);
+    Vec2 convertToWorldSpace(const Vec2& point);
+    Vec2 convertToGL(const Vec2& point) { return convertToWorldSpace(point); }
 
     /**
-     * Converts an OpenGL coordinate to a screen coordinate.
+     * Converts a world coordinate at z = 0 to a screen coordinate.
      * Useful to convert node points to window points for calls such as glScissor.
      */
     Vec2 convertToUI(const Vec2& point);
@@ -364,13 +367,14 @@ public:
     /** Sets the default values based on the Configuration info. */
     void setDefaultValues();
 
-    // OpenGL Helper
+    // Rendering
 
-    /** Sets the OpenGL default values.
+    /** Sets the default rendering state.
      * It will enable alpha blending, disable depth test.
      * @js NA
      */
-    void setGLDefaultValues();
+    void setRenderDefaultValues();
+    void setGLDefaultValues() { setRenderDefaultValues(); }
 
     /** Sets clear values for the color buffers,
      * value range of each element is [0.0, 1.0].
@@ -507,8 +511,9 @@ public:
      * returns the cocos2d thread id.
      Useful to know if certain code is already running on the cocos2d thread
      */
-    const std::thread::id& getCocos2dThreadId() const { return _cocos2d_thread_id; }
-    const std::thread::id& getAxmolThreadId() const { return getCocos2dThreadId(); }
+    const std::thread::id& getCocosThreadId() const { return _cocosThreadId; }
+    const std::thread::id& getCocos2dThreadId() const { return getCocosThreadId(); }
+    const std::thread::id& getAxmolThreadId() const { return getCocosThreadId(); }
 
     /** Enable node tree children indexer map, the concept is like database INDEX
      * Notes:
@@ -589,9 +594,9 @@ protected:
     float _deltaTime              = 0.0f;
     bool _deltaTimePassedByCaller = false;
 
-    /* The _openGLView, where everything is rendered, GLView is a abstract class,cocos2d-x provide GLViewImpl
+    /* The _renderView, where everything is rendered, RenderView is a abstract class,cocos2d-x provide RenderViewImpl
      which inherit from it as default renderer context,you can have your own by inherit from it*/
-    GLView* _openGLView = nullptr;
+    RenderView* _renderView = nullptr;
 
     // texture cache belongs to this director
     TextureCache* _textureCache = nullptr;
@@ -658,24 +663,24 @@ protected:
     bool _isStatusLabelUpdated = true;
 
     /* cocos2d thread id */
-    std::thread::id _cocos2d_thread_id;
+    std::thread::id _cocosThreadId;
 
     /* whether or not the director is in a valid state */
     bool _invalid = false;
 
     bool _childrenIndexerEnabled = false;
 
-    // GLView will recreate stats labels to fit visible rect
-    friend class GLView;
+    // RenderView will recreate stats labels to fit visible rect
+    friend class RenderView;
 
 private:
     void updateGamepadFocus();
-    void setGamepadWindowFocus(const GLView* view, bool focused);
+    void setGamepadWindowFocus(const RenderView* view, bool focused);
 
     std::unique_ptr<input::GamepadService> _gamepads;
     bool _gamepadWindowFocused = true;
 
-    friend class GLViewImpl;
+    friend class RenderViewImpl;
 #if CC_TARGET_PLATFORM == CC_PLATFORM_IOS
     friend class Application;
 #endif

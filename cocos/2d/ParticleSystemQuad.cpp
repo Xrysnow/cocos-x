@@ -792,7 +792,7 @@ bool ParticleSystemQuad::allocMemory()
 
     if (!_quads || !_indices)
     {
-        CCLOG("cocos2d: Particle system: not enough memory");
+        CCLOG("cocos: Particle system: not enough memory");
         CC_SAFE_FREE(_quads);
         CC_SAFE_FREE(_indices);
 

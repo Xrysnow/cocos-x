@@ -1,7 +1,7 @@
 #ifndef __FUILABEL_H__
 #define __FUILABEL_H__
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "FairyGUIMacros.h"
 #include "TextFormat.h"
 

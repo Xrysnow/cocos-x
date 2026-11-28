@@ -1,5 +1,5 @@
 #include "platform/FileDialogInternal.h"
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 
 #ifdef CC_DIALOG_X11
 #define GLFW_EXPOSE_NATIVE_X11
@@ -780,7 +780,7 @@ void startNative()
 
 void presentNative(NativeRequest request, NativeCallback callback)
 {
-    auto view = dynamic_cast<GLViewImpl*>(request.view);
+    auto view = dynamic_cast<RenderViewImpl*>(request.view);
     auto window = view ? view->getWindow() : nullptr;
     if (!window) {
         callback(failure(DialogErrorCode::ParentClosed, "The dialog owner was closed"));

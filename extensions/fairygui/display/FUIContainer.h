@@ -1,7 +1,7 @@
 #ifndef __FUICONTAINER_H__
 #define __FUICONTAINER_H__
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "FairyGUIMacros.h"
 
 NS_FGUI_BEGIN
@@ -23,8 +23,8 @@ public:
 #if !defined(CC_VERSION)
     cc::GroupCommand _groupCommand;
 #endif
-    //cocos2d::CallbackCommand _beforeVisitCmdScissor;
-    //cocos2d::CallbackCommand _afterVisitCmdScissor;
+    //cc::CallbackCommand _beforeVisitCmdScissor;
+    //cc::CallbackCommand _afterVisitCmdScissor;
 };
 
 class StencilClippingSupport
@@ -37,9 +37,9 @@ public:
 #if !defined(CC_VERSION) 
     cc::GroupCommand _groupCommand;
 #endif
-    //cocos2d::CallbackCommand _beforeVisitCmd;
-    //cocos2d::CallbackCommand _afterDrawStencilCmd;
-    //cocos2d::CallbackCommand _afterVisitCmd;
+    //cc::CallbackCommand _beforeVisitCmd;
+    //cc::CallbackCommand _afterDrawStencilCmd;
+    //cc::CallbackCommand _afterVisitCmd;
 };
 
 class FUIContainer : public cc::Node

@@ -118,7 +118,7 @@ public class CocosEngine {
     // ===========================================================
 
     public static void runOnGLThread(final Runnable r) {
-        final CocosGLSurfaceView view = CocosGLSurfaceView.getInstance();
+        final CocosRenderSurfaceView view = CocosRenderSurfaceView.getInstance();
         if (view == null) {
             Log.w(TAG, "runOnGLThread rejected before RenderHost creation");
             return;

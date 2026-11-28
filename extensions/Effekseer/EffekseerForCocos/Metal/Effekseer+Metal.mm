@@ -1,4 +1,4 @@
-#include "../EffekseerForCocos2d-x.h"
+#include "../EffekseerForCocos.h"
 #ifdef CC_USE_METAL
 
 #include "../../EffekseerRendererLLGI/EffekseerRendererLLGI.RendererImplemented.h"
@@ -12,7 +12,7 @@
 
 namespace efk {
 
-void SetMTLObjectsFromCocos2d(Effekseer::RefPtr<EffekseerRenderer::CommandList> commandList)
+void SetMTLObjectsFromCocos(Effekseer::RefPtr<EffekseerRenderer::CommandList> commandList)
 {
     auto d = cc::Director::getInstance();
     auto renderer = d->getRenderer();
@@ -21,7 +21,7 @@ void SetMTLObjectsFromCocos2d(Effekseer::RefPtr<EffekseerRenderer::CommandList> 
     
     // use render pass descriptor from Cocos and add depth test
     // auto descriptor = d->getRenderPassDescriptor();
-//    cocos2d::backend::RenderPassDescriptor descriptor;
+//    cc::backend::RenderPassDescriptor descriptor;
 //    descriptor.flags.clear = true;
     // using axmol render pass
     auto target = renderer->getRenderTarget();
@@ -104,7 +104,7 @@ bool DistortingCallbackMetal::OnDistorting(EffekseerRenderer::Renderer* renderer
     [blitEncoder endEncoding];
     cc::backend::Device::getInstance()->setFrameBufferOnly(true); // reset
     
-    SetMTLObjectsFromCocos2d(commandList_);
+    SetMTLObjectsFromCocos(commandList_);
     
     auto r = static_cast<EffekseerRendererLLGI::Renderer*>(renderer);
     r->SetBackground(textureInternal_);
@@ -191,7 +191,7 @@ void CleanupTextureData(::Effekseer::TextureRef textureData)
 
 void EffectEmitter::beforeRender(EffekseerRenderer::RendererRef renderer, Effekseer::RefPtr<EffekseerRenderer::CommandList> commandList)
 {
-    SetMTLObjectsFromCocos2d(commandList);
+    SetMTLObjectsFromCocos(commandList);
 }
 
 void EffectEmitter::afterRender(EffekseerRenderer::RendererRef renderer, Effekseer::RefPtr<EffekseerRenderer::CommandList> commandList)

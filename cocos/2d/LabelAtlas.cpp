@@ -114,7 +114,7 @@ bool LabelAtlas::initWithString(std::string_view theString, std::string_view fnt
 
     ValueMap dict = FileUtils::getInstance()->getValueMapFromFile(pathStr);
 
-    CCASSERT(dict["version"].asInt() == 1, "Unsupported version. Upgrade cocos2d version");
+    CCASSERT(dict["version"].asInt() == 1, "Unsupported version. Upgrade cocos version");
 
     std::string textureFilename = relPathStr + dict["textureFilename"].asString();
 

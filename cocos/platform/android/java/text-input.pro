@@ -1,5 +1,5 @@
 # The Android TextInput backend looks up this bridge by name.
--keep class org.cocos.lib.CocosGLSurfaceView {
+-keep class org.cocos.lib.CocosRenderSurfaceView {
     public static boolean activateTextInput(long,int,int,int,boolean,int,boolean,boolean);
     public static boolean requestTextInputKeyboard(long,boolean);
     public static boolean cancelTextInputComposition(long);

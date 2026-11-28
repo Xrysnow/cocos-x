@@ -32,7 +32,7 @@
 using namespace cc::ui;
 //-------------------------------------------------------------------------------------
 
-    #include "platform/ios/EAGLView-ios.h"
+    #include "platform/ios/CCRenderView-ios.h"
 #    import <AVKit/AVPlayerViewController.h>
 #    import <CoreMedia/CMTime.h>
     #include "base/Director.h"
@@ -186,9 +186,9 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
     [self setUserInteractionEnabled:_userInteractionEnabled];
     [self showPlaybackControls:_showPlaybackControls];
 
-    auto view     = cc::Director::getInstance()->getOpenGLView();
-    auto eaglView = (CCEAGLView*)view->getEAGLView();
-    [eaglView addSubview:self.playerController.view];
+    auto view     = cc::Director::getInstance()->getRenderView();
+    auto nativeView = (CCRenderView*)view->getNativeView();
+    [nativeView addSubview:self.playerController.view];
     [self registerPlayerEventListener];
 }
 
@@ -372,21 +372,21 @@ void VideoPlayer::draw(Renderer* renderer, const Mat4& transform, uint32_t flags
     if (flags & FLAGS_TRANSFORM_DIRTY)
     {
         auto directorInstance = Director::getInstance();
-        auto glView           = directorInstance->getOpenGLView();
-        auto frameSize        = glView->getFrameSize();
-        auto scaleFactor      = [static_cast<CCEAGLView*>(glView->getEAGLView()) contentScaleFactor];
+        auto renderView           = directorInstance->getRenderView();
+        auto frameSize        = renderView->getFrameSize();
+        auto scaleFactor      = [static_cast<CCRenderView*>(renderView->getNativeView()) contentScaleFactor];
 
         auto winSize = directorInstance->getWinSize();
 
         auto leftBottom = convertToWorldSpace(Vec2::ZERO);
         auto rightTop   = convertToWorldSpace(Vec2(_contentSize.width, _contentSize.height));
 
-        auto uiLeft = (frameSize.width / 2 + (leftBottom.x - winSize.width / 2) * glView->getScaleX()) / scaleFactor;
-        auto uiTop  = (frameSize.height / 2 - (rightTop.y - winSize.height / 2) * glView->getScaleY()) / scaleFactor;
+        auto uiLeft = (frameSize.width / 2 + (leftBottom.x - winSize.width / 2) * renderView->getScaleX()) / scaleFactor;
+        auto uiTop  = (frameSize.height / 2 - (rightTop.y - winSize.height / 2) * renderView->getScaleY()) / scaleFactor;
 
         [((UIVideoViewWrapperIos*)_videoContext) setFrame:
-                                                   uiLeft:uiTop:(rightTop.x - leftBottom.x) * glView->getScaleX() /
-                                              scaleFactor:((rightTop.y - leftBottom.y) * glView->getScaleY() /
+                                                   uiLeft:uiTop:(rightTop.x - leftBottom.x) * renderView->getScaleX() /
+                                              scaleFactor:((rightTop.y - leftBottom.y) * renderView->getScaleY() /
                                                            scaleFactor)];
     }
 

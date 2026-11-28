@@ -1,5 +1,5 @@
 # This is a build-tree package for a matching Windows x64 C++20 consumer.
-if(TARGET CocosX::cocos2d)
+if(TARGET CocosX::cocos)
     return()
 endif()
 string(TOLOWER "${CMAKE_CXX_COMPILER_ARCHITECTURE_ID}" _cocos_package_arch)
@@ -21,3 +21,11 @@ if(NOT EXISTS "${_cocos_package_config}")
 endif()
 include("${_cocos_package_config}")
 unset(_cocos_package_config)
+
+add_library(CocosX::cocos2d ALIAS CocosX::cocos)
+if(TARGET CocosX::luacocos)
+    add_library(CocosX::luacocos2d ALIAS CocosX::luacocos)
+endif()
+if(TARGET CocosX::EffekseerForCocos)
+    add_library(CocosX::EffekseerForCocos2d-x ALIAS CocosX::EffekseerForCocos)
+endif()

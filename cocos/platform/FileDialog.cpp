@@ -1,5 +1,5 @@
 #include "platform/FileDialogInternal.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "base/ccUTF8.h"
 #include <algorithm>
 #include <atomic>
@@ -59,11 +59,11 @@ struct WorkQueue {
 };
 struct Session {
     std::unordered_map<uint64_t, Entry> active;
-    std::unordered_map<uint64_t, GLView*> parents;
-    GLView* view = nullptr;
+    std::unordered_map<uint64_t, RenderView*> parents;
+    RenderView* view = nullptr;
     uint64_t generation = 0, slot = 0, slotParent = 0;
     Operation slotOperation = Operation::Open;
-    IntrusivePtr<GLView> nativeOwner;
+    IntrusivePtr<RenderView> nativeOwner;
     std::mutex mutex;
     std::deque<Task> mailbox;
     std::shared_ptr<WorkQueue> io = std::make_shared<WorkQueue>();
@@ -255,7 +255,7 @@ void show(const std::shared_ptr<Session>& s, const State& state, NativeRequest r
         finish(s, state, failed(DialogErrorCode::ParentClosed, "Dialog owner closed before presentation"));
         return;
     }
-    s->nativeOwner = IntrusivePtr<GLView>(it->second);
+    s->nativeOwner = IntrusivePtr<RenderView>(it->second);
     request.view = it->second;
     if (stage) request.stagingPath = *stage->document.tryGetLocalPath();
     request.beginExternalWrite = [state] { return state->beginWrite(); };
@@ -357,7 +357,7 @@ void startSession() {
     std::lock_guard lock(capsMutex);
     caps = nativeCapabilities();
 }
-void forgetView(GLView* view) {
+void forgetView(RenderView* view) {
     if (!current || !view) return;
     auto p = std::find_if(current->parents.begin(), current->parents.end(),
                           [view](const auto& entry) { return entry.second == view; });
@@ -377,7 +377,7 @@ void forgetView(GLView* view) {
             abort(*current, it->second.state, true);
     }
 }
-void setView(GLView* view) {
+void setView(RenderView* view) {
     if (!current || current->view == view) return;
     forgetView(current->view);
     current->view = view;
@@ -464,7 +464,7 @@ DialogParent DialogParent::current() {
     if (dialog::current && dialog::current->view) p._generation = dialog::current->generation;
     return p;
 }
-DialogParent DialogParent::registerView(GLView* view) {
+DialogParent DialogParent::registerView(RenderView* view) {
     DialogParent p;
     if (!view || !dialog::current) return p;
     auto& parents = dialog::current->parents;

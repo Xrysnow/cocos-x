@@ -104,7 +104,7 @@ if (NOT APPLE)
     set_target_properties (EffekseerRendererGL PROPERTIES FOLDER Extensions/Effekseer)
 endif()
 
-add_subdirectory(EffekseerForCocos2d-x)
+add_subdirectory(EffekseerForCocos)
 
-set_target_properties (EffekseerForCocos2d-x PROPERTIES FOLDER Extensions/Effekseer)
+set_target_properties (EffekseerForCocos PROPERTIES FOLDER Extensions/Effekseer)
 set_target_properties (Effekseer PROPERTIES FOLDER Extensions/Effekseer)

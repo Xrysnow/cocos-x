@@ -2,7 +2,7 @@
 #define __GTREENODE_H__
 
 #include "FairyGUIMacros.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 NS_FGUI_BEGIN
 

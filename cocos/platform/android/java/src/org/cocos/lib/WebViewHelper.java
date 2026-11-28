@@ -65,7 +65,7 @@ public class WebViewHelper {
             if (view.getParent() instanceof android.view.ViewGroup)
                 ((android.view.ViewGroup) view.getParent()).removeView(view);
             ((MutableContextWrapper) view.getContext()).setBaseContext(sCocosActivity);
-            view.bindRenderView(sCocosActivity.getGLSurfaceView());
+            view.bindRenderView(sCocosActivity.getRenderSurfaceView());
             sLayout.addView(view);
             refreshSnapshot(webViews.keyAt(i), view);
         }
@@ -147,7 +147,7 @@ public class WebViewHelper {
             @Override
             public void run() {
                 CocosWebView webView = new CocosWebView(new MutableContextWrapper(sCocosActivity), index);
-                webView.bindRenderView(sCocosActivity.getGLSurfaceView());
+                webView.bindRenderView(sCocosActivity.getRenderSurfaceView());
                 FrameLayout.LayoutParams lParams = new FrameLayout.LayoutParams(
                         FrameLayout.LayoutParams.WRAP_CONTENT,
                         FrameLayout.LayoutParams.WRAP_CONTENT);

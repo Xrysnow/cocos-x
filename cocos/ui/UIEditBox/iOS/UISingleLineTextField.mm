@@ -76,9 +76,9 @@
 
 - (CGRect)textRectForBounds:(CGRect)bounds
 {
-    auto glView = cc::Director::getInstance()->getOpenGLView();
+    auto renderView = cc::Director::getInstance()->getRenderView();
 
-    float padding = CC_EDIT_BOX_PADDING * glView->getScaleX() / glView->getContentScaleFactor();
+    float padding = CC_EDIT_BOX_PADDING * renderView->getScaleX() / renderView->getContentScaleFactor();
     return CGRectInset(bounds, padding, padding);
 }
 

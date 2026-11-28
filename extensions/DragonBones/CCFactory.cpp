@@ -130,10 +130,10 @@ DragonBonesData* CCFactory::loadDragonBonesData(std::string_view filePath, std::
         }
         else
         {
-            cc::Data cocos2dData;
-            cc::FileUtils::getInstance()->getContents(fullpath, &cocos2dData);
-            const auto binary = (unsigned char*)malloc(sizeof(unsigned char) * cocos2dData.getSize());
-            memcpy(binary, cocos2dData.getBytes(), cocos2dData.getSize());
+            cc::Data cocosData;
+            cc::FileUtils::getInstance()->getContents(fullpath, &cocosData);
+            const auto binary = (unsigned char*)malloc(sizeof(unsigned char) * cocosData.getSize());
+            memcpy(binary, cocosData.getBytes(), cocosData.getSize());
             const auto data = parseDragonBonesData((char*)binary, name, scale);
 
             return data;

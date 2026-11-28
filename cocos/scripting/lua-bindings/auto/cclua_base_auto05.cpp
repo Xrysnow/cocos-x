@@ -1,6 +1,6 @@
 #include "cclua_base_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "2d/ProtectedNode.h"
 #include "base/AsyncTaskPool.h"
 #include "scripting/lua-bindings/manual/ComponentLua.h"
@@ -1136,10 +1136,10 @@ int lua_cc_Camera_project(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(1, &cc::Camera::project);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_Camera_projectGL(lua_State* lua_S)
+int lua_cc_Camera_projectToBottomLeft(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Camera", "cc.Camera:projectGL");
-	LUA_TRY_INVOKE_R(1, &cc::Camera::projectGL);
+	LUA_INVOKE_HEADER("cc.Camera", "cc.Camera:projectToBottomLeft");
+	LUA_TRY_INVOKE_R(1, &cc::Camera::projectToBottomLeft);
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_Camera_setAdditionalProjection(lua_State* lua_S)
@@ -1268,7 +1268,7 @@ int luaReg_Core_ccCamera(lua_State* lua_S)
 	LUA_METHOD("isVisibleInFrustum", lua_cc_Camera_isVisibleInFrustum);
 	LUA_METHOD("lookAt", lua_cc_Camera_lookAt);
 	LUA_METHOD("project", lua_cc_Camera_project);
-	LUA_METHOD("projectGL", lua_cc_Camera_projectGL);
+	LUA_METHOD("projectToBottomLeft", lua_cc_Camera_projectToBottomLeft);
 	LUA_METHOD("setAdditionalProjection", lua_cc_Camera_setAdditionalProjection);
 	LUA_METHOD("setBackgroundBrush", lua_cc_Camera_setBackgroundBrush);
 	LUA_METHOD("setCameraFlag", lua_cc_Camera_setCameraFlag);

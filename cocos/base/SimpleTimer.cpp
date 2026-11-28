@@ -1,7 +1,7 @@
 #include "SimpleTimer.h"
 #include "yasio/object_pool.hpp"
 #include <memory>
-#include "cocos2d.h"
+#include "cocos.h"
 
 // Retrive the fake target of Simple Timer, well, any system's malloc never return a object address
 // 0xffffffff, 0xfffffffe, so it's always works well.

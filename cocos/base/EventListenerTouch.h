@@ -24,8 +24,8 @@
 
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCTouchEventListener__
-#define __cocos2d_libs__CCTouchEventListener__
+#ifndef __cocos_libs__CCTouchEventListener__
+#define __cocos_libs__CCTouchEventListener__
 
 #include "base/EventListener.h"
 #include <vector>
@@ -135,4 +135,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCTouchEventListener__) */
+#endif /* defined(__cocos_libs__CCTouchEventListener__) */

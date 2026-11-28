@@ -576,7 +576,7 @@ void VideoPlayer::setFullScreenEnabled(bool enabled)
         _fullScreenEnabled = enabled;
 
         auto pvd = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext);
-        Widget::setContentSize(enabled ? _director->getOpenGLView()->getFrameSize() : pvd->_originalViewSize);
+        Widget::setContentSize(enabled ? _director->getRenderView()->getFrameSize() : pvd->_originalViewSize);
     }
 }
 

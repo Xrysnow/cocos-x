@@ -3,24 +3,24 @@
 
 using namespace cc;
 
-void AppDelegate::initGLContextAttrs()
+void AppDelegate::initRenderViewAttributes()
 {
-    GLContextAttrs attributes{8, 8, 8, 8, 24, 8};
-    GLView::setGLContextAttrs(attributes);
+    RenderViewAttributes attributes{8, 8, 8, 8, 24, 8};
+    RenderView::setRenderViewAttributes(attributes);
 }
 
 bool AppDelegate::applicationDidFinishLaunching()
 {
     auto* director = Director::getInstance();
-    auto* view = director->getOpenGLView();
+    auto* view = director->getRenderView();
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC
     if (!view)
     {
-        auto newView = GLViewImpl::createWithRect("cocos-x Demo", Rect(0, 0, 960, 540));
+        auto newView = RenderViewImpl::createWithRect("cocos-x Demo", Rect(0, 0, 960, 540));
         if (!newView)
             return false;
         view = newView.get();
-        director->setOpenGLView(view);
+        director->setRenderView(view);
     }
 #endif
     // Android and iOS create their native surface before launching the app.

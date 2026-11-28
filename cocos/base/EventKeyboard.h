@@ -24,8 +24,8 @@
 
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCKeyboardEvent__
-#define __cocos2d_libs__CCKeyboardEvent__
+#ifndef __cocos_libs__CCKeyboardEvent__
+#define __cocos_libs__CCKeyboardEvent__
 
 #include "base/Event.h"
 
@@ -240,4 +240,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCKeyboardEvent__) */
+#endif /* defined(__cocos_libs__CCKeyboardEvent__) */

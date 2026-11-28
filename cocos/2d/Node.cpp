@@ -1108,7 +1108,7 @@ void Node::removeChildByTag(int tag, bool cleanup /* = true */)
 
     if (child == nullptr)
     {
-        CCLOG("cocos2d: removeChildByTag(tag = %d): child not found!", tag);
+        CCLOG("cocos: removeChildByTag(tag = %d): child not found!", tag);
     }
     else
     {
@@ -1124,7 +1124,7 @@ void Node::removeChildByName(std::string_view name, bool cleanup)
 
     if (child == nullptr)
     {
-        CCLOG("cocos2d: removeChildByName(name = %s): child not found!", name.data());
+        CCLOG("cocos: removeChildByName(name = %s): child not found!", name.data());
     }
     else
     {
@@ -1681,7 +1681,7 @@ void Node::update(float fDelta)
 AffineTransform Node::getNodeToParentAffineTransform() const
 {
     AffineTransform ret;
-    GLToCGAffine(getNodeToParentTransform().m, &ret);
+    matrixToAffine(getNodeToParentTransform().m, &ret);
 
     return ret;
 }
@@ -1843,7 +1843,7 @@ void Node::setNodeToParentTransform(const Mat4& transform)
 void Node::setAdditionalTransform(const AffineTransform& additionalTransform)
 {
     Mat4 tmp;
-    CGAffineToGL(additionalTransform, tmp.m);
+    affineToMatrix(additionalTransform, tmp.m);
     setAdditionalTransform(&tmp);
 }
 
@@ -1880,7 +1880,7 @@ AffineTransform Node::getParentToNodeAffineTransform() const
 {
     AffineTransform ret;
 
-    GLToCGAffine(getParentToNodeTransform().m, &ret);
+    matrixToAffine(getParentToNodeTransform().m, &ret);
     return ret;
 }
 
@@ -2195,8 +2195,8 @@ bool isScreenPointInRect(const Vec2& pt, const Camera* camera, const Mat4& w2l, 
 
     // first, convert pt to near/far plane, get Pn and Pf
     Vec3 Pn(pt.x, pt.y, -1), Pf(pt.x, pt.y, 1);
-    Pn = camera->unprojectGL(Pn);
-    Pf = camera->unprojectGL(Pf);
+    Pn = camera->unprojectFromBottomLeft(Pn);
+    Pf = camera->unprojectFromBottomLeft(Pf);
 
     //  then convert Pn and Pf to node space
     w2l.transformPoint(&Pn);

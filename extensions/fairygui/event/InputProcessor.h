@@ -2,7 +2,7 @@
 #define __INPUTPROCESSOR_H__
 
 #include "FairyGUIMacros.h"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "UIEventDispatcher.h"
 #include "InputEvent.h"
 

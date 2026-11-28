@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include "lua_conversion_tolua.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "detail/cocos/geometry.hpp"
 #include "detail/cocos/object.hpp"
 #include "detail/cocos/containers.hpp"

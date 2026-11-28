@@ -24,8 +24,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCEventFocus__
-#define __cocos2d_libs__CCEventFocus__
+#ifndef __cocos_libs__CCEventFocus__
+#define __cocos_libs__CCEventFocus__
 
 #include "base/Event.h"
 
@@ -67,4 +67,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCEventFocus__) */
+#endif /* defined(__cocos_libs__CCEventFocus__) */

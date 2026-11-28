@@ -41,7 +41,7 @@ JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeRender(JNIEnv*, jc
 
 JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeOnPause(JNIEnv*, jclass)
 {
-    if (Director::getInstance()->getOpenGLView())
+    if (Director::getInstance()->getRenderView())
     {
         Application::getInstance()->applicationDidEnterBackground();
         cc::EventCustom backgroundEvent(EVENT_COME_TO_BACKGROUND);
@@ -51,7 +51,7 @@ JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeOnPause(JNIEnv*, j
 
 JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeOnResume(JNIEnv*, jclass)
 {
-    if (Director::getInstance()->getOpenGLView())
+    if (Director::getInstance()->getRenderView())
     {
         Application::getInstance()->applicationWillEnterForeground();
         cc::EventCustom foregroundEvent(EVENT_COME_TO_FOREGROUND);

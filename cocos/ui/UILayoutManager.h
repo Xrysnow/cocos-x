@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCLayoutManager__
-#define __cocos2d_libs__CCLayoutManager__
+#ifndef __cocos_libs__CCLayoutManager__
+#define __cocos_libs__CCLayoutManager__
 
 #include "base/Ref.h"
 #include "base/Vector.h"
@@ -171,4 +171,4 @@ private:
 NS_CC_END
 // end of ui group
 /// @}
-#endif /* defined(__cocos2d_libs__CCLayoutManager__) */
+#endif /* defined(__cocos_libs__CCLayoutManager__) */

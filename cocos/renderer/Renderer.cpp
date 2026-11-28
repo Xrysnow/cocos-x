@@ -739,7 +739,6 @@ void Renderer::render()
     _isRendering = true;
     const bool uploadsEncoded = flushTextureUploads();
     _recordOwnedCommands = uploadsEncoded && isFrameActive();
-    //    if (_glViewAssigned)
     {
         // Process render commands
         // 1. Sort render commands based on ID
@@ -1173,7 +1172,7 @@ bool Renderer::checkVisibility(const Mat4& transform, const Vec2& size)
     float hSizeY = size.height / 2;
     Vec3 v3p(hSizeX, hSizeY, 0);
     transform.transformPoint(&v3p);
-    Vec2 v2p = Camera::getVisitingCamera()->projectGL(v3p);
+    Vec2 v2p = Camera::getVisitingCamera()->projectToBottomLeft(v3p);
 
     // convert content size to world coordinates
     float wshw = std::max(fabsf(hSizeX * transform.m[0] + hSizeY * transform.m[4]),

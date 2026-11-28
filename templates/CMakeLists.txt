@@ -1,6 +1,7 @@
 # One Lua application with native entry points for every supported platform.
 set(demo_sources Classes/AppDelegate.cpp Classes/AppDelegate.h)
 set(demo_resources Resources/main.lua Resources/icon.png)
+set(demo_target cocos_demo)
 
 if(WINDOWS)
     enable_language(RC)
@@ -13,25 +14,25 @@ elseif(MACOSX)
 elseif(IOS)
     add_executable(cocos_demo MACOSX_BUNDLE ${demo_sources} proj.ios_mac/ios/main.mm)
 elseif(ANDROID)
-    add_library(cocos_demo SHARED ${demo_sources} proj.android/app/jni/main.cpp)
+    set(demo_target cocos)
+    add_library(${demo_target} SHARED ${demo_sources} proj.android/app/jni/main.cpp)
     if(NOT TARGET cpp_android_spec)
-        add_subdirectory("${COCOS2DX_ROOT_PATH}/cocos/platform/android"
+        add_subdirectory("${COCOS_ROOT_PATH}/cocos/platform/android"
             "${ENGINE_BINARY_PATH}/cocos/platform")
-        target_link_libraries(cpp_android_spec cocos2d)
     endif()
-    target_link_libraries(cocos_demo PRIVATE
+    target_link_libraries(${demo_target} PRIVATE
         "$<LINK_LIBRARY:WHOLE_ARCHIVE,cpp_android_spec,lua_android_spec>")
 else()
     message(FATAL_ERROR "The cocos demo does not support ${CMAKE_SYSTEM_NAME}")
 endif()
 
-target_compile_features(cocos_demo PRIVATE cxx_std_20)
-target_include_directories(cocos_demo PRIVATE Classes)
-target_link_libraries(cocos_demo PRIVATE luacocos2d)
-set_target_properties(cocos_demo PROPERTIES
+target_compile_features(${demo_target} PRIVATE cxx_std_20)
+target_include_directories(${demo_target} PRIVATE Classes)
+target_link_libraries(${demo_target} PRIVATE luacocos)
+set_target_properties(${demo_target} PROPERTIES
     FOLDER Examples
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/cocos_demo"
-    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:cocos_demo>")
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin/${demo_target}"
+    VS_DEBUGGER_WORKING_DIRECTORY "$<TARGET_FILE_DIR:${demo_target}>")
 source_group(TREE "${CMAKE_CURRENT_SOURCE_DIR}" FILES ${demo_sources} ${demo_resources})
 
 if(WINDOWS OR LINUX)
@@ -48,7 +49,7 @@ if(WINDOWS OR LINUX)
     target_sources(cocos_demo PRIVATE ${demo_resources})
     cocos_copy_target_dll(cocos_demo)
     if(WINDOWS)
-        set_property(DIRECTORY "${COCOS2DX_ROOT_PATH}" PROPERTY VS_STARTUP_PROJECT cocos_demo)
+        set_property(DIRECTORY "${COCOS_ROOT_PATH}" PROPERTY VS_STARTUP_PROJECT cocos_demo)
     else()
         set_target_properties(cocos_demo PROPERTIES
             BUILD_RPATH "$ORIGIN" BUILD_RPATH_USE_ORIGIN TRUE)

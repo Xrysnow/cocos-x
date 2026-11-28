@@ -1,7 +1,7 @@
 #ifndef __FUIINPUT_H__
 #define __FUIINPUT_H__
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "FairyGUIMacros.h"
 #include "ui/UIEditBox/UIEditBox.h"
 #include "TextFormat.h"

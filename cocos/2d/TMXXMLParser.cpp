@@ -221,7 +221,7 @@ void TMXMapInfo::startElement(void* /*ctx*/, const char* name, const char** atts
     if (elementName == "map")
     {
         std::string version = attributeDict["version"].asString();
-        CCLOG("cocos2d: TMXFormat: TMX version: %s", version.c_str());
+        CCLOG("cocos: TMXFormat: TMX version: %s", version.c_str());
 
         std::string orientationStr = attributeDict["orientation"].asString();
         if (orientationStr == "orthogonal")
@@ -242,7 +242,7 @@ void TMXMapInfo::startElement(void* /*ctx*/, const char* name, const char** atts
         }
         else
         {
-            CCLOG("cocos2d: TMXFomat: Unsupported orientation: %d", tmxMapInfo->getOrientation());
+            CCLOG("cocos: TMXFomat: Unsupported orientation: %d", tmxMapInfo->getOrientation());
         }
 
         std::string staggerAxisStr = attributeDict["staggeraxis"].asString();
@@ -459,7 +459,7 @@ void TMXMapInfo::startElement(void* /*ctx*/, const char* name, const char** atts
             else if (!compression.empty())
             {
                 _layerDataError = true;
-                CCLOG("cocos2d: TiledMap: unsupported compression method %s", compression.c_str());
+                CCLOG("cocos: TiledMap: unsupported compression method %s", compression.c_str());
                 return;
             }
             tmxMapInfo->setLayerAttribs(layerAttribs);
@@ -687,7 +687,7 @@ void TMXMapInfo::endElement(void* /*ctx*/, const char* name)
             auto invalidLayer = [this]() {
                 setCurrentString("");
                 _layerDataError = true;
-                CCLOG("cocos2d: TiledMap: invalid base64 layer data");
+                CCLOG("cocos: TiledMap: invalid base64 layer data");
             };
             compression::DecodeLimits limits;
             const auto size = layer->_layerSize;
@@ -774,7 +774,7 @@ void TMXMapInfo::endElement(void* /*ctx*/, const char* name)
             buffer = (unsigned char*)malloc(gidTokens.size() * 4);
             if (!buffer)
             {
-                CCLOG("cocos2d: TiledMap: CSV buffer not allocated.");
+                CCLOG("cocos: TiledMap: CSV buffer not allocated.");
                 return;
             }
 

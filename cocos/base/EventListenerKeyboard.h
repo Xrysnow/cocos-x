@@ -24,8 +24,8 @@
 
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCKeyboardEventListener__
-#define __cocos2d_libs__CCKeyboardEventListener__
+#ifndef __cocos_libs__CCKeyboardEventListener__
+#define __cocos_libs__CCKeyboardEventListener__
 
 #include "base/EventListener.h"
 #include "base/EventKeyboard.h"
@@ -69,4 +69,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCKeyboardEventListener__) */
+#endif /* defined(__cocos_libs__CCKeyboardEventListener__) */

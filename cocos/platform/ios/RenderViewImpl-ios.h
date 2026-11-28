@@ -27,26 +27,29 @@
 
 #include "base/Ref.h"
 #include "platform/Common.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 NS_CC_BEGIN
 
-/** Class that represent the OpenGL View
- */
-class CC_DLL GLViewImpl : public GLView
+/** Render view backed by a native iOS view. */
+class CC_DLL RenderViewImpl : public RenderView
 {
 public:
-    /** creates a GLViewImpl with a objective-c CCEAGLViewImpl instance */
-    static cc::IntrusivePtr<GLViewImpl> createWithEAGLView(void* eaGLView);
+    /** Creates a render view backed by an Objective-C CCRenderView instance. */
+    static cc::IntrusivePtr<RenderViewImpl> createWithNativeView(void* nativeView);
+    static cc::IntrusivePtr<RenderViewImpl> createWithEAGLView(void* nativeView)
+    {
+        return createWithNativeView(nativeView);
+    }
 
-    /** creates a GLViewImpl with a title name in fullscreen mode */
-    static cc::IntrusivePtr<GLViewImpl> create(std::string_view viewName);
+    /** creates a RenderViewImpl with a title name in fullscreen mode */
+    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName);
 
-    /** creates a GLViewImpl with a title name, a rect and the zoom factor */
-    static cc::IntrusivePtr<GLViewImpl> createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor = 1.0f);
+    /** creates a RenderViewImpl with a title name, a rect and the zoom factor */
+    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor = 1.0f);
 
-    /** creates a GLViewImpl with a name in fullscreen mode */
-    static cc::IntrusivePtr<GLViewImpl> createWithFullScreen(std::string_view viewName);
+    /** creates a RenderViewImpl with a name in fullscreen mode */
+    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
 
     static void convertAttrs();
     static void* _pixelFormat;
@@ -62,40 +65,43 @@ public:
     /** returns whether or not the view is in Retina Display mode */
     virtual bool isRetinaDisplay() const override { return getContentScaleFactor() == 2.0; }
 
-    /** returns the objective-c CCEAGLView instance */
+    /** returns the objective-c CCRenderView instance */
     std::optional<DisplayInfo> getCurrentDisplayInfo() const override;
-    virtual void* getEAGLView() const override { return _eaglView; }
+    virtual void* getNativeView() const override { return _nativeView; }
 
     // overrides
-    virtual bool isOpenGLReady() override;
+    virtual bool isRenderReady() override;
     virtual void end() override;
     virtual void swapBuffers() override;
 
     virtual Rect getSafeAreaRect() const override;
 
-    /** Applies a CCEAGLView layout change (size in real pixels) to the frame size, design
+    /** Applies a CCRenderView layout change (size in real pixels) to the frame size, design
      *  resolution and the gfx renderer, which resizes its swapchain at the next beginFrame.
      */
     void updateLayoutSize(float width, float height);
 
 protected:
-    GLViewImpl();
-    virtual ~GLViewImpl();
+    RenderViewImpl();
+    virtual ~RenderViewImpl();
 
-    bool initWithEAGLView(void* eaGLView);
+    bool initWithNativeView(void* nativeView);
+    bool initWithEAGLView(void* nativeView) { return initWithNativeView(nativeView); }
     bool initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor);
     bool initWithFullScreen(std::string_view viewName);
 
     /** Creates the gfx Metal device (if not yet created) and publishes the surface info
      *  used by DeviceGFX when the renderer creates its swapchain. Must run before
-     *  Director::setOpenGLView, whose Renderer::init constructs the DeviceGFX singleton.
+     *  Director::setRenderView, whose Renderer::init constructs the DeviceGFX singleton.
      */
-    bool setupGfxSurface(void* eaglView);
+    bool setupGfxSurface(void* nativeView);
     void attachTextInput();
     void detachTextInput();
 
-    // the objective-c CCEAGLView instance
-    void* _eaglView;
+    // the objective-c CCRenderView instance
+    void* _nativeView;
 };
+
+using GLViewImpl = RenderViewImpl;
 
 NS_CC_END

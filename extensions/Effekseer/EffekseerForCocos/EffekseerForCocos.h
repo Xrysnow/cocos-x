@@ -1,7 +1,7 @@
 
 #pragma once
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include <Effekseer.h>
 #include <EffekseerRendererCommon/EffekseerRenderer.Renderer.h>
 
@@ -84,7 +84,7 @@ private:
 	Effect* effect_ = nullptr;
 	::Effekseer::Handle handle = -1;
 
-	// cocos2d::CallbackCommand renderCommand;
+	// cc::CallbackCommand renderCommand;
 	
 	void beforeRender(EffekseerRenderer::RendererRef, Effekseer::RefPtr<EffekseerRenderer::CommandList>);
     void afterRender(EffekseerRenderer::RendererRef, Effekseer::RefPtr<EffekseerRenderer::CommandList>);

@@ -62,7 +62,7 @@
 #include "platform/Application.h"
 #include "platform/Device.h"
 #include "platform/FileUtils.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "renderer/TextureCache.h"
 #include "renderer/ccShaders.h"
 
@@ -103,8 +103,8 @@ static int tolua_collect_LuaNode(lua_State* tolua_S)
     return 0;
 }
 
-#ifndef TOLUA_DISABLE_tolua_Cocos2d_LuaNode_create00
-static int tolua_Cocos2d_LuaNode_create00(lua_State* tolua_S)
+#ifndef TOLUA_DISABLE_tolua_cocos_LuaNode_create00
+static int tolua_cocos_LuaNode_create00(lua_State* tolua_S)
 {
     #ifndef TOLUA_RELEASE
     tolua_Error tolua_err;
@@ -128,7 +128,7 @@ tolua_lerror:
 }
 #endif
 
-static int tolua_Cocos2d_LuaNode_registerScriptDrawHandler00(lua_State* tolua_S)
+static int tolua_cocos_LuaNode_registerScriptDrawHandler00(lua_State* tolua_S)
 {
 #ifndef TOLUA_RELEASE
     tolua_Error tolua_err;
@@ -152,7 +152,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_Cocos2d_LuaNode_unregisterScriptDrawHandler00(lua_State* tolua_S)
+static int tolua_cocos_LuaNode_unregisterScriptDrawHandler00(lua_State* tolua_S)
 {
 #ifndef TOLUA_RELEASE
     tolua_Error tolua_err;
@@ -181,7 +181,7 @@ TOLUA_API int tolua_luanode_open(lua_State* tolua_S)
     tolua_beginmodule(tolua_S, "cc");
     tolua_cclass(tolua_S, "LuaNode", "cc.LuaNode", "cc.Node", tolua_collect_LuaNode);
     tolua_beginmodule(tolua_S, "LuaNode");
-    tolua_function(tolua_S, "create", tolua_Cocos2d_LuaNode_create00);
+    tolua_function(tolua_S, "create", tolua_cocos_LuaNode_create00);
     tolua_endmodule(tolua_S);
     tolua_endmodule(tolua_S);
     return 1;
@@ -197,10 +197,10 @@ int register_luanode_manual(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "registerScriptDrawHandler");
-        lua_pushcfunction(tolua_S, tolua_Cocos2d_LuaNode_registerScriptDrawHandler00);
+        lua_pushcfunction(tolua_S, tolua_cocos_LuaNode_registerScriptDrawHandler00);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptDrawHandler");
-        lua_pushcfunction(tolua_S, tolua_Cocos2d_LuaNode_unregisterScriptDrawHandler00);
+        lua_pushcfunction(tolua_S, tolua_cocos_LuaNode_unregisterScriptDrawHandler00);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -220,7 +220,7 @@ static void pack_factory_arguments(lua_State* L, int argc)
     lua_settop(L, 2);
 }
 
-static int tolua_cocos2d_Menu_create(lua_State* lua_S)
+static int tolua_cocos_Menu_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.Menu", "cc.Menu:create");
     LUA_TRY_INVOKE_R(0, []() { return cc::Menu::create(); });
@@ -329,7 +329,7 @@ tolua_lerror:
     return 0;
 }
 
-static int tolua_cocos2d_MenuItemToggle_create(lua_State* lua_S)
+static int tolua_cocos_MenuItemToggle_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.MenuItemToggle", "cc.MenuItemToggle:create");
     if (argc > 0)
@@ -346,7 +346,7 @@ static int tolua_cocos2d_MenuItemToggle_create(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("at least 1");
 }
 
-static int tolua_cocos2d_MenuItem_registerScriptTapHandler(lua_State* tolua_S)
+static int tolua_cocos_MenuItem_registerScriptTapHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -362,7 +362,7 @@ static int tolua_cocos2d_MenuItem_registerScriptTapHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == cobj)
     {
-        tolua_error(tolua_S, "invalid 'cobj' in function 'tolua_cocos2d_MenuItem_registerScriptTapHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'cobj' in function 'tolua_cocos_MenuItem_registerScriptTapHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -387,12 +387,12 @@ static int tolua_cocos2d_MenuItem_registerScriptTapHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_MenuItem_registerScriptTapHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_MenuItem_registerScriptTapHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_MenuItem_unregisterScriptTapHandler(lua_State* tolua_S)
+static int tolua_cocos_MenuItem_unregisterScriptTapHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -411,7 +411,7 @@ static int tolua_cocos2d_MenuItem_unregisterScriptTapHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == cobj)
     {
-        tolua_error(tolua_S, "invalid 'cobj' in function 'tolua_cocos2d_MenuItem_unregisterScriptTapHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'cobj' in function 'tolua_cocos_MenuItem_unregisterScriptTapHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -430,7 +430,7 @@ static int tolua_cocos2d_MenuItem_unregisterScriptTapHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_MenuItem_unregisterScriptTapHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_MenuItem_unregisterScriptTapHandler'.", &tolua_err);
     return 0;
 #endif
 }
@@ -959,7 +959,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_cocos2d_Layer_registerScriptTouchHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_registerScriptTouchHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -978,7 +978,7 @@ static int tolua_cocos2d_Layer_registerScriptTouchHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_registerScriptTouchHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_registerScriptTouchHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1047,12 +1047,12 @@ static int tolua_cocos2d_Layer_registerScriptTouchHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_registerScriptTouchHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_registerScriptTouchHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Layer_unregisterScriptTouchHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_unregisterScriptTouchHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1071,7 +1071,7 @@ static int tolua_cocos2d_Layer_unregisterScriptTouchHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_unregisterScriptTouchHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_unregisterScriptTouchHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1091,12 +1091,12 @@ static int tolua_cocos2d_Layer_unregisterScriptTouchHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_unregisterScriptTouchHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_unregisterScriptTouchHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Layer_registerScriptKeypadHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_registerScriptKeypadHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1115,7 +1115,7 @@ static int tolua_cocos2d_Layer_registerScriptKeypadHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_registerScriptKeypadHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_registerScriptKeypadHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1141,12 +1141,12 @@ static int tolua_cocos2d_Layer_registerScriptKeypadHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_registerScriptKeypadHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_registerScriptKeypadHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Layer_unregisterScriptKeypadHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_unregisterScriptKeypadHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1165,7 +1165,7 @@ static int tolua_cocos2d_Layer_unregisterScriptKeypadHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_unregisterScriptKeypadHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_unregisterScriptKeypadHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1185,12 +1185,12 @@ static int tolua_cocos2d_Layer_unregisterScriptKeypadHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_unregisterScriptKeypadHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_unregisterScriptKeypadHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Layer_registerScriptAccelerateHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_registerScriptAccelerateHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1209,7 +1209,7 @@ static int tolua_cocos2d_Layer_registerScriptAccelerateHandler(lua_State* tolua_
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_registerScriptAccelerateHandler'\n",
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_registerScriptAccelerateHandler'\n",
                     NULL);
         return 0;
     }
@@ -1236,12 +1236,12 @@ static int tolua_cocos2d_Layer_registerScriptAccelerateHandler(lua_State* tolua_
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_registerScriptAccelerateHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_registerScriptAccelerateHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Layer_unregisterScriptAccelerateHandler(lua_State* tolua_S)
+static int tolua_cocos_Layer_unregisterScriptAccelerateHandler(lua_State* tolua_S)
 {
     if (nullptr == tolua_S)
         return 0;
@@ -1260,7 +1260,7 @@ static int tolua_cocos2d_Layer_unregisterScriptAccelerateHandler(lua_State* tolu
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Layer_unregisterScriptAccelerateHandler'\n",
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Layer_unregisterScriptAccelerateHandler'\n",
                     NULL);
         return 0;
     }
@@ -1282,12 +1282,12 @@ static int tolua_cocos2d_Layer_unregisterScriptAccelerateHandler(lua_State* tolu
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Layer_unregisterScriptAccelerateHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Layer_unregisterScriptAccelerateHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Scheduler_scheduleScriptFunc(lua_State* tolua_S)
+static int tolua_cocos_Scheduler_scheduleScriptFunc(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1306,7 +1306,7 @@ static int tolua_cocos2d_Scheduler_scheduleScriptFunc(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Scheduler_scheduleScriptFunc'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Scheduler_scheduleScriptFunc'\n", NULL);
         return 0;
     }
 #endif
@@ -1335,12 +1335,12 @@ static int tolua_cocos2d_Scheduler_scheduleScriptFunc(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Scheduler_scheduleScriptFunc'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Scheduler_scheduleScriptFunc'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Scheduler_unscheduleScriptEntry(lua_State* tolua_S)
+static int tolua_cocos_Scheduler_unscheduleScriptEntry(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1359,7 +1359,7 @@ static int tolua_cocos2d_Scheduler_unscheduleScriptEntry(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Scheduler_unscheduleScriptEntry'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Scheduler_unscheduleScriptEntry'\n", NULL);
         return 0;
     }
 #endif
@@ -1385,12 +1385,12 @@ static int tolua_cocos2d_Scheduler_unscheduleScriptEntry(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Scheduler_unscheduleScriptEntry'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Scheduler_unscheduleScriptEntry'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Sequence_create(lua_State* lua_S)
+static int tolua_cocos_Sequence_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.Sequence", "cc.Sequence:create");
     if (argc > 0)
@@ -1415,7 +1415,7 @@ static int callfunc_with_data(lua_State* L)
     return 0;
 }
 
-static int tolua_cocos2d_CallFunc_create(lua_State* lua_S)
+static int tolua_cocos_CallFunc_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.CallFunc", "cc.CallFunc:create");
     if (argc == 1 || argc == 2)
@@ -1445,7 +1445,7 @@ static int tolua_cocos2d_CallFunc_create(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("1,2");
 }
 
-static int tolua_cocos2d_Node_registerScriptHandler(lua_State* tolua_S)
+static int tolua_cocos_Node_registerScriptHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1463,7 +1463,7 @@ static int tolua_cocos2d_Node_registerScriptHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Node_registerScriptHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Node_registerScriptHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1489,12 +1489,12 @@ static int tolua_cocos2d_Node_registerScriptHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Node_registerScriptHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Node_registerScriptHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Node_unregisterScriptHandler(lua_State* tolua_S)
+static int tolua_cocos_Node_unregisterScriptHandler(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1512,7 +1512,7 @@ static int tolua_cocos2d_Node_unregisterScriptHandler(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Node_unregisterScriptHandler'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Node_unregisterScriptHandler'\n", NULL);
         return 0;
     }
 #endif
@@ -1531,12 +1531,12 @@ static int tolua_cocos2d_Node_unregisterScriptHandler(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Node_unregisterScriptHandler'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Node_unregisterScriptHandler'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua(lua_State* tolua_S)
+static int tolua_cocos_Node_scheduleUpdateWithPriorityLua(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1554,7 +1554,7 @@ static int tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Node_scheduleUpdateWithPriorityLua'\n", NULL);
         return 0;
     }
 #endif
@@ -1583,12 +1583,12 @@ static int tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Node_scheduleUpdateWithPriorityLua'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Node_unscheduleUpdate(lua_State* tolua_S)
+static int tolua_cocos_Node_unscheduleUpdate(lua_State* tolua_S)
 {
     if (NULL == tolua_S)
         return 0;
@@ -1606,7 +1606,7 @@ static int tolua_cocos2d_Node_unscheduleUpdate(lua_State* tolua_S)
 #if CC_DEBUG >= 1
     if (nullptr == self)
     {
-        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos2d_Node_unscheduleUpdate'\n", NULL);
+        tolua_error(tolua_S, "invalid 'self' in function 'tolua_cocos_Node_unscheduleUpdate'\n", NULL);
         return 0;
     }
 #endif
@@ -1625,13 +1625,13 @@ static int tolua_cocos2d_Node_unscheduleUpdate(lua_State* tolua_S)
 
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Node_unscheduleUpdate'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Node_unscheduleUpdate'.", &tolua_err);
     return 0;
 #endif
 }
 
 
-static int tolua_cocos2d_Spawn_create(lua_State* lua_S)
+static int tolua_cocos_Spawn_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.Spawn", "cc.Spawn:create");
     if (argc > 0)
@@ -1655,7 +1655,7 @@ static cc::PointArray* make_control_points(const std::vector<cc::Vec2>& values)
     return points;
 }
 
-static int lua_cocos2d_CardinalSplineBy_create(lua_State* lua_S)
+static int lua_cocos_CardinalSplineBy_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.CardinalSplineBy", "cc.CardinalSplineBy:create");
     if (argc == 3 && lua_istable(lua_S, 3) && lua_objlen(lua_S, 3) == 0)
@@ -1669,7 +1669,7 @@ static int lua_cocos2d_CardinalSplineBy_create(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("3");
 }
 
-static int tolua_cocos2d_CatmullRomBy_create(lua_State* lua_S)
+static int tolua_cocos_CatmullRomBy_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.CatmullRomBy", "cc.CatmullRomBy:create");
     if (argc == 2 && lua_istable(lua_S, 3) && lua_objlen(lua_S, 3) == 0)
@@ -1683,7 +1683,7 @@ static int tolua_cocos2d_CatmullRomBy_create(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2");
 }
 
-static int tolua_cocos2d_CatmullRomTo_create(lua_State* lua_S)
+static int tolua_cocos_CatmullRomTo_create(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.CatmullRomTo", "cc.CatmullRomTo:create");
     if (argc == 2 && lua_istable(lua_S, 3) && lua_objlen(lua_S, 3) == 0)
@@ -1883,10 +1883,10 @@ static void extendMenuItem(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "registerScriptTapHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_MenuItem_registerScriptTapHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_MenuItem_registerScriptTapHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptTapHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_MenuItem_unregisterScriptTapHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_MenuItem_unregisterScriptTapHandler);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -1899,7 +1899,7 @@ static void extendMenuItemToggle(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_MenuItemToggle_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_MenuItemToggle_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -1912,7 +1912,7 @@ static void extendMenu(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Menu_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_Menu_create);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "alignItemsInRows");
         lua_pushcfunction(tolua_S, tocclua_Menu_alignItemsInRows);
@@ -1931,16 +1931,16 @@ static void extendNode(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "registerScriptHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Node_registerScriptHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Node_registerScriptHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Node_unregisterScriptHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Node_unregisterScriptHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "scheduleUpdateWithPriorityLua");
-        lua_pushcfunction(tolua_S, tolua_Cocos2d_Node_scheduleUpdateWithPriorityLua);
+        lua_pushcfunction(tolua_S, tolua_cocos_Node_scheduleUpdateWithPriorityLua);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unscheduleUpdate");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Node_unscheduleUpdate);
+        lua_pushcfunction(tolua_S, tolua_cocos_Node_unscheduleUpdate);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -1953,22 +1953,22 @@ static void extendLayer(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "registerScriptTouchHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_registerScriptTouchHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_registerScriptTouchHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptTouchHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_unregisterScriptTouchHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_unregisterScriptTouchHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "registerScriptKeypadHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_registerScriptKeypadHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_registerScriptKeypadHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptKeypadHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_unregisterScriptKeypadHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_unregisterScriptKeypadHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "registerScriptAccelerateHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_registerScriptAccelerateHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_registerScriptAccelerateHandler);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unregisterScriptAccelerateHandler");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Layer_unregisterScriptAccelerateHandler);
+        lua_pushcfunction(tolua_S, tolua_cocos_Layer_unregisterScriptAccelerateHandler);
         lua_rawset(tolua_S, -3);
 
         tolua_function(tolua_S, "setTouchEnabled", cclua_Layer_setTouchEnabled);
@@ -1993,10 +1993,10 @@ static void extendScheduler(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "scheduleScriptFunc");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Scheduler_scheduleScriptFunc);
+        lua_pushcfunction(tolua_S, tolua_cocos_Scheduler_scheduleScriptFunc);
         lua_rawset(tolua_S, -3);
         lua_pushstring(tolua_S, "unscheduleScriptEntry");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Scheduler_unscheduleScriptEntry);
+        lua_pushcfunction(tolua_S, tolua_cocos_Scheduler_unscheduleScriptEntry);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2009,7 +2009,7 @@ static void extendSequence(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Sequence_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_Sequence_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2022,7 +2022,7 @@ static void extendCallFunc(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_CallFunc_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_CallFunc_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2035,7 +2035,7 @@ static void extendSpawn(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_Spawn_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_Spawn_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2048,7 +2048,7 @@ static void extendCardinalSplineBy(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, lua_cocos2d_CardinalSplineBy_create);
+        lua_pushcfunction(tolua_S, lua_cocos_CardinalSplineBy_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2061,7 +2061,7 @@ static void extendCatmullRomBy(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_CatmullRomBy_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_CatmullRomBy_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -2074,7 +2074,7 @@ static void extendCatmullRomTo(lua_State* tolua_S)
     if (lua_istable(tolua_S, -1))
     {
         lua_pushstring(tolua_S, "create");
-        lua_pushcfunction(tolua_S, tolua_cocos2d_CatmullRomTo_create);
+        lua_pushcfunction(tolua_S, tolua_cocos_CatmullRomTo_create);
         lua_rawset(tolua_S, -3);
     }
     lua_pop(tolua_S, 1);
@@ -3605,7 +3605,7 @@ int register_all_cc_manual(lua_State* tolua_S)
     return 0;
 }
 
-static int tolua_cocos2d_utils_captureNode(lua_State* lua_S)
+static int tolua_cocos_utils_captureNode(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.utils", "cc.utils:captureNode");
     if ((argc == 2 || argc == 3) && lua_isnil(lua_S, 3))
@@ -3620,7 +3620,7 @@ static int tolua_cocos2d_utils_captureNode(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2,3");
 }
 
-static int tolua_cocos2d_utils_captureScreen(lua_State* lua_S)
+static int tolua_cocos_utils_captureScreen(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.utils", "cc.utils:captureScreen");
     if (argc == 2 && lua_isnil(lua_S, 2))
@@ -3632,7 +3632,7 @@ static int tolua_cocos2d_utils_captureScreen(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2");
 }
 
-static int tolua_cocos2d_utils_findChildren(lua_State* lua_S)
+static int tolua_cocos_utils_findChildren(lua_State* lua_S)
 {
     LUA_SINVOKE_HEADER("cc.utils", "cc.utils:findChildren");
     LUA_TRY_INVOKE_R(2, [](cc::Node* node, std::string_view name) {
@@ -3641,7 +3641,7 @@ static int tolua_cocos2d_utils_findChildren(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2");
 }
 
-static int tolua_cocos2d_utils_findChild(lua_State* lua_S)
+static int tolua_cocos_utils_findChild(lua_State* lua_S)
 {
     LUA_GINVOKE_HEADER("cc.utils", "cc.utils.findChild");
     LUA_TRY_INVOKE_R(2, static_cast<cc::Node*(*)(cc::Node*, std::string_view)>(&cc::utils::findChild));
@@ -3658,17 +3658,17 @@ int register_all_cc_module_manual(lua_State* tolua_S)
     tolua_beginmodule(tolua_S, "cc");
     tolua_module(tolua_S, "utils", 0);
     tolua_beginmodule(tolua_S, "utils");
-    tolua_function(tolua_S, "captureNode", tolua_cocos2d_utils_captureNode);
-    tolua_function(tolua_S, "captureScreen", tolua_cocos2d_utils_captureScreen);
-    tolua_function(tolua_S, "findChildren", tolua_cocos2d_utils_findChildren);
-    tolua_function(tolua_S, "findChild", tolua_cocos2d_utils_findChild);
+    tolua_function(tolua_S, "captureNode", tolua_cocos_utils_captureNode);
+    tolua_function(tolua_S, "captureScreen", tolua_cocos_utils_captureScreen);
+    tolua_function(tolua_S, "findChildren", tolua_cocos_utils_findChildren);
+    tolua_function(tolua_S, "findChild", tolua_cocos_utils_findChild);
     tolua_endmodule(tolua_S);
     tolua_endmodule(tolua_S);
 
     return 0;
 }
 
-static int tolua_cocos2d_Mat4_getInversed(lua_State* tolua_S)
+static int tolua_cocos_Mat4_getInversed(lua_State* tolua_S)
 {
 #if CC_DEBUG >= 1
     tolua_Error tolua_err;
@@ -3693,7 +3693,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_cocos2d_Mat4_transformVector(lua_State* tolua_S)
+static int tolua_cocos_Mat4_transformVector(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -3765,7 +3765,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_cocos2d_Mat4_decompose(lua_State* tolua_S)
+static int tolua_cocos_Mat4_decompose(lua_State* tolua_S)
 {
 #if CC_DEBUG >= 1
     tolua_Error tolua_err;
@@ -3991,7 +3991,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_cocos2d_Vec3_cross(lua_State* tolua_S)
+static int tolua_cocos_Vec3_cross(lua_State* tolua_S)
 {
     int argc = lua_gettop(tolua_S);
 
@@ -4066,7 +4066,7 @@ tolua_lerror:
 #endif
 }
 
-static int tolua_cocos2d_Mat4_multiply(lua_State* tolua_S)
+static int tolua_cocos_Mat4_multiply(lua_State* tolua_S)
 {
 #if CC_DEBUG >= 1
     tolua_Error tolua_err;
@@ -4097,7 +4097,7 @@ tolua_lerror:
 #endif
 }
 
-int tolua_cocos2d_Mat4_translate(lua_State* tolua_S)
+int tolua_cocos_Mat4_translate(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -4133,12 +4133,12 @@ int tolua_cocos2d_Mat4_translate(lua_State* tolua_S)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Mat4_translate'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Mat4_translate'.", &tolua_err);
     return 0;
 #endif
 }
 
-int tolua_cocos2d_Mat4_createRotationZ(lua_State* tolua_S)
+int tolua_cocos_Mat4_createRotationZ(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -4170,12 +4170,12 @@ int tolua_cocos2d_Mat4_createRotationZ(lua_State* tolua_S)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Mat4_createRotationZ'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Mat4_createRotationZ'.", &tolua_err);
     return 0;
 #endif
 }
 
-int tolua_cocos2d_Mat4_setIdentity(lua_State* tolua_S)
+int tolua_cocos_Mat4_setIdentity(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -4205,12 +4205,12 @@ int tolua_cocos2d_Mat4_setIdentity(lua_State* tolua_S)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Mat4_setIdentity'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Mat4_setIdentity'.", &tolua_err);
     return 0;
 #endif
 }
 
-int tolua_cocos2d_Mat4_createTranslation(lua_State* tolua_S)
+int tolua_cocos_Mat4_createTranslation(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -4262,12 +4262,12 @@ int tolua_cocos2d_Mat4_createTranslation(lua_State* tolua_S)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Mat4_createTranslation'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Mat4_createTranslation'.", &tolua_err);
     return 0;
 #endif
 }
 
-int tolua_cocos2d_Mat4_createRotation(lua_State* tolua_S)
+int tolua_cocos_Mat4_createRotation(lua_State* tolua_S)
 {
     bool ok  = true;
     int argc = lua_gettop(tolua_S);
@@ -4323,25 +4323,25 @@ int tolua_cocos2d_Mat4_createRotation(lua_State* tolua_S)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'tolua_cocos2d_Mat4_createRotation'.", &tolua_err);
+    tolua_error(tolua_S, "#ferror in function 'tolua_cocos_Mat4_createRotation'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_Vec2_new(lua_State* L)
+static int tolua_cocos_Vec2_new(lua_State* L)
 {
     lua::native_to_luaval(L, Vec2{static_cast<float>(lua_tonumber(L, 1)), static_cast<float>(lua_tonumber(L, 2))});
     return 1;
 }
 
-static int tolua_cocos2d_Vec3_new(lua_State* L)
+static int tolua_cocos_Vec3_new(lua_State* L)
 {
     lua::native_to_luaval(L, Vec3{static_cast<float>(lua_tonumber(L, 1)), static_cast<float>(lua_tonumber(L, 2)),
                                   static_cast<float>(lua_tonumber(L, 3))});
     return 1;
 }
 
-static int tolua_cocos2d_Vec4_new(lua_State* L)
+static int tolua_cocos_Vec4_new(lua_State* L)
 {
     lua::native_to_luaval(L, Vec4{static_cast<float>(lua_tonumber(L, 1)), static_cast<float>(lua_tonumber(L, 2)),
                                   static_cast<float>(lua_tonumber(L, 3)), static_cast<float>(lua_tonumber(L, 4))});
@@ -4355,19 +4355,19 @@ int register_all_cc_math_manual(lua_State* tolua_S)
 
     tolua_module(tolua_S, nullptr, 0);
     tolua_beginmodule(tolua_S, nullptr);
-    tolua_function(tolua_S, "mat4_getInversed", tolua_cocos2d_Mat4_getInversed);
-    tolua_function(tolua_S, "mat4_transformVector", tolua_cocos2d_Mat4_transformVector);
-    tolua_function(tolua_S, "mat4_decompose", tolua_cocos2d_Mat4_decompose);
-    tolua_function(tolua_S, "mat4_multiply", tolua_cocos2d_Mat4_multiply);
-    tolua_function(tolua_S, "mat4_translate", tolua_cocos2d_Mat4_translate);
-    tolua_function(tolua_S, "mat4_createRotationZ", tolua_cocos2d_Mat4_createRotationZ);
-    tolua_function(tolua_S, "mat4_setIdentity", tolua_cocos2d_Mat4_setIdentity);
-    tolua_function(tolua_S, "mat4_createTranslation", tolua_cocos2d_Mat4_createTranslation);
-    tolua_function(tolua_S, "mat4_createRotation", tolua_cocos2d_Mat4_createRotation);
-    tolua_function(tolua_S, "vec3_cross", tolua_cocos2d_Vec3_cross);
-    tolua_function(tolua_S, "vec2_new", tolua_cocos2d_Vec2_new);
-    tolua_function(tolua_S, "vec3_new", tolua_cocos2d_Vec3_new);
-    tolua_function(tolua_S, "vec4_new", tolua_cocos2d_Vec4_new);
+    tolua_function(tolua_S, "mat4_getInversed", tolua_cocos_Mat4_getInversed);
+    tolua_function(tolua_S, "mat4_transformVector", tolua_cocos_Mat4_transformVector);
+    tolua_function(tolua_S, "mat4_decompose", tolua_cocos_Mat4_decompose);
+    tolua_function(tolua_S, "mat4_multiply", tolua_cocos_Mat4_multiply);
+    tolua_function(tolua_S, "mat4_translate", tolua_cocos_Mat4_translate);
+    tolua_function(tolua_S, "mat4_createRotationZ", tolua_cocos_Mat4_createRotationZ);
+    tolua_function(tolua_S, "mat4_setIdentity", tolua_cocos_Mat4_setIdentity);
+    tolua_function(tolua_S, "mat4_createTranslation", tolua_cocos_Mat4_createTranslation);
+    tolua_function(tolua_S, "mat4_createRotation", tolua_cocos_Mat4_createRotation);
+    tolua_function(tolua_S, "vec3_cross", tolua_cocos_Vec3_cross);
+    tolua_function(tolua_S, "vec2_new", tolua_cocos_Vec2_new);
+    tolua_function(tolua_S, "vec3_new", tolua_cocos_Vec3_new);
+    tolua_function(tolua_S, "vec4_new", tolua_cocos_Vec4_new);
     tolua_endmodule(tolua_S);
     return 0;
 }
@@ -4430,7 +4430,7 @@ int register_all_cc_shaders_manual(lua_State* tolua_S)
     return 0;
 }
 
-static int tolua_cocos2d_bytearray_vec2(lua_State* L)
+static int tolua_cocos_bytearray_vec2(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4448,7 +4448,7 @@ static int tolua_cocos2d_bytearray_vec2(lua_State* L)
 #endif
         {
             cc::Vec2 arg;
-            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4466,12 +4466,12 @@ static int tolua_cocos2d_bytearray_vec2(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_vec3(lua_State* L)
+static int tolua_cocos_bytearray_vec3(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4489,7 +4489,7 @@ static int tolua_cocos2d_bytearray_vec3(lua_State* L)
 #endif
         {
             cc::Vec3 arg;
-            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4507,12 +4507,12 @@ static int tolua_cocos2d_bytearray_vec3(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_vec4(lua_State* L)
+static int tolua_cocos_bytearray_vec4(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4530,7 +4530,7 @@ static int tolua_cocos2d_bytearray_vec4(lua_State* L)
 #endif
         {
             cc::Vec4 arg;
-            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4548,12 +4548,12 @@ static int tolua_cocos2d_bytearray_vec4(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_mat4(lua_State* L)
+static int tolua_cocos_bytearray_mat4(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4571,7 +4571,7 @@ static int tolua_cocos2d_bytearray_mat4(lua_State* L)
 #endif
         {
             cc::Mat4 arg;
-            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4589,12 +4589,12 @@ static int tolua_cocos2d_bytearray_mat4(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_int(lua_State* L)
+static int tolua_cocos_bytearray_int(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4612,7 +4612,7 @@ static int tolua_cocos2d_bytearray_int(lua_State* L)
 #endif
         {
             int arg;
-            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= lua::luaval_to_native(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4630,12 +4630,12 @@ static int tolua_cocos2d_bytearray_int(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_float(lua_State* L)
+static int tolua_cocos_bytearray_float(lua_State* L)
 {
     bool ok  = true;
     int argc = lua_gettop(L);
@@ -4653,7 +4653,7 @@ static int tolua_cocos2d_bytearray_float(lua_State* L)
 #endif
         {
             float arg;
-            ok &= luaval_to_float(L, 1, &arg, "tolua_cocos2d_bytearray_template");
+            ok &= luaval_to_float(L, 1, &arg, "tolua_cocos_bytearray_template");
             if (!ok)
                 return 0;
 
@@ -4671,12 +4671,12 @@ static int tolua_cocos2d_bytearray_float(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_template'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_template'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_intv(lua_State* L)
+static int tolua_cocos_bytearray_intv(lua_State* L)
 {
     int argc = lua_gettop(L);
 
@@ -4701,7 +4701,7 @@ static int tolua_cocos2d_bytearray_intv(lua_State* L)
             for (auto idx = 0; idx < size; idx++)
             {
                 lua_rawgeti(L, 1, idx + 1);
-                lua::luaval_to_native(L, -1, &e, "tolua_cocos2d_bytearray_elev");
+                lua::luaval_to_native(L, -1, &e, "tolua_cocos_bytearray_elev");
                 p[idx] = e;
                 lua_pop(L, 1);
             }
@@ -4718,12 +4718,12 @@ static int tolua_cocos2d_bytearray_intv(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_elev'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_elev'.", &tolua_err);
     return 0;
 #endif
 }
 
-static int tolua_cocos2d_bytearray_floatv(lua_State* L)
+static int tolua_cocos_bytearray_floatv(lua_State* L)
 {
     int argc = lua_gettop(L);
 
@@ -4748,7 +4748,7 @@ static int tolua_cocos2d_bytearray_floatv(lua_State* L)
             for (auto idx = 0; idx < size; idx++)
             {
                 lua_rawgeti(L, 1, idx + 1);
-                luaval_to_float(L, -1, &e, "tolua_cocos2d_bytearray_elev");
+                luaval_to_float(L, -1, &e, "tolua_cocos_bytearray_elev");
                 p[idx] = e;
                 lua_pop(L, 1);
             }
@@ -4765,7 +4765,7 @@ static int tolua_cocos2d_bytearray_floatv(lua_State* L)
     return 0;
 #if CC_DEBUG >= 1
 tolua_lerror:
-    tolua_error(L, "#ferror in function 'tolua_cocos2d_bytearray_elev'.", &tolua_err);
+    tolua_error(L, "#ferror in function 'tolua_cocos_bytearray_elev'.", &tolua_err);
     return 0;
 #endif
 }
@@ -4779,14 +4779,14 @@ int register_all_cc_bytearray_manual(lua_State* tolua_S)
     tolua_beginmodule(tolua_S, "cc");
     tolua_module(tolua_S, "bytearray", 0);
     tolua_beginmodule(tolua_S, "bytearray");
-    tolua_function(tolua_S, "from_vec2", tolua_cocos2d_bytearray_vec2);
-    tolua_function(tolua_S, "from_vec3", tolua_cocos2d_bytearray_vec3);
-    tolua_function(tolua_S, "from_vec4", tolua_cocos2d_bytearray_vec4);
-    tolua_function(tolua_S, "from_mat4", tolua_cocos2d_bytearray_mat4);
-    tolua_function(tolua_S, "from_int", tolua_cocos2d_bytearray_int);
-    tolua_function(tolua_S, "from_float", tolua_cocos2d_bytearray_float);
-    tolua_function(tolua_S, "from_intv", tolua_cocos2d_bytearray_intv);
-    tolua_function(tolua_S, "from_floatv", tolua_cocos2d_bytearray_floatv);
+    tolua_function(tolua_S, "from_vec2", tolua_cocos_bytearray_vec2);
+    tolua_function(tolua_S, "from_vec3", tolua_cocos_bytearray_vec3);
+    tolua_function(tolua_S, "from_vec4", tolua_cocos_bytearray_vec4);
+    tolua_function(tolua_S, "from_mat4", tolua_cocos_bytearray_mat4);
+    tolua_function(tolua_S, "from_int", tolua_cocos_bytearray_int);
+    tolua_function(tolua_S, "from_float", tolua_cocos_bytearray_float);
+    tolua_function(tolua_S, "from_intv", tolua_cocos_bytearray_intv);
+    tolua_function(tolua_S, "from_floatv", tolua_cocos_bytearray_floatv);
     tolua_endmodule(tolua_S);
     tolua_endmodule(tolua_S);
     return 0;

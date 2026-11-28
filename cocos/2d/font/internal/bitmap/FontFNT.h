@@ -200,4 +200,4 @@ protected:
 
 NS_CC_END
 
-#endif /* defined(__cocos2d_libs__CCFontFNT__) */
+#endif /* defined(__cocos_libs__CCFontFNT__) */

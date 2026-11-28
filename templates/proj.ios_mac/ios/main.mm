@@ -1,6 +1,6 @@
 #include "AppDelegate.h"
 #import <UIKit/UIKit.h>
-#import "platform/ios/EAGLView-ios.h"
+#import "platform/ios/CCRenderView-ios.h"
 
 @interface DemoViewController : UIViewController
 @end
@@ -8,9 +8,9 @@
 @implementation DemoViewController
 - (void)loadView
 {
-    self.view = [CCEAGLView viewWithFrame:CGRectZero
-                            pixelFormat:(__bridge NSString*)cc::GLViewImpl::_pixelFormat
-                            depthFormat:cc::GLViewImpl::_depthFormat
+    self.view = [CCRenderView viewWithFrame:CGRectZero
+                            pixelFormat:(__bridge NSString*)cc::RenderViewImpl::_pixelFormat
+                            depthFormat:cc::RenderViewImpl::_depthFormat
                      preserveBackbuffer:NO sharegroup:nil multiSampling:NO numberOfSamples:0];
     self.view.multipleTouchEnabled = YES;
 }
@@ -27,7 +27,7 @@
 @implementation DemoAppController
 {
     AppDelegate _app;
-    // GLViewImpl refers to this view for the lifetime of the Cocos scene.
+    // RenderViewImpl refers to this view for the lifetime of the Cocos scene.
     // Keep the controller alive while UIKit disconnects its window.
     DemoViewController* _gameController;
     __weak UIWindow* _gameWindow;
@@ -38,8 +38,8 @@
 
 - (BOOL)application:(UIApplication*)application didFinishLaunchingWithOptions:(NSDictionary*)options
 {
-    _app.initGLContextAttrs();
-    cc::GLViewImpl::convertAttrs();
+    _app.initRenderViewAttributes();
+    cc::RenderViewImpl::convertAttrs();
     return YES;
 }
 
@@ -63,7 +63,7 @@
     if (_started)
         return YES;
 
-    auto view = cc::GLViewImpl::createWithEAGLView((__bridge void*)_gameController.view);
+    auto view = cc::RenderViewImpl::createWithNativeView((__bridge void*)_gameController.view);
     if (!view)
     {
         NSLog(@"cocos-x Demo: failed to create the Metal surface");
@@ -71,7 +71,7 @@
         [self detachGameWindow:window];
         return NO;
     }
-    cc::Director::getInstance()->setOpenGLView(view);
+    cc::Director::getInstance()->setRenderView(view);
     if (_app.run() != 0)
     {
         NSLog(@"cocos-x Demo: failed to start the game");

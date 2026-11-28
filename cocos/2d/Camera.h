@@ -144,13 +144,14 @@ public:
      */
     Vec2 project(const Vec3& src) const;
 
-    /* convert the specified point in 3D world-space coordinates into the GL-screen-space coordinates.
+    /* convert the specified point in 3D world-space coordinates into the bottom-left screen-space coordinates.
      *
-     * Origin point at left bottom corner in GL-screen-space.
+     * Origin point at left bottom corner in bottom-left screen-space.
      * @param src The 3D world-space position.
-     * @return The GL-screen-space position.
+     * @return The bottom-left screen-space position.
      */
-    Vec2 projectGL(const Vec3& src) const;
+    Vec2 projectToBottomLeft(const Vec3& src) const;
+    Vec2 projectGL(const Vec3& src) const { return projectToBottomLeft(src); }
 
     /**
      * Convert the specified point of screen-space coordinate into the 3D world-space coordinate.
@@ -162,13 +163,14 @@ public:
     Vec3 unproject(const Vec3& src) const;
 
     /**
-     * Convert the specified point of GL-screen-space coordinate into the 3D world-space coordinate.
+     * Convert the specified point of bottom-left screen-space coordinate into the 3D world-space coordinate.
      *
-     * Origin point at left bottom corner in GL-screen-space.
-     * @param src The GL-screen-space position.
+     * Origin point at left bottom corner in bottom-left screen-space.
+     * @param src The bottom-left screen-space position.
      * @return The 3D world-space position.
      */
-    Vec3 unprojectGL(const Vec3& src) const;
+    Vec3 unprojectFromBottomLeft(const Vec3& src) const;
+    Vec3 unprojectGL(const Vec3& src) const { return unprojectFromBottomLeft(src); }
 
     /**
      * Convert the specified point of screen-space coordinate into the 3D world-space coordinate.
@@ -181,14 +183,18 @@ public:
     void unproject(const Vec2& size, const Vec3* src, Vec3* dst) const;
 
     /**
-     * Convert the specified point of GL-screen-space coordinate into the 3D world-space coordinate.
+     * Convert the specified point of bottom-left screen-space coordinate into the 3D world-space coordinate.
      *
-     * Origin point at left bottom corner in GL-screen-space.
+     * Origin point at left bottom corner in bottom-left screen-space.
      * @param size The window size to use.
-     * @param src  The GL-screen-space position.
+     * @param src  The bottom-left screen-space position.
      * @param dst  The 3D world-space position.
      */
-    void unprojectGL(const Vec2& size, const Vec3* src, Vec3* dst) const;
+    void unprojectFromBottomLeft(const Vec2& size, const Vec3* src, Vec3* dst) const;
+    void unprojectGL(const Vec2& size, const Vec3* src, Vec3* dst) const
+    {
+        unprojectFromBottomLeft(size, src, dst);
+    }
 
     /**
      * Is this aabb visible in frustum

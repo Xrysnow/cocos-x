@@ -5,7 +5,7 @@
 #include "GComponent.h"
 #include "GGraph.h"
 #include "Window.h"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "event/InputProcessor.h"
 
 NS_CC_BEGIN
@@ -60,7 +60,7 @@ public:
     void showTooltipsWin(GObject* tooltipWin);
     void hideTooltips();
 
-    // The host must initialize cocos2d::AudioEngine before playing UI sounds.
+    // The host must initialize cc::AudioEngine before playing UI sounds.
     void playSound(const std::string& url, float volumeScale = 1);
     bool isSoundEnabled() const { return _soundEnabled; }
     void setSoundEnabled(bool value);

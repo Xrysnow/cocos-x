@@ -215,7 +215,7 @@ void ProtectedNode::removeProtectedChildByTag(int tag, bool cleanup)
 
     if (child == nullptr)
     {
-        CCLOG("cocos2d: removeChildByTag(tag = %d): child not found!", tag);
+        CCLOG("cocos: removeChildByTag(tag = %d): child not found!", tag);
     }
     else
     {

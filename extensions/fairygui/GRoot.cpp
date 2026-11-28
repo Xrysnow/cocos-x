@@ -609,7 +609,7 @@ bool GRoot::initWithScene(cc::Scene* scene, int zOrder)
     _inputProcessor->setCaptureCallback(CC_CALLBACK_1(GRoot::onTouchEvent, this));
 
 #ifdef CC_PLATFORM_PC
-    _windowSizeListener = Director::getInstance()->getEventDispatcher()->addCustomEventListener(GLViewImpl::EVENT_WINDOW_RESIZED, CC_CALLBACK_0(GRoot::onWindowSizeChanged, this));
+    _windowSizeListener = Director::getInstance()->getEventDispatcher()->addCustomEventListener(RenderViewImpl::EVENT_WINDOW_RESIZED, CC_CALLBACK_0(GRoot::onWindowSizeChanged, this));
 #endif
     onWindowSizeChanged();
 
@@ -620,7 +620,7 @@ bool GRoot::initWithScene(cc::Scene* scene, int zOrder)
 
 void GRoot::onWindowSizeChanged()
 {
-    const cc::Size& rs = Director::getInstance()->getOpenGLView()->getDesignResolutionSize();
+    const cc::Size& rs = Director::getInstance()->getRenderView()->getDesignResolutionSize();
     setSize(rs.width, rs.height);
 
     updateContentScaleLevel();

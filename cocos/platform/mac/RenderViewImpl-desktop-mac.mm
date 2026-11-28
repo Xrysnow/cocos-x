@@ -1,4 +1,4 @@
-#include "platform/mac/GLViewImpl-desktop-mac.h"
+#include "platform/mac/RenderViewImpl-desktop-mac.h"
 
 #include <Cocoa/Cocoa.h>
 #include <QuartzCore/CAMetalLayer.h>
@@ -11,7 +11,7 @@
 #include "glfw3native.h"
 
 #if __has_feature(objc_arc)
-#error "GLViewImpl-desktop-mac.mm requires -fno-objc-arc"
+#error "RenderViewImpl-desktop-mac.mm requires -fno-objc-arc"
 #endif
 
 namespace cc
@@ -105,11 +105,6 @@ void* getMacRenderSurfaceHandle(const MacWindowBridge* bridge)
 void* getMacMetalLayer(const MacWindowBridge* bridge)
 {
     return bridge ? static_cast<void*>(bridge->metalLayer) : nullptr;
-}
-
-void* getMacNSGLContext(const MacWindowBridge* /*bridge*/)
-{
-    return nullptr;
 }
 
 } // namespace detail

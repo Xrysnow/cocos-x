@@ -952,4 +952,4 @@ private:
 
 NS_CC_END
 
-#endif /*__COCOS2D_CCLABEL_H */
+#endif /*COCOS_CCLABEL_H */

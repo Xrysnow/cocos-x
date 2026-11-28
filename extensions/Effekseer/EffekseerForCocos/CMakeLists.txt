@@ -1,24 +1,26 @@
 
-project(EffekseerForCocos2d-x)
+project(EffekseerForCocos)
 
 if (APPLE)
 
-add_library(EffekseerForCocos2d-x
+add_library(EffekseerForCocos
     STATIC
-    EffekseerForCocos2d-x.cpp
-    EffekseerForCocos2d-x.h
+    EffekseerForCocos.cpp
+    EffekseerForCocos.h
     Metal/Effekseer+Metal.mm
     GL/Effekseer+GL.cpp)
 
 else()
 
-add_library(EffekseerForCocos2d-x
+add_library(EffekseerForCocos
     STATIC
-    EffekseerForCocos2d-x.cpp
-    EffekseerForCocos2d-x.h
+    EffekseerForCocos.cpp
+    EffekseerForCocos.h
     GL/Effekseer+GL.cpp)
 
 endif()
+
+add_library(EffekseerForCocos2d-x ALIAS EffekseerForCocos)
 
 target_include_directories(${PROJECT_NAME} 
     PUBLIC ../Effekseer/
@@ -49,12 +51,4 @@ target_link_libraries(${PROJECT_NAME} PRIVATE Effekseer)
 
 add_dependencies(${PROJECT_NAME} Effekseer)
 
-# axmol spec
-if(ANDROID)
-    target_link_libraries(${PROJECT_NAME} INTERFACE ${_CC_CORE_LIB})
-    target_include_directories(${PROJECT_NAME} PRIVATE $<TARGET_PROPERTY:${_CC_CORE_LIB},INTERFACE_INCLUDE_DIRECTORIES>)
-else()
-    target_link_libraries(${PROJECT_NAME} PUBLIC ${_CC_CORE_LIB})
-endif()
-
-set(_CC_EXTENSION_LIBS "${PROJECT_NAME};${_CC_EXTENSION_LIBS}" CACHE INTERNAL "extensions for auto link to target application")
+setup_ax_extension_config(${PROJECT_NAME})

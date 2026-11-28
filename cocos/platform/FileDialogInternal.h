@@ -45,7 +45,7 @@ enum class Operation { Open, Folder, SaveTarget, Export };
 struct NativeRequest {
     uint64_t id = 0;
     Operation operation = Operation::Open;
-    GLView* view = nullptr; // valid on engine thread during presentNative only; capture the native owner here
+    RenderView* view = nullptr; // valid on engine thread during presentNative only; capture the native owner here
     OpenFileOptions options;
     std::string suggestedName, stagingPath;
     // iOS calls this immediately before handing staged content to UIKit.
@@ -67,8 +67,8 @@ void cancelNative(uint64_t);
 void shutdownNative();
 
 void startSession();
-void setView(GLView*);
-void forgetView(GLView*);
+void setView(RenderView*);
+void forgetView(RenderView*);
 void pump();
 void stopSession();
 bool validName(const std::string&);

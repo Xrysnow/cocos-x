@@ -132,7 +132,7 @@ bool TextureAtlas::initWithFile(std::string_view file, ssize_t capacity)
     }
     else
     {
-        CCLOG("cocos2d: Could not open file: %s", file.data());
+        CCLOG("cocos: Could not open file: %s", file.data());
         return false;
     }
 }
@@ -157,7 +157,7 @@ bool TextureAtlas::initWithTexture(Texture2D* texture, ssize_t capacity)
 
     if (!(_quads && _indices) && _capacity > 0)
     {
-        // CCLOG("cocos2d: TextureAtlas: not enough memory");
+        // CCLOG("cocos: TextureAtlas: not enough memory");
         CC_SAFE_FREE(_quads);
         CC_SAFE_FREE(_indices);
 
@@ -396,7 +396,7 @@ bool TextureAtlas::resizeCapacity(ssize_t newCapacity)
 
     if (!(tmpQuads && tmpIndices))
     {
-        CCLOG("cocos2d: TextureAtlas: not enough memory");
+        CCLOG("cocos: TextureAtlas: not enough memory");
         CC_SAFE_FREE(tmpQuads);
         CC_SAFE_FREE(tmpIndices);
         CC_SAFE_FREE(_quads);

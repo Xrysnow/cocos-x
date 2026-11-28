@@ -1,6 +1,6 @@
 #include "platform/DisplayInternal.h"
 #import <UIKit/UIKit.h>
-#include "platform/ios/GLViewImpl-ios.h"
+#include "platform/ios/RenderViewImpl-ios.h"
 #include <cmath>
 #include <algorithm>
 
@@ -47,10 +47,10 @@ std::optional<DisplayInfo> read(Key key)
 }
 }
 namespace cc {
-std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
+std::optional<DisplayInfo> RenderViewImpl::getCurrentDisplayInfo() const
 {
     if (![NSThread isMainThread]) return {};
-    UIView* host = (__bridge UIView*)getEAGLView();
+    UIView* host = (__bridge UIView*)getNativeView();
     return display::snapshot(display::keyOf(host.window.windowScene.screen));
 }
 

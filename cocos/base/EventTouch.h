@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__TouchEvent__
-#define __cocos2d_libs__TouchEvent__
+#ifndef __cocos_libs__TouchEvent__
+#define __cocos_libs__TouchEvent__
 
 #include "base/Event.h"
 #include <vector>
@@ -92,7 +92,7 @@ private:
     EventCode _eventCode;
     std::vector<Touch*> _touches;
 
-    friend class GLView;
+    friend class RenderView;
 };
 
 NS_CC_END
@@ -100,4 +100,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__TouchEvent__) */
+#endif /* defined(__cocos_libs__TouchEvent__) */

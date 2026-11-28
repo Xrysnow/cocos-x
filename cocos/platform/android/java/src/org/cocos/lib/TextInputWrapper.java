@@ -41,14 +41,14 @@ import android.view.inputmethod.TextSnapshot;
 import android.widget.TextView;
 import android.widget.TextView.OnEditorActionListener;
 
-/** The hidden GLView editor. Native EditBox controls use their own input chain. */
+/** The hidden RenderView editor. Native EditBox controls use their own input chain. */
 public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     enum SnapshotResult { UNCHANGED, APPLIED, INVALID }
     // Matches TextInputPreeditPhase on the native side.
     private static final int PREEDIT_BEGAN = 0;
     private static final int PREEDIT_UPDATED = 1;
     private static final int PREEDIT_ENDED = 2;
-    private final CocosGLSurfaceView mGLSurfaceView;
+    private final CocosRenderSurfaceView mRenderSurfaceView;
     private String mText = "";
     private int mBatchDepth;
     private long mConnectionSerial;
@@ -66,8 +66,8 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     private int mAnchor;
     private int mFocus;
 
-    public TextInputWrapper(final CocosGLSurfaceView view) {
-        mGLSurfaceView = view;
+    public TextInputWrapper(final CocosRenderSurfaceView view) {
+        mRenderSurfaceView = view;
     }
 
     void activate(boolean observePreedit) {
@@ -107,7 +107,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
         }
 
         finishObservation();
-        final CocosEditBox editor = mGLSurfaceView.getEditText();
+        final CocosEditBox editor = mRenderSurfaceView.getEditText();
         editor.removeTextChangedListener(this);
         ++mConnectionSerial;
         editor.setText(text);
@@ -132,7 +132,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
         if (mRangeReady)
             return setSnapshot(mSnapshotEpoch, mRevision, 0, mOrigin, mText, mAnchor, mFocus) != SnapshotResult.INVALID;
         finishObservation();
-        final CocosEditBox editor = mGLSurfaceView.getEditText();
+        final CocosEditBox editor = mRenderSurfaceView.getEditText();
         editor.removeTextChangedListener(this);
         editor.setText("");
         activate(mObservePreedit);
@@ -152,7 +152,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     void finishObservation() {
         if (mPreedit == null) return;
         mPreedit = null;
-        mGLSurfaceView.observeTextInputPreedit("", PREEDIT_ENDED, -1, -1);
+        mRenderSurfaceView.observeTextInputPreedit("", PREEDIT_ENDED, -1, -1);
     }
 
     private void observeComposition(Editable editable, int start, int end) {
@@ -169,7 +169,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
         mPreedit = text;
         mPreeditAnchor = anchor;
         mPreeditFocus = focus;
-        mGLSurfaceView.observeTextInputPreedit(text, phase, anchor, focus);
+        mRenderSurfaceView.observeTextInputPreedit(text, phase, anchor, focus);
     }
 
     private void beginEdit() {
@@ -189,8 +189,8 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     }
 
     void flushCommittedText() {
-        if (!mActive || mBatchDepth != 0 || !mGLSurfaceView.isCurrentHost()) return;
-        final Editable editable = mGLSurfaceView.getEditText().getText();
+        if (!mActive || mBatchDepth != 0 || !mRenderSurfaceView.isCurrentHost()) return;
+        final Editable editable = mRenderSurfaceView.getEditText().getText();
         // setComposingText may replace the same range repeatedly. Never publish its
         // provisional Latin syllables (or delete committed text) until it is final.
         final int composingStart = BaseInputConnection.getComposingSpanStart(editable);
@@ -205,7 +205,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
             final int anchor = Selection.getSelectionStart(editable);
             final int focus = Selection.getSelectionEnd(editable);
             if (anchor >= 0 && focus >= 0 && (!mText.equals(text) || anchor != mAnchor || focus != mFocus)) {
-                if (mGLSurfaceView.editTextInput(mSnapshotEpoch, mRevision, ++mTransaction, mOrigin,
+                if (mRenderSurfaceView.editTextInput(mSnapshotEpoch, mRevision, ++mTransaction, mOrigin,
                         mText, text, anchor, focus)) {
                     ++mRevision;
                     mText = text;
@@ -215,7 +215,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
             }
             return;
         }
-        mGLSurfaceView.commitTextInput(text);
+        mRenderSurfaceView.commitTextInput(text);
         // The field owns committed text. Keep only unconfirmed text in this editor.
         if (!text.isEmpty()) editable.clear();
     }
@@ -227,7 +227,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
         scheduleFlush();
         return new InputConnectionWrapper(target, false) {
             private boolean isCurrent() {
-                return mActive && serial == mConnectionSerial && mGLSurfaceView.isCurrentHost();
+                return mActive && serial == mConnectionSerial && mRenderSurfaceView.isCurrentHost();
             }
 
             @Override
@@ -313,7 +313,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
             @Override
             public boolean deleteSurroundingText(int before, int after) {
                 if (!isCurrent()) return false;
-                if (hasEmptySessionEditor()) return mGLSurfaceView.deleteTextInput(before, after);
+                if (hasEmptySessionEditor()) return mRenderSurfaceView.deleteTextInput(before, after);
                 beginEdit();
                 try { return super.deleteSurroundingText(before, after); }
                 finally { endEdit(); }
@@ -322,7 +322,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
             @Override
             public boolean deleteSurroundingTextInCodePoints(int before, int after) {
                 if (!isCurrent()) return false;
-                if (hasEmptySessionEditor()) return mGLSurfaceView.deleteTextInput(before, after);
+                if (hasEmptySessionEditor()) return mRenderSurfaceView.deleteTextInput(before, after);
                 beginEdit();
                 try { return super.deleteSurroundingTextInCodePoints(before, after); }
                 finally { endEdit(); }
@@ -330,12 +330,12 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
 
             @Override
             public boolean requestCursorUpdates(int mode) {
-                return isCurrent() && mGLSurfaceView.requestTextInputCursorUpdates(mode);
+                return isCurrent() && mRenderSurfaceView.requestTextInputCursorUpdates(mode);
             }
 
             @Override
             public boolean requestCursorUpdates(int mode, int filter) {
-                return isCurrent() && mGLSurfaceView.requestTextInputCursorUpdates(mode);
+                return isCurrent() && mRenderSurfaceView.requestTextInputCursorUpdates(mode);
             }
 
             @Override
@@ -358,7 +358,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
 
             @Override
             public boolean sendKeyEvent(KeyEvent event) {
-                return isCurrent() && mGLSurfaceView.getEditText().dispatchKeyEvent(event);
+                return isCurrent() && mRenderSurfaceView.getEditText().dispatchKeyEvent(event);
             }
 
             @Override
@@ -412,7 +412,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     }
 
     private boolean hasEmptySessionEditor() {
-        return !mRangeReady && mGLSurfaceView.getEditText().length() == 0;
+        return !mRangeReady && mRenderSurfaceView.getEditText().length() == 0;
     }
 
     @Override
@@ -425,7 +425,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
 
     private void scheduleFlush() {
         final long serial = mConnectionSerial;
-        mGLSurfaceView.post(() -> {
+        mRenderSurfaceView.post(() -> {
             if (serial == mConnectionSerial) flushCommittedText();
         });
     }
@@ -438,7 +438,7 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
 
     @Override
     public boolean onEditorAction(TextView view, int action, KeyEvent event) {
-        if (view != mGLSurfaceView.getEditText() || !mActive) return false;
+        if (view != mRenderSurfaceView.getEditText() || !mActive) return false;
         if (event != null && event.getAction() != KeyEvent.ACTION_DOWN) return true;
         if (mBatchDepth != 0) {
             mPendingEditorAction = action;
@@ -448,8 +448,8 @@ public class TextInputWrapper implements TextWatcher, OnEditorActionListener {
     }
 
     private boolean finishEditorAction(int action) {
-        BaseInputConnection.removeComposingSpans(mGLSurfaceView.getEditText().getText());
+        BaseInputConnection.removeComposingSpans(mRenderSurfaceView.getEditText().getText());
         flushCommittedText();
-        return mGLSurfaceView.handleTextInputEditorAction(action);
+        return mRenderSurfaceView.handleTextInputEditorAction(action);
     }
 }

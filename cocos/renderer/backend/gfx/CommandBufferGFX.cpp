@@ -8,7 +8,7 @@
 #include "base/EventDispatcher.h"
 #include "base/Director.h"
 #ifdef CC_PLATFORM_PC
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #endif
 #include "UtilsGFX.h"
 #include "DeviceGFX.h"
@@ -27,7 +27,7 @@ CommandBufferGFX::CommandBufferGFX()
     _cb = gfx::Device::getInstance()->getCommandBuffer();
     // NOTE: when resizing, engine will pause/resume at anywhere
     _windowResizedListener = Director::getInstance()->getEventDispatcher()->addCustomEventListener(
-        "glview_window_resized", [this](EventCustom*) { _screenResized = true; });
+        "renderview_window_resized", [this](EventCustom*) { _screenResized = true; });
     _windowResizedListener->retain();
     //
     _pstateInfoHash = XXH32_createState();
@@ -77,12 +77,12 @@ bool CommandBufferGFX::beginFrame()
         return false;
 
     auto* device = DeviceGFX::getInstance();
-    auto* view = Director::getInstance()->getOpenGLView();
+    auto* view = Director::getInstance()->getRenderView();
     if (!view)
         return false;
 #ifdef CC_PLATFORM_PC
     // Desktop window events publish the current drawable's pixel extent before beginFrame.
-    auto* desktopView = static_cast<GLViewImpl*>(view);
+    auto* desktopView = static_cast<RenderViewImpl*>(view);
     const auto outputSize = desktopView->getRenderFramebufferSize();
     if (!desktopView->isRenderSurfaceAvailable())
         return false;
@@ -341,7 +341,7 @@ void CommandBufferGFX::beginRenderPass(const RenderTarget* renderTarget, const R
         }
         if (rtWidth == 0 || rtHeight == 0)
         {
-            const auto fsize = Director::getInstance()->getOpenGLView()->getFrameSize();
+            const auto fsize = Director::getInstance()->getRenderView()->getFrameSize();
             rtWidth = (uint32_t)fsize.width;
             rtHeight = (uint32_t)fsize.height;
         }

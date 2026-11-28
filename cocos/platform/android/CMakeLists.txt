@@ -21,9 +21,7 @@ add_library(${target_name} STATIC
   ${${target_name}_src}
 )
 
-if(NOT BUILD_SHARED_LIBS)
-  target_link_libraries(${target_name} ${COCOS_CORE_LIB})
-endif()
+target_link_libraries(${target_name} ${COCOS_CORE_LIB})
 
 target_include_directories(${target_name}
   PRIVATE ..

@@ -162,11 +162,11 @@ public class CocosEditBox extends EditText {
         this.setLayoutParams(layoutParams);
     }
 
-    public float getGLViewScaleX() {
+    public float getRenderViewScaleX() {
         return mScaleX;
     }
 
-    public void setGLViewScaleX(float mScaleX) {
+    public void setRenderViewScaleX(float mScaleX) {
         this.mScaleX = mScaleX;
     }
 
@@ -287,7 +287,7 @@ public class CocosEditBox extends EditText {
 
     @Override
     public boolean onKeyDown(final int pKeyCode, final KeyEvent pKeyEvent) {
-        CocosGLSurfaceView inputView = CocosGLSurfaceView.getInstance();
+        CocosRenderSurfaceView inputView = CocosRenderSurfaceView.getInstance();
         if (inputView != null && inputView.isIMEEditor(this) && inputView.handleTextInputKey(pKeyEvent)) return true;
         switch (pKeyCode) {
             case KeyEvent.KEYCODE_BACK:
@@ -296,7 +296,7 @@ public class CocosEditBox extends EditText {
                     context = ((ContextWrapper) context).getBaseContext();
                 //To prevent program from going to background
                 if (context instanceof CocosActivity) {
-                    CocosGLSurfaceView view = ((CocosActivity) context).getGLSurfaceView();
+                    CocosRenderSurfaceView view = ((CocosActivity) context).getRenderSurfaceView();
                     if (view != null && view.isCurrentHost()) view.requestFocus();
                 }
                 return true;
@@ -307,7 +307,7 @@ public class CocosEditBox extends EditText {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
-        CocosGLSurfaceView view = CocosGLSurfaceView.getInstance();
+        CocosRenderSurfaceView view = CocosRenderSurfaceView.getInstance();
         if (view != null && view.isIMEEditor(this) && view.handleTextInputKey(event)) return true;
         return super.onKeyUp(keyCode, event);
     }
@@ -315,14 +315,14 @@ public class CocosEditBox extends EditText {
     @Override
     public InputConnection onCreateInputConnection(EditorInfo info) {
         InputConnection connection = super.onCreateInputConnection(info);
-        CocosGLSurfaceView view = CocosGLSurfaceView.getInstance();
+        CocosRenderSurfaceView view = CocosRenderSurfaceView.getInstance();
         return view != null && view.isIMEEditor(this) ? view.wrapInputConnection(connection) : connection;
     }
 
     @Override
     protected void onSelectionChanged(int start, int end) {
         super.onSelectionChanged(start, end);
-        final CocosGLSurfaceView view = CocosGLSurfaceView.getInstance();
+        final CocosRenderSurfaceView view = CocosRenderSurfaceView.getInstance();
         if (view != null && view.isIMEEditor(this)) view.textInputSelectionChanged();
     }
 

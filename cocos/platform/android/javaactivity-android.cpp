@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
 #include "platform/android/Application-android.h"
-#include "platform/android/GLViewImpl-android.h"
+#include "platform/android/RenderViewImpl-android.h"
 #include "base/Director.h"
 #include "base/EventCustom.h"
 #include "base/EventType.h"
@@ -117,7 +117,7 @@ void detachWindow()
     hostSurfaceSize = Size::ZERO;
     if (hostDirector)
     {
-        if (auto* view = dynamic_cast<GLViewImpl*>(hostDirector->getOpenGLView()))
+        if (auto* view = dynamic_cast<RenderViewImpl*>(hostDirector->getRenderView()))
             view->detachTextInputWindow();
     }
     if (hostWindow)
@@ -165,7 +165,7 @@ int resizeWindow(int width, int height)
         hostWidth = width;
         hostHeight = height;
         hostSurfaceSize = Size(float(width), float(height));
-        auto* view = hostDirector->getOpenGLView();
+        auto* view = hostDirector->getRenderView();
         const auto design = view->getDesignResolutionSize();
         const auto policy = view->getResolutionPolicy();
         view->setFrameSize(width, height);
@@ -173,7 +173,7 @@ int resizeWindow(int width, int height)
             view->setDesignResolutionSize(design.width, design.height, policy);
         auto* device = backend::DeviceGFX::getInstance();
         backend::DeviceGFX::setSwapchainInfo(hostWindow.get(), device->getVsync(), width, height);
-        hostDirector->getEventDispatcher()->dispatchCustomEvent("glview_window_resized");
+        hostDirector->getEventDispatcher()->dispatchCustomEvent("renderview_window_resized");
         Application::getInstance()->applicationScreenSizeChanged(width, height);
     }
     hostSurfaceSize = Size(float(width), float(height));
@@ -189,7 +189,7 @@ Size cocos_android_render_host_size()
     return hostWindow && !hostClosing && !hostFailed ? hostSurfaceSize : Size::ZERO;
 }
 
-// GLView::end can run from Director::mainLoop before it deletes the device.
+// RenderView::end can run from Director::mainLoop before it deletes the device.
 void cocos_android_render_host_ended()
 {
     hostReady = false;
@@ -324,7 +324,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
         if (applicationStarted || hostClosing)
             return -1;
         hostDirector = Director::getInstance();
-        auto view = GLViewImpl::create("cocos-gfx");
+        auto view = RenderViewImpl::create("cocos-gfx");
         if (!view)
         {
             hostFailed = true;
@@ -334,7 +334,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
         }
         view->setFrameSize(width, height);
         view->attachTextInputWindow();
-        hostDirector->setOpenGLView(view);
+        hostDirector->setRenderView(view);
         if (Application::getInstance()->run() != -1)
         {
             hostFailed = true;
@@ -357,7 +357,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
         __android_log_print(ANDROID_LOG_ERROR, HOST_TAG, "surface-failed: reattach failed");
         return -1;
     }
-    else if (auto* view = dynamic_cast<GLViewImpl*>(hostDirector->getOpenGLView()))
+    else if (auto* view = dynamic_cast<RenderViewImpl*>(hostDirector->getRenderView()))
     {
         view->attachTextInputWindow();
     }
@@ -456,19 +456,18 @@ JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderHost_nativeClose(JNIEnv*, j
     setHostState(HostState::Closed);
 }
 
-JNIEXPORT jintArray JNICALL Java_org_cocos_lib_CocosActivity_getGLContextAttrs(JNIEnv* env, jclass)
+JNIEXPORT jintArray JNICALL Java_org_cocos_lib_CocosActivity_getRenderViewAttributes(JNIEnv* env, jclass)
 {
-    cc::Application::getInstance()->initGLContextAttrs();
-    GLContextAttrs _glContextAttrs = GLView::getGLContextAttrs();
+    cc::Application::getInstance()->initRenderViewAttributes();
+    const auto attributes = RenderView::getRenderViewAttributes();
 
-    int tmp[7] = {_glContextAttrs.redBits,           _glContextAttrs.greenBits, _glContextAttrs.blueBits,
-                  _glContextAttrs.alphaBits,         _glContextAttrs.depthBits, _glContextAttrs.stencilBits,
-                  _glContextAttrs.multisamplingCount};
+    int tmp[7] = {attributes.redBits, attributes.greenBits, attributes.blueBits, attributes.alphaBits,
+                  attributes.depthBits, attributes.stencilBits, attributes.multisamplingCount};
 
-    jintArray glContextAttrsJava = env->NewIntArray(7);
-    env->SetIntArrayRegion(glContextAttrsJava, 0, 7, tmp);
+    jintArray renderViewAttributesJava = env->NewIntArray(7);
+    env->SetIntArrayRegion(renderViewAttributesJava, 0, 7, tmp);
 
-    return glContextAttrsJava;
+    return renderViewAttributesJava;
 }
 
 JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeOnSurfaceChanged(JNIEnv*, jclass, jint w, jint h)

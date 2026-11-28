@@ -30,7 +30,7 @@
 #import "ui/UIEditBox/iOS/UISingleLineTextField.h"
 #import "ui/UIEditBox/iOS/UIMultilineTextField.h"
 
-#import "platform/ios/EAGLView-ios.h"
+#import "platform/ios/CCRenderView-ios.h"
 #include "base/Director.h"
 
 #define getEditBoxImplIOS() ((cc::ui::EditBoxImplIOS*)_editBox)
@@ -319,10 +319,10 @@
 
 - (void)doAnimationWhenKeyboardMoveWithDuration:(float)duration distance:(float)distance
 {
-    auto view            = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)view->getEAGLView();
+    auto view            = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)view->getNativeView();
 
-    [eaglView doAnimationWhenKeyboardMoveWithDuration:duration distance:distance];
+    [nativeView doAnimationWhenKeyboardMoveWithDuration:duration distance:distance];
 }
 
 - (void)updateFrame:(CGRect)rect
@@ -336,10 +336,10 @@
 
 - (void)openKeyboard
 {
-    auto view            = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)view->getEAGLView();
+    auto view            = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)view->getNativeView();
 
-    [eaglView addSubview:self.textInput];
+    [nativeView addSubview:self.textInput];
     [self.textInput becomeFirstResponder];
 }
 
@@ -361,10 +361,10 @@
 
 - (void)animationSelector
 {
-    auto view            = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)view->getEAGLView();
+    auto view            = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)view->getNativeView();
 
-    [eaglView doAnimationWhenAnotherEditBeClicked];
+    [nativeView doAnimationWhenAnotherEditBeClicked];
 }
 
 #pragma mark - UITextView delegate methods
@@ -375,10 +375,10 @@
     _editState     = YES;
     _returnPressed = NO;
 
-    auto view            = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)view->getEAGLView();
+    auto view            = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)view->getNativeView();
 
-    if ([eaglView isKeyboardShown])
+    if ([nativeView isKeyboardShown])
     {
         [self performSelector:@selector(animationSelector) withObject:nil afterDelay:0.0f];
     }
@@ -468,10 +468,10 @@
     _editState     = YES;
     _returnPressed = NO;
 
-    auto view            = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)view->getEAGLView();
+    auto view            = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)view->getNativeView();
 
-    if ([eaglView isKeyboardShown])
+    if ([nativeView isKeyboardShown])
     {
         [self performSelector:@selector(animationSelector) withObject:nil afterDelay:0.0f];
     }

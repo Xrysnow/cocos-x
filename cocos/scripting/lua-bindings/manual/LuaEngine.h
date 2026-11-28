@@ -61,7 +61,7 @@ struct LuaTableViewEventData
 NS_CC_BEGIN
 
 /**
- * The Lua engine integrated into the cocos2d-x to process the interactive operation between lua and c++.
+ * The Lua engine integrated into cocos to process the interactive operation between lua and c++.
  *
  * @lua NA
  * @js NA

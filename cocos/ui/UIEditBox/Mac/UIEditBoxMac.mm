@@ -131,8 +131,8 @@
 
 - (NSWindow*)window
 {
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    return glView->getCocoaWindow();
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    return renderView->getCocoaWindow();
 }
 
 - (void)openKeyboard

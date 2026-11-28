@@ -136,7 +136,7 @@ public class CocosAccelerometer implements SensorEventListener {
                 y = -y;
             }
 
-            CocosGLSurfaceView.queueAccelerometer(x,y,z,sensorEvent.timestamp);
+            CocosRenderSurfaceView.queueAccelerometer(x,y,z,sensorEvent.timestamp);
 
             /*
             if(BuildConfig.DEBUG) {
@@ -158,7 +158,7 @@ public class CocosAccelerometer implements SensorEventListener {
 
     // ===========================================================
     // Methods
-        // Native method called from CocosGLSurfaceView (To be in the same thread)
+        // Native method called from CocosRenderSurfaceView (To be in the same thread)
     // ===========================================================
 
     public static native void onSensorChanged(final float x, final float y, final float z, final long timestamp);

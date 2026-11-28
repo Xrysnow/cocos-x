@@ -53,4 +53,4 @@ TOLUA_API int register_spine_module(lua_State* L);
 
 // end group
 /// @}
-#endif // #ifndef COCOS_SCRIPTING_LUA_BINDINGS_LUA_COCOS2DX_SPINE_MANUAL_H
+#endif // #ifndef COCOS_SCRIPTING_LUA_BINDINGS_LUA_COCOS_SPINE_MANUAL_H

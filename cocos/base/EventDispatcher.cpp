@@ -42,6 +42,26 @@
 namespace
 {
 
+std::string_view canonicalRenderViewEvent(std::string_view name)
+{
+    if (!name.starts_with("glview_window_"))
+        return name;
+
+    constexpr std::string_view aliases[][2] = {
+        {"glview_window_resized", "renderview_window_resized"},
+        {"glview_window_focused", "renderview_window_focused"},
+        {"glview_window_unfocused", "renderview_window_unfocused"},
+        {"glview_window_iconified", "renderview_window_iconified"},
+        {"glview_window_uniconified", "renderview_window_uniconified"},
+    };
+    for (const auto& [previous, current] : aliases)
+    {
+        if (name == previous)
+            return current;
+    }
+    return name;
+}
+
 class DispatchGuard
 {
 public:
@@ -68,7 +88,7 @@ static EventListener::ListenerID __getListenerID(Event* event)
     case Event::Type::CUSTOM:
     {
         auto customEvent = static_cast<EventCustom*>(event);
-        ret              = customEvent->getEventName();
+        ret              = canonicalRenderViewEvent(customEvent->getEventName());
     }
     break;
     case Event::Type::KEYBOARD:
@@ -419,6 +439,14 @@ void EventDispatcher::dissociateNodeAndEventListener(Node* node, EventListener* 
 
 void EventDispatcher::addEventListener(EventListener* listener)
 {
+    if (listener->getType() == EventListener::Type::CUSTOM)
+    {
+        auto name = listener->getListenerID();
+        auto canonicalName = canonicalRenderViewEvent(name);
+        if (canonicalName != name)
+            listener->_listenerID = canonicalName;
+    }
+
     if (_inDispatch == 0)
     {
         forceAddEventListener(listener);
@@ -928,7 +956,7 @@ void EventDispatcher::dispatchCustomEvent(std::string_view eventName, void* opti
 
 bool EventDispatcher::hasEventListener(std::string_view listenerID) const
 {
-    return getListeners(listenerID) != nullptr;
+    return getListeners(canonicalRenderViewEvent(listenerID)) != nullptr;
 }
 
 void EventDispatcher::dispatchTouchEvent(EventTouch* event)
@@ -1467,7 +1495,7 @@ void EventDispatcher::removeEventListenersForType(EventListener::Type listenerTy
 
 void EventDispatcher::removeCustomEventListeners(std::string_view customEventName)
 {
-    removeEventListenersForListenerID(customEventName);
+    removeEventListenersForListenerID(canonicalRenderViewEvent(customEventName));
 }
 
 void EventDispatcher::removeAllEventListeners()

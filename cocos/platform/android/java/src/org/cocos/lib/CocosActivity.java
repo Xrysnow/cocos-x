@@ -59,7 +59,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
     // Fields
     // ===========================================================
 
-    private CocosGLSurfaceView mGLSurfaceView = null;
+    private CocosRenderSurfaceView mRenderSurfaceView = null;
     private CocosGamepads mGamepads;
     private CocosHandler mHandler = null;
     protected static volatile CocosActivity sContext = null;
@@ -67,8 +67,8 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
     private EditBoxHelper mEditBoxHelper = null;
     private boolean showVirtualButton = false;
 
-    public CocosGLSurfaceView getGLSurfaceView(){
-        return  mGLSurfaceView;
+    public CocosRenderSurfaceView getRenderSurfaceView(){
+        return  mRenderSurfaceView;
     }
 
     public static Context getContext() {
@@ -80,8 +80,8 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         runOnUiThread(new Runnable() {
             @Override
             public void run() {
-                if (sContext == CocosActivity.this && mGLSurfaceView != null)
-                    mGLSurfaceView.setKeepScreenOn(newValue);
+                if (sContext == CocosActivity.this && mRenderSurfaceView != null)
+                    mRenderSurfaceView.setKeepScreenOn(newValue);
             }
         });
     }
@@ -176,7 +176,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         CocosFileDialog.bind(this, savedInstanceState);
 
         this.init();
-        if (mGLSurfaceView != null) mGamepads.bindCaptureView(mGLSurfaceView);
+        if (mRenderSurfaceView != null) mGamepads.bindCaptureView(mRenderSurfaceView);
 
         if(mWebViewHelper == null){
             mWebViewHelper = new WebViewHelper(mFrameLayout);
@@ -220,7 +220,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         if (mGamepads != null) mGamepads.setResumed(true);
         CocosFileDialog.setResumed(this, true);
         CocosEngine.onResume();
-        if (mGLSurfaceView != null) mGLSurfaceView.handleOnResume();
+        if (mRenderSurfaceView != null) mRenderSurfaceView.handleOnResume();
         if (mWebViewHelper != null) WebViewHelper.setResumed(this, true);
         VideoHelper.setResumed(this, true);
         CocosEngine.refreshWindowInfo(this);
@@ -235,7 +235,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         if (mEditBoxHelper != null) EditBoxHelper.pause(this);
         if (mWebViewHelper != null) WebViewHelper.setResumed(this, false);
         VideoHelper.setResumed(this, false);
-        if (mGLSurfaceView != null) mGLSurfaceView.handleOnPause();
+        if (mRenderSurfaceView != null) mRenderSurfaceView.handleOnPause();
         if (sContext == this) CocosEngine.onPause();
 
         super.onPause();
@@ -245,7 +245,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
     protected void onStop() {
         Log.i(TAG, "onStop()");
 
-        if (mGLSurfaceView != null) mGLSurfaceView.waitForPauseToComplete();
+        if (mRenderSurfaceView != null) mRenderSurfaceView.waitForPauseToComplete();
 
         super.onStop();
     }
@@ -268,7 +268,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         if (mWebViewHelper != null) WebViewHelper.unbind(this, !isFinishing());
         if (mEditBoxHelper != null) EditBoxHelper.unbind(this, !isFinishing());
         VideoHelper.unbind(this, !isFinishing());
-        if (mGLSurfaceView != null) mGLSurfaceView.closeRenderHost(isFinishing());
+        if (mRenderSurfaceView != null) mRenderSurfaceView.closeRenderHost(isFinishing());
         CocosEngine.unbindActivity(this);
         if (sContext == this) sContext = null;
         super.onDestroy();
@@ -304,7 +304,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         Log.i(TAG, "onWindowFocusChanged() hasFocus=" + hasFocus);
         super.onWindowFocusChanged(hasFocus);
         if (mGamepads != null) mGamepads.updateCapture();
-        if (mGLSurfaceView != null) mGLSurfaceView.handleWindowFocusChanged(hasFocus);
+        if (mRenderSurfaceView != null) mRenderSurfaceView.handleWindowFocusChanged(hasFocus);
         if (hasFocus) CocosEngine.refreshWindowInfo(this);
     }
 
@@ -366,17 +366,17 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
 
         mFrameLayout.addView(edittext);
 
-        // CocosGLSurfaceView
-        this.mGLSurfaceView = this.onCreateView();
+        // CocosRenderSurfaceView
+        this.mRenderSurfaceView = this.onCreateView();
 
         // ...add to FrameLayout
-        mFrameLayout.addView(this.mGLSurfaceView);
+        mFrameLayout.addView(this.mRenderSurfaceView);
 
-        this.mGLSurfaceView.setRenderer(new CocosRenderer());
-        this.mGLSurfaceView.setEditText(edittext);
-        mGLSurfaceView.setOnApplyWindowInsetsListener((view, insets) -> {
+        this.mRenderSurfaceView.setRenderer(new CocosRenderer());
+        this.mRenderSurfaceView.setEditText(edittext);
+        mRenderSurfaceView.setOnApplyWindowInsetsListener((view, insets) -> {
             CocosEngine.refreshWindowInfo(this, insets);
-            mGLSurfaceView.refreshTextInputInsets(insets);
+            mRenderSurfaceView.refreshTextInputInsets(insets);
             return insets;
         });
         mFrameLayout.addOnLayoutChangeListener((view, l, t, r, b, oldL, oldT, oldR, oldB) ->
@@ -387,8 +387,8 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
     }
 
 
-    public CocosGLSurfaceView onCreateView() {
-        return new CocosGLSurfaceView(this);
+    public CocosRenderSurfaceView onCreateView() {
+        return new CocosRenderSurfaceView(this);
     }
 
     protected void hideVirtualButton() {

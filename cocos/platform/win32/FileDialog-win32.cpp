@@ -1,5 +1,5 @@
 #include "platform/FileDialogInternal.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 #include <ShObjIdl.h>
 #include <ShlObj.h>
@@ -548,7 +548,7 @@ DialogCapabilities nativeCapabilities()
 
 void presentNative(NativeRequest request, NativeCallback callback)
 {
-    auto owner = request.view && request.view->isOpenGLReady() ? request.view->getWin32Window() : nullptr;
+    auto owner = request.view && request.view->isRenderReady() ? request.view->getWin32Window() : nullptr;
     if (!owner || !IsWindow(owner)) {
         callback(failure(DialogErrorCode::ParentClosed, "The dialog owner was closed"));
         return;

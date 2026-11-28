@@ -24,7 +24,7 @@
 #define DRAGONBONES_CC_FACTORY_H
 
 #include "DragonBonesHeaders.h"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "CCArmatureDisplay.h"
 
 DRAGONBONES_NAMESPACE_BEGIN

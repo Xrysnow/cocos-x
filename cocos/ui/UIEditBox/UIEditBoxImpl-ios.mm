@@ -33,7 +33,7 @@
     #include "ui/UIEditBox/UIEditBox.h"
     #include "base/Director.h"
     #include "2d/Label.h"
-#    import "platform/ios/EAGLView-ios.h"
+#    import "platform/ios/CCRenderView-ios.h"
 
 #    import <Foundation/Foundation.h>
 #    import <UIKit/UIKit.h>
@@ -62,9 +62,9 @@ EditBoxImplIOS::~EditBoxImplIOS()
 
 void EditBoxImplIOS::createNativeControl(const Rect& frame)
 {
-    auto glView = cc::Director::getInstance()->getOpenGLView();
+    auto renderView = cc::Director::getInstance()->getRenderView();
 
-    Rect rect(0, 0, frame.size.width * glView->getScaleX(), frame.size.height * glView->getScaleY());
+    Rect rect(0, 0, frame.size.width * renderView->getScaleX(), frame.size.height * renderView->getScaleY());
 
     float factor = cc::Director::getInstance()->getContentScaleFactor();
 
@@ -179,10 +179,10 @@ void EditBoxImplIOS::setNativeVisible(bool visible)
 
 void EditBoxImplIOS::updateNativeFrame(const Rect& rect)
 {
-    auto glView          = cc::Director::getInstance()->getOpenGLView();
-    CCEAGLView* eaglView = (CCEAGLView*)glView->getEAGLView();
+    auto renderView          = cc::Director::getInstance()->getRenderView();
+    CCRenderView* nativeView = (CCRenderView*)renderView->getNativeView();
 
-    float factor = eaglView.contentScaleFactor;
+    float factor = nativeView.contentScaleFactor;
 
     [_systemControl updateFrame:CGRectMake(rect.origin.x / factor, rect.origin.y / factor, rect.size.width / factor,
                                            rect.size.height / factor)];
@@ -208,14 +208,14 @@ void EditBoxImplIOS::nativeCloseKeyboard()
 UIFont* EditBoxImplIOS::constructFont(const char* fontName, int fontSize)
 {
     CCASSERT(fontName != nullptr, "fontName can't be nullptr");
-    CCEAGLView* eaglView = static_cast<CCEAGLView*>(cc::Director::getInstance()->getOpenGLView()->getEAGLView());
-    float retinaFactor   = eaglView.contentScaleFactor;
+    CCRenderView* nativeView = static_cast<CCRenderView*>(cc::Director::getInstance()->getRenderView()->getNativeView());
+    float retinaFactor   = nativeView.contentScaleFactor;
     NSString* fntName    = [NSString stringWithUTF8String:fontName];
 
     fntName = [[fntName lastPathComponent] stringByDeletingPathExtension];
 
-    auto glView       = cc::Director::getInstance()->getOpenGLView();
-    float scaleFactor = glView->getScaleX();
+    auto renderView       = cc::Director::getInstance()->getRenderView();
+    float scaleFactor = renderView->getScaleX();
 
     if (fontSize == -1)
     {

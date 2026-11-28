@@ -1,5 +1,5 @@
 //
-// Prefix header for all source files of the 'cocos2dx' target in the 'cocos2dx' project
+// Prefix header for the cocos target
 //
 
 #include <stdarg.h>
@@ -14,12 +14,12 @@
 #include <assert.h>
 #include <sys/time.h>
 #include <sys/select.h>
-#include <OpenGL/gl.h>
-#include <OpenGL/glu.h>
-#include <OpenGL/glext.h>
+#include <OpenGLES/ES2/gl.h>
+#include <OpenGLES/ES2/glext.h>
 
 #ifdef __OBJC__
-    #import <Cocoa/Cocoa.h>
+    #import <Foundation/Foundation.h>
+    #import <UIKit/UIKit.h>
 #endif
 
 #ifdef __cplusplus

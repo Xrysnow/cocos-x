@@ -178,7 +178,7 @@ bool LuaStack::init()
     LuaJavaBridge::luaopen_luaj(_state);
 #endif
 
-    // add cocos2dx loader
+    // add the cocos loader
     addLuaLoader(cclua_loader);
 
     return true;

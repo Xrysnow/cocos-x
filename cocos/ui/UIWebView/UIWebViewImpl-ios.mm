@@ -31,8 +31,8 @@
 #include "renderer/Renderer.h"
 #include "base/Director.h"
 #include "base/RefPtr.h"
-#include "platform/GLView.h"
-#include "platform/ios/EAGLView-ios.h"
+#include "platform/RenderView.h"
+#include "platform/ios/CCRenderView-ios.h"
 #include "platform/FileUtils.h"
 
 namespace
@@ -147,9 +147,9 @@ NSString* webViewString(std::string_view value)
     }
     if (!self.wkWebView.superview)
     {
-        auto view     = cc::Director::getInstance()->getOpenGLView();
-        auto eaglView = (CCEAGLView*)view->getEAGLView();
-        [eaglView addSubview:self.wkWebView];
+        auto view     = cc::Director::getInstance()->getRenderView();
+        auto nativeView = (CCRenderView*)view->getNativeView();
+        [nativeView addSubview:self.wkWebView];
     }
 }
 
@@ -541,10 +541,10 @@ void WebViewImpl::draw(cc::Renderer* renderer, cc::Mat4 const& transform, uint32
     {
 
         auto director  = cc::Director::getInstance();
-        auto glView    = director->getOpenGLView();
-        auto frameSize = glView->getFrameSize();
+        auto renderView    = director->getRenderView();
+        auto frameSize = renderView->getFrameSize();
 
-        auto scaleFactor = [static_cast<CCEAGLView*>(glView->getEAGLView()) contentScaleFactor];
+        auto scaleFactor = [static_cast<CCRenderView*>(renderView->getNativeView()) contentScaleFactor];
 
         auto winSize = director->getWinSize();
 
@@ -552,10 +552,10 @@ void WebViewImpl::draw(cc::Renderer* renderer, cc::Mat4 const& transform, uint32
         auto rightTop   = this->_webView->convertToWorldSpace(
               cc::Vec2(this->_webView->getContentSize().width, this->_webView->getContentSize().height));
 
-        auto x      = (frameSize.width / 2 + (leftBottom.x - winSize.width / 2) * glView->getScaleX()) / scaleFactor;
-        auto y      = (frameSize.height / 2 - (rightTop.y - winSize.height / 2) * glView->getScaleY()) / scaleFactor;
-        auto width  = (rightTop.x - leftBottom.x) * glView->getScaleX() / scaleFactor;
-        auto height = (rightTop.y - leftBottom.y) * glView->getScaleY() / scaleFactor;
+        auto x      = (frameSize.width / 2 + (leftBottom.x - winSize.width / 2) * renderView->getScaleX()) / scaleFactor;
+        auto y      = (frameSize.height / 2 - (rightTop.y - winSize.height / 2) * renderView->getScaleY()) / scaleFactor;
+        auto width  = (rightTop.x - leftBottom.x) * renderView->getScaleX() / scaleFactor;
+        auto height = (rightTop.y - leftBottom.y) * renderView->getScaleY() / scaleFactor;
 
         [_uiWebViewWrapper setFrameWithX:x y:y width:width height:height];
     }

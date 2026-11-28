@@ -112,7 +112,7 @@ private:
     RichText::OpenUrlHandler _handleOpenUrl;
     EventListenerTouchAllAtOnce* _touchListener;  // strong ref.
 };
-const std::string ListenerComponent::COMPONENT_NAME("cocos2d_ui_UIRichText_ListenerComponent");
+const std::string ListenerComponent::COMPONENT_NAME("cocos_ui_UIRichText_ListenerComponent");
 
 bool RichElement::init(int tag, const Color3B& color, uint8_t opacity)
 {

@@ -24,8 +24,8 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
 
-#ifndef __CCGLVIEW_H__
-#define __CCGLVIEW_H__
+#ifndef __CCRENDERVIEW_H__
+#define __CCRENDERVIEW_H__
 
 #include "base/ccTypes.h"
 #include "base/EventTouch.h"
@@ -78,11 +78,8 @@ enum class ResolutionPolicy
     UNKNOWN,
 };
 
-/** @struct GLContextAttrs
- *
- * There are six opengl Context Attrs.
- */
-struct GLContextAttrs
+/** Color, depth, multisampling, and window options used when creating the render view. */
+struct RenderViewAttributes
 {
     int redBits;
     int greenBits;
@@ -99,6 +96,8 @@ struct GLContextAttrs
 #endif
 };
 
+using GLContextAttrs = RenderViewAttributes;
+
 NS_CC_BEGIN
 
 class Scene;
@@ -108,32 +107,31 @@ class Renderer;
  * @addtogroup platform
  * @{
  */
-/**
- * @brief By GLView you can operate the frame information of EGL view through some function.
- */
-class CC_DLL GLView : public Ref
+/** The platform render view provides frame sizing, input, and presentation. */
+class CC_DLL RenderView : public Ref
 {
 public:
     /**
      * @js ctor
      */
-    GLView();
+    RenderView();
     /**
      * @js NA
      * @lua NA
      */
-    virtual ~GLView();
+    virtual ~RenderView();
 
     virtual std::optional<DisplayInfo> getCurrentDisplayInfo() const { return std::nullopt; }
 
-    /** Force destroying EGL view, subclass must implement this method.
+    /** Destroys the render view. Subclasses must implement this method.
      *
      * @lua endToLua
      */
     virtual void end() = 0;
 
-    /** Get whether opengl render system is ready, subclass must implement this method. */
-    virtual bool isOpenGLReady() = 0;
+    /** Returns whether the render view is ready. Subclasses must implement this method. */
+    virtual bool isRenderReady() = 0;
+    virtual bool isOpenGLReady() { return isRenderReady(); }
 
     /** Exchanges the front and back buffers, subclass must implement this method. */
     virtual void swapBuffers() = 0;
@@ -145,20 +143,17 @@ public:
      */
     virtual bool windowShouldClose() { return false; };
 
-    /** Static method and member so that we can modify it on all platforms before create OpenGL context.
-     *
-     * @param glContextAttrs The OpenGL context attrs.
-     */
-    static void setGLContextAttrs(GLContextAttrs& glContextAttrs);
+    /** Sets the attributes used when creating a render view. */
+    static void setRenderViewAttributes(RenderViewAttributes& attributes);
 
-    /** Return the OpenGL context attrs.
-     *
-     * @return Return the OpenGL context attrs.
-     */
-    static GLContextAttrs getGLContextAttrs();
+    /** Returns the current render view attributes. */
+    static RenderViewAttributes getRenderViewAttributes();
 
-    /** The OpenGL context attrs. */
-    static GLContextAttrs _glContextAttrs;
+    static RenderViewAttributes _renderViewAttributes;
+
+    static void setGLContextAttrs(GLContextAttrs& attributes) { setRenderViewAttributes(attributes); }
+    static GLContextAttrs getGLContextAttrs() { return getRenderViewAttributes(); }
+    static RenderViewAttributes& _glContextAttrs;
 
     /** Polls the events. */
     virtual void pollEvents();
@@ -171,15 +166,14 @@ public:
     std::optional<TextInputArea> textInputAreaToWindow(const TextInputArea& area) const;
 
     /**
-     * Get the frame size of EGL view.
-     * In general, it returns the screen size since the EGL view is a fullscreen view.
+     * Gets the render view frame size.
      *
-     * @return The frame size of EGL view.
+     * @return The frame size of the render view.
      */
     virtual Vec2 getFrameSize() const;
 
     /**
-     * Set the frame size of EGL view.
+     * Sets the render view frame size.
      *
      * @param width The width of the fram size.
      * @param height The height of the fram size.
@@ -226,27 +220,28 @@ public:
     virtual bool isRetinaDisplay() const { return false; }
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS)
-    virtual void* getEAGLView() const { return nullptr; }
+    virtual void* getNativeView() const { return nullptr; }
+    virtual void* getEAGLView() const { return getNativeView(); }
 #endif /* (CC_TARGET_PLATFORM == CC_PLATFORM_IOS) */
 
     /**
-     * Get the visible area size of opengl viewport.
+     * Get the visible area size of the render viewport.
      *
-     * @return The visible area size of opengl viewport.
+     * @return The visible area size of the render viewport.
      */
     virtual Vec2 getVisibleSize() const;
 
     /**
-     * Get the visible origin point of opengl viewport.
+     * Get the visible origin point of the render viewport.
      *
-     * @return The visible origin point of opengl viewport.
+     * @return The visible origin point of the render viewport.
      */
     virtual Vec2 getVisibleOrigin() const;
 
     /**
-     * Get the visible rectangle of opengl viewport.
+     * Get the visible rectangle of the render viewport.
      *
-     * @return The visible rectangle of opengl viewport.
+     * @return The visible rectangle of the render viewport.
      */
     virtual Rect getVisibleRect() const;
 
@@ -277,7 +272,7 @@ public:
     virtual const Vec2& getDesignResolutionSize() const;
 
     /**
-     * Set opengl view port rectangle with points.
+     * Set render viewport rectangle with points.
      *
      * @param x Set the points of x.
      * @param y Set the points of y.
@@ -297,9 +292,9 @@ public:
     virtual void setScissorInPoints(float x, float y, float w, float h);
 
     /**
-     * Get whether GL_SCISSOR_TEST is enable.
+     * Get whether scissor testing is enabled.
      *
-     * @return Whether GL_SCISSOR_TEST is enable.
+     * @return Whether scissor testing is enabled.
      */
     virtual bool isScissorEnabled();
 
@@ -389,9 +384,9 @@ public:
     virtual void setDefaultIcon() const {};
 
     /**
-     * Get the opengl view port rectangle.
+     * Get the render viewport rectangle.
      *
-     * @return Return the opengl view port rectangle.
+     * @return Return the render viewport rectangle.
      */
     const Rect& getViewPortRect() const;
 
@@ -428,7 +423,7 @@ public:
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     virtual id getCocoaWindow() = 0;
-    virtual id getNSGLContext() = 0;  // stevetranby: added
+    virtual id getNSGLContext() { return nullptr; }
 #endif                                /* (CC_TARGET_PLATFORM == CC_PLATFORM_MAC) */
 
     /**
@@ -461,9 +456,11 @@ private:
     TextInputWindowId _textInputWindow = 0;
 };
 
+using GLView = RenderView;
+
 // end of platform group
 /// @}
 
 NS_CC_END
 
-#endif /* __CCGLVIEW_H__ */
+#endif /* __CCRENDERVIEW_H__ */

@@ -2,7 +2,7 @@
 #include "../containers.hpp"
 #include "../conversion.hpp"
 #include "object.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include <functional>
 #include <limits>
 #include <string>

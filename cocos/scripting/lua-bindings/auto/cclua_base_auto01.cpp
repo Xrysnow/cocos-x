@@ -1,6 +1,6 @@
 #include "cclua_base_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "2d/ProtectedNode.h"
 #include "base/AsyncTaskPool.h"
 #include "scripting/lua-bindings/manual/ComponentLua.h"
@@ -16,267 +16,267 @@
 #include "navmesh/NavMesh.h"
 #endif
 
-int lua_cc_GLView_endToLua(lua_State* lua_S)
+int lua_cc_RenderView_endToLua(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:endToLua");
-	LUA_TRY_INVOKE(0, &cc::GLView::end);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:endToLua");
+	LUA_TRY_INVOKE(0, &cc::RenderView::end);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getAllTouches(lua_State* lua_S)
+int lua_cc_RenderView_getAllTouches(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getAllTouches");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getAllTouches);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getAllTouches");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getAllTouches);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getContentScaleFactor(lua_State* lua_S)
+int lua_cc_RenderView_getContentScaleFactor(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getContentScaleFactor");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getContentScaleFactor);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getContentScaleFactor");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getContentScaleFactor);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getCurrentDisplayInfo(lua_State* lua_S)
+int lua_cc_RenderView_getCurrentDisplayInfo(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getCurrentDisplayInfo");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getCurrentDisplayInfo);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getCurrentDisplayInfo");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getCurrentDisplayInfo);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getDesignResolutionSize(lua_State* lua_S)
+int lua_cc_RenderView_getDesignResolutionSize(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getDesignResolutionSize");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getDesignResolutionSize);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getDesignResolutionSize");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getDesignResolutionSize);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getFrameSize(lua_State* lua_S)
+int lua_cc_RenderView_getFrameSize(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getFrameSize");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getFrameSize);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getFrameSize");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getFrameSize);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getFrameZoomFactor(lua_State* lua_S)
+int lua_cc_RenderView_getFrameZoomFactor(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getFrameZoomFactor");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getFrameZoomFactor);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getFrameZoomFactor");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getFrameZoomFactor);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getResolutionPolicy(lua_State* lua_S)
+int lua_cc_RenderView_getResolutionPolicy(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getResolutionPolicy");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getResolutionPolicy);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getResolutionPolicy");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getResolutionPolicy);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getRetinaFactor(lua_State* lua_S)
+int lua_cc_RenderView_getRetinaFactor(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getRetinaFactor");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getRetinaFactor);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getRetinaFactor");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getRetinaFactor);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getSafeAreaRect(lua_State* lua_S)
+int lua_cc_RenderView_getSafeAreaRect(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getSafeAreaRect");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getSafeAreaRect);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getSafeAreaRect");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getSafeAreaRect);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getScaleX(lua_State* lua_S)
+int lua_cc_RenderView_getScaleX(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getScaleX");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getScaleX);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getScaleX");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getScaleX);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getScaleY(lua_State* lua_S)
+int lua_cc_RenderView_getScaleY(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getScaleY");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getScaleY);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getScaleY");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getScaleY);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getScissorRect(lua_State* lua_S)
+int lua_cc_RenderView_getScissorRect(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getScissorRect");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getScissorRect);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getScissorRect");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getScissorRect);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getViewName(lua_State* lua_S)
+int lua_cc_RenderView_getViewName(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getViewName");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getViewName);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getViewName");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getViewName);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getViewPortRect(lua_State* lua_S)
+int lua_cc_RenderView_getViewPortRect(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getViewPortRect");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getViewPortRect);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getViewPortRect");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getViewPortRect);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getVisibleOrigin(lua_State* lua_S)
+int lua_cc_RenderView_getVisibleOrigin(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getVisibleOrigin");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getVisibleOrigin);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getVisibleOrigin");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getVisibleOrigin);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getVisibleRect(lua_State* lua_S)
+int lua_cc_RenderView_getVisibleRect(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getVisibleRect");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getVisibleRect);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getVisibleRect");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getVisibleRect);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_getVisibleSize(lua_State* lua_S)
+int lua_cc_RenderView_getVisibleSize(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:getVisibleSize");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::getVisibleSize);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:getVisibleSize");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::getVisibleSize);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_isOpenGLReady(lua_State* lua_S)
+int lua_cc_RenderView_isRenderReady(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:isOpenGLReady");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::isOpenGLReady);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:isRenderReady");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::isRenderReady);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_isRetinaDisplay(lua_State* lua_S)
+int lua_cc_RenderView_isRetinaDisplay(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:isRetinaDisplay");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::isRetinaDisplay);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:isRetinaDisplay");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::isRetinaDisplay);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_isScissorEnabled(lua_State* lua_S)
+int lua_cc_RenderView_isScissorEnabled(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:isScissorEnabled");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::isScissorEnabled);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:isScissorEnabled");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::isScissorEnabled);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_pollEvents(lua_State* lua_S)
+int lua_cc_RenderView_pollEvents(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:pollEvents");
-	LUA_TRY_INVOKE(0, &cc::GLView::pollEvents);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:pollEvents");
+	LUA_TRY_INVOKE(0, &cc::RenderView::pollEvents);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_renderScene(lua_State* lua_S)
+int lua_cc_RenderView_renderScene(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:renderScene");
-	LUA_TRY_INVOKE(2, &cc::GLView::renderScene);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:renderScene");
+	LUA_TRY_INVOKE(2, &cc::RenderView::renderScene);
 	LUA_INVOKE_FOOTER("2");
 }
-int lua_cc_GLView_setContentScaleFactor(lua_State* lua_S)
+int lua_cc_RenderView_setContentScaleFactor(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setContentScaleFactor");
-	LUA_TRY_INVOKE_R(1, &cc::GLView::setContentScaleFactor);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setContentScaleFactor");
+	LUA_TRY_INVOKE_R(1, &cc::RenderView::setContentScaleFactor);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_GLView_setCursorVisible(lua_State* lua_S)
+int lua_cc_RenderView_setCursorVisible(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setCursorVisible");
-	LUA_TRY_INVOKE(1, &cc::GLView::setCursorVisible);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setCursorVisible");
+	LUA_TRY_INVOKE(1, &cc::RenderView::setCursorVisible);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_GLView_setDefaultIcon(lua_State* lua_S)
+int lua_cc_RenderView_setDefaultIcon(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setDefaultIcon");
-	LUA_TRY_INVOKE(0, &cc::GLView::setDefaultIcon);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setDefaultIcon");
+	LUA_TRY_INVOKE(0, &cc::RenderView::setDefaultIcon);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_setDesignResolutionSize(lua_State* lua_S)
+int lua_cc_RenderView_setDesignResolutionSize(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setDesignResolutionSize");
-	LUA_TRY_INVOKE(3, &cc::GLView::setDesignResolutionSize);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setDesignResolutionSize");
+	LUA_TRY_INVOKE(3, &cc::RenderView::setDesignResolutionSize);
 	LUA_INVOKE_FOOTER("3");
 }
-int lua_cc_GLView_setFrameSize(lua_State* lua_S)
+int lua_cc_RenderView_setFrameSize(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setFrameSize");
-	LUA_TRY_INVOKE(2, &cc::GLView::setFrameSize);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setFrameSize");
+	LUA_TRY_INVOKE(2, &cc::RenderView::setFrameSize);
 	LUA_INVOKE_FOOTER("2");
 }
-int lua_cc_GLView_setFrameZoomFactor(lua_State* lua_S)
+int lua_cc_RenderView_setFrameZoomFactor(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setFrameZoomFactor");
-	LUA_TRY_INVOKE(1, &cc::GLView::setFrameZoomFactor);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setFrameZoomFactor");
+	LUA_TRY_INVOKE(1, &cc::RenderView::setFrameZoomFactor);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_GLView_setIcon(lua_State* lua_S)
+int lua_cc_RenderView_setIcon(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setIcon");
-	LUA_TRY_INVOKE_OVERLOAD(1, static_cast<void(cc::GLView::*)(const std::vector<std::string_view>&)const>(&cc::GLView::setIcon));
-	LUA_TRY_INVOKE_OVERLOAD(1, static_cast<void(cc::GLView::*)(std::string_view)const>(&cc::GLView::setIcon));
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setIcon");
+	LUA_TRY_INVOKE_OVERLOAD(1, static_cast<void(cc::RenderView::*)(const std::vector<std::string_view>&)const>(&cc::RenderView::setIcon));
+	LUA_TRY_INVOKE_OVERLOAD(1, static_cast<void(cc::RenderView::*)(std::string_view)const>(&cc::RenderView::setIcon));
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_GLView_setScissorInPoints(lua_State* lua_S)
+int lua_cc_RenderView_setScissorInPoints(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setScissorInPoints");
-	LUA_TRY_INVOKE(4, &cc::GLView::setScissorInPoints);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setScissorInPoints");
+	LUA_TRY_INVOKE(4, &cc::RenderView::setScissorInPoints);
 	LUA_INVOKE_FOOTER("4");
 }
-int lua_cc_GLView_setViewName(lua_State* lua_S)
+int lua_cc_RenderView_setViewName(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setViewName");
-	LUA_TRY_INVOKE(1, &cc::GLView::setViewName);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setViewName");
+	LUA_TRY_INVOKE(1, &cc::RenderView::setViewName);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_GLView_setViewPortInPoints(lua_State* lua_S)
+int lua_cc_RenderView_setViewPortInPoints(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:setViewPortInPoints");
-	LUA_TRY_INVOKE(4, &cc::GLView::setViewPortInPoints);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:setViewPortInPoints");
+	LUA_TRY_INVOKE(4, &cc::RenderView::setViewPortInPoints);
 	LUA_INVOKE_FOOTER("4");
 }
-int lua_cc_GLView_swapBuffers(lua_State* lua_S)
+int lua_cc_RenderView_swapBuffers(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:swapBuffers");
-	LUA_TRY_INVOKE(0, &cc::GLView::swapBuffers);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:swapBuffers");
+	LUA_TRY_INVOKE(0, &cc::RenderView::swapBuffers);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_GLView_windowShouldClose(lua_State* lua_S)
+int lua_cc_RenderView_windowShouldClose(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.GLView", "cc.GLView:windowShouldClose");
-	LUA_TRY_INVOKE_R(0, &cc::GLView::windowShouldClose);
+	LUA_INVOKE_HEADER("cc.RenderView", "cc.RenderView:windowShouldClose");
+	LUA_TRY_INVOKE_R(0, &cc::RenderView::windowShouldClose);
 	LUA_INVOKE_FOOTER("0");
 }
-int luaReg_Core_ccGLView(lua_State* lua_S)
+int luaReg_Core_ccRenderView(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
-	LUA_CLS_DEF_BASE(cc::GLView, "GLView", "cc.GLView",
-		cc::GLView, "cc.Ref",
+	LUA_CLS_DEF_BASE(cc::RenderView, "RenderView", "cc.RenderView",
+		cc::RenderView, "cc.Ref",
 		nullptr, nullptr);
-	LUA_METHOD("endToLua", lua_cc_GLView_endToLua);
-	LUA_METHOD("getAllTouches", lua_cc_GLView_getAllTouches);
-	LUA_METHOD("getContentScaleFactor", lua_cc_GLView_getContentScaleFactor);
-	LUA_METHOD("getCurrentDisplayInfo", lua_cc_GLView_getCurrentDisplayInfo);
-	LUA_METHOD("getDesignResolutionSize", lua_cc_GLView_getDesignResolutionSize);
-	LUA_METHOD("getFrameSize", lua_cc_GLView_getFrameSize);
-	LUA_METHOD("getFrameZoomFactor", lua_cc_GLView_getFrameZoomFactor);
-	LUA_METHOD("getResolutionPolicy", lua_cc_GLView_getResolutionPolicy);
-	LUA_METHOD("getRetinaFactor", lua_cc_GLView_getRetinaFactor);
-	LUA_METHOD("getSafeAreaRect", lua_cc_GLView_getSafeAreaRect);
-	LUA_METHOD("getScaleX", lua_cc_GLView_getScaleX);
-	LUA_METHOD("getScaleY", lua_cc_GLView_getScaleY);
-	LUA_METHOD("getScissorRect", lua_cc_GLView_getScissorRect);
-	LUA_METHOD("getViewName", lua_cc_GLView_getViewName);
-	LUA_METHOD("getViewPortRect", lua_cc_GLView_getViewPortRect);
-	LUA_METHOD("getVisibleOrigin", lua_cc_GLView_getVisibleOrigin);
-	LUA_METHOD("getVisibleRect", lua_cc_GLView_getVisibleRect);
-	LUA_METHOD("getVisibleSize", lua_cc_GLView_getVisibleSize);
-	LUA_METHOD("isOpenGLReady", lua_cc_GLView_isOpenGLReady);
-	LUA_METHOD("isRetinaDisplay", lua_cc_GLView_isRetinaDisplay);
-	LUA_METHOD("isScissorEnabled", lua_cc_GLView_isScissorEnabled);
-	LUA_METHOD("pollEvents", lua_cc_GLView_pollEvents);
-	LUA_METHOD("renderScene", lua_cc_GLView_renderScene);
-	LUA_METHOD("setContentScaleFactor", lua_cc_GLView_setContentScaleFactor);
-	LUA_METHOD("setCursorVisible", lua_cc_GLView_setCursorVisible);
-	LUA_METHOD("setDefaultIcon", lua_cc_GLView_setDefaultIcon);
-	LUA_METHOD("setDesignResolutionSize", lua_cc_GLView_setDesignResolutionSize);
-	LUA_METHOD("setFrameSize", lua_cc_GLView_setFrameSize);
-	LUA_METHOD("setFrameZoomFactor", lua_cc_GLView_setFrameZoomFactor);
+	LUA_METHOD("endToLua", lua_cc_RenderView_endToLua);
+	LUA_METHOD("getAllTouches", lua_cc_RenderView_getAllTouches);
+	LUA_METHOD("getContentScaleFactor", lua_cc_RenderView_getContentScaleFactor);
+	LUA_METHOD("getCurrentDisplayInfo", lua_cc_RenderView_getCurrentDisplayInfo);
+	LUA_METHOD("getDesignResolutionSize", lua_cc_RenderView_getDesignResolutionSize);
+	LUA_METHOD("getFrameSize", lua_cc_RenderView_getFrameSize);
+	LUA_METHOD("getFrameZoomFactor", lua_cc_RenderView_getFrameZoomFactor);
+	LUA_METHOD("getResolutionPolicy", lua_cc_RenderView_getResolutionPolicy);
+	LUA_METHOD("getRetinaFactor", lua_cc_RenderView_getRetinaFactor);
+	LUA_METHOD("getSafeAreaRect", lua_cc_RenderView_getSafeAreaRect);
+	LUA_METHOD("getScaleX", lua_cc_RenderView_getScaleX);
+	LUA_METHOD("getScaleY", lua_cc_RenderView_getScaleY);
+	LUA_METHOD("getScissorRect", lua_cc_RenderView_getScissorRect);
+	LUA_METHOD("getViewName", lua_cc_RenderView_getViewName);
+	LUA_METHOD("getViewPortRect", lua_cc_RenderView_getViewPortRect);
+	LUA_METHOD("getVisibleOrigin", lua_cc_RenderView_getVisibleOrigin);
+	LUA_METHOD("getVisibleRect", lua_cc_RenderView_getVisibleRect);
+	LUA_METHOD("getVisibleSize", lua_cc_RenderView_getVisibleSize);
+	LUA_METHOD("isRenderReady", lua_cc_RenderView_isRenderReady);
+	LUA_METHOD("isRetinaDisplay", lua_cc_RenderView_isRetinaDisplay);
+	LUA_METHOD("isScissorEnabled", lua_cc_RenderView_isScissorEnabled);
+	LUA_METHOD("pollEvents", lua_cc_RenderView_pollEvents);
+	LUA_METHOD("renderScene", lua_cc_RenderView_renderScene);
+	LUA_METHOD("setContentScaleFactor", lua_cc_RenderView_setContentScaleFactor);
+	LUA_METHOD("setCursorVisible", lua_cc_RenderView_setCursorVisible);
+	LUA_METHOD("setDefaultIcon", lua_cc_RenderView_setDefaultIcon);
+	LUA_METHOD("setDesignResolutionSize", lua_cc_RenderView_setDesignResolutionSize);
+	LUA_METHOD("setFrameSize", lua_cc_RenderView_setFrameSize);
+	LUA_METHOD("setFrameZoomFactor", lua_cc_RenderView_setFrameZoomFactor);
 
-	LUA_METHOD("setIcon", lua_cc_GLView_setIcon);
-	LUA_METHOD("setScissorInPoints", lua_cc_GLView_setScissorInPoints);
-	LUA_METHOD("setViewName", lua_cc_GLView_setViewName);
-	LUA_METHOD("setViewPortInPoints", lua_cc_GLView_setViewPortInPoints);
-	LUA_METHOD("swapBuffers", lua_cc_GLView_swapBuffers);
-	LUA_METHOD("windowShouldClose", lua_cc_GLView_windowShouldClose);
+	LUA_METHOD("setIcon", lua_cc_RenderView_setIcon);
+	LUA_METHOD("setScissorInPoints", lua_cc_RenderView_setScissorInPoints);
+	LUA_METHOD("setViewName", lua_cc_RenderView_setViewName);
+	LUA_METHOD("setViewPortInPoints", lua_cc_RenderView_setViewPortInPoints);
+	LUA_METHOD("swapBuffers", lua_cc_RenderView_swapBuffers);
+	LUA_METHOD("windowShouldClose", lua_cc_RenderView_windowShouldClose);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;
 }
-int lua_cc_Director_convertToGL(lua_State* lua_S)
+int lua_cc_Director_convertToWorldSpace(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Director", "cc.Director:convertToGL");
-	LUA_TRY_INVOKE_R(1, &cc::Director::convertToGL);
+	LUA_INVOKE_HEADER("cc.Director", "cc.Director:convertToWorldSpace");
+	LUA_TRY_INVOKE_R(1, &cc::Director::convertToWorldSpace);
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_Director_convertToUI(lua_State* lua_S)
@@ -309,10 +309,10 @@ int lua_cc_Director_getAnimationInterval(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Director::getAnimationInterval);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_Director_getAxmolThreadId(lua_State* lua_S)
+int lua_cc_Director_getCocosThreadId(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Director", "cc.Director:getAxmolThreadId");
-	LUA_TRY_INVOKE_R(0, &cc::Director::getCocos2dThreadId);
+	LUA_INVOKE_HEADER("cc.Director", "cc.Director:getCocosThreadId");
+	LUA_TRY_INVOKE_R(0, &cc::Director::getCocosThreadId);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_cc_Director_getConsole(lua_State* lua_S)
@@ -357,10 +357,10 @@ int lua_cc_Director_getNotificationNode(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Director::getNotificationNode);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_Director_getOpenGLView(lua_State* lua_S)
+int lua_cc_Director_getRenderView(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Director", "cc.Director:getOpenGLView");
-	LUA_TRY_INVOKE_R(0, &cc::Director::getOpenGLView);
+	LUA_INVOKE_HEADER("cc.Director", "cc.Director:getRenderView");
+	LUA_TRY_INVOKE_R(0, &cc::Director::getRenderView);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_cc_Director_getRenderer(lua_State* lua_S)
@@ -622,10 +622,10 @@ int lua_cc_Director_setEventDispatcher(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Director::setEventDispatcher);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_Director_setGLDefaultValues(lua_State* lua_S)
+int lua_cc_Director_setRenderDefaultValues(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Director", "cc.Director:setGLDefaultValues");
-	LUA_TRY_INVOKE(0, &cc::Director::setGLDefaultValues);
+	LUA_INVOKE_HEADER("cc.Director", "cc.Director:setRenderDefaultValues");
+	LUA_TRY_INVOKE(0, &cc::Director::setRenderDefaultValues);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_cc_Director_setNextDeltaTimeZero(lua_State* lua_S)
@@ -640,10 +640,10 @@ int lua_cc_Director_setNotificationNode(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Director::setNotificationNode);
 	LUA_INVOKE_FOOTER("1");
 }
-int lua_cc_Director_setOpenGLView(lua_State* lua_S)
+int lua_cc_Director_setRenderView(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.Director", "cc.Director:setOpenGLView");
-	LUA_TRY_INVOKE(1, &cc::Director::setOpenGLView);
+	LUA_INVOKE_HEADER("cc.Director", "cc.Director:setRenderView");
+	LUA_TRY_INVOKE(1, &cc::Director::setRenderView);
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_Director_setProjection(lua_State* lua_S)
@@ -701,13 +701,13 @@ int luaReg_Core_ccDirector(lua_State* lua_S)
 	LUA_CLS_DEF_BASE(cc::Director, "Director", "cc.Director",
 		cc::Director, "",
 		nullptr, nullptr);
-	LUA_METHOD("convertToGL", lua_cc_Director_convertToGL);
+	LUA_METHOD("convertToWorldSpace", lua_cc_Director_convertToWorldSpace);
 	LUA_METHOD("convertToUI", lua_cc_Director_convertToUI);
 	LUA_METHOD("drawScene", lua_cc_Director_drawScene);
 	LUA_METHOD("endToLua", lua_cc_Director_endToLua);
 	LUA_METHOD("getActionManager", lua_cc_Director_getActionManager);
 	LUA_METHOD("getAnimationInterval", lua_cc_Director_getAnimationInterval);
-	LUA_METHOD("getAxmolThreadId", lua_cc_Director_getAxmolThreadId);
+	LUA_METHOD("getCocosThreadId", lua_cc_Director_getCocosThreadId);
 	LUA_METHOD("getConsole", lua_cc_Director_getConsole);
 	LUA_METHOD("getContentScaleFactor", lua_cc_Director_getContentScaleFactor);
 	LUA_METHOD("getDeltaTime", lua_cc_Director_getDeltaTime);
@@ -715,7 +715,7 @@ int luaReg_Core_ccDirector(lua_State* lua_S)
 	LUA_METHOD("getFrameRate", lua_cc_Director_getFrameRate);
 	LUA_METHOD("getMatrix", lua_cc_Director_getMatrix);
 	LUA_METHOD("getNotificationNode", lua_cc_Director_getNotificationNode);
-	LUA_METHOD("getOpenGLView", lua_cc_Director_getOpenGLView);
+	LUA_METHOD("getRenderView", lua_cc_Director_getRenderView);
 	LUA_METHOD("getRenderer", lua_cc_Director_getRenderer);
 	LUA_METHOD("getRunningScene", lua_cc_Director_getRunningScene);
 	LUA_METHOD("getSafeAreaRect", lua_cc_Director_getSafeAreaRect);
@@ -759,10 +759,10 @@ int luaReg_Core_ccDirector(lua_State* lua_S)
 	LUA_METHOD("setContentScaleFactor", lua_cc_Director_setContentScaleFactor);
 	LUA_METHOD("setDefaultValues", lua_cc_Director_setDefaultValues);
 	LUA_METHOD("setEventDispatcher", lua_cc_Director_setEventDispatcher);
-	LUA_METHOD("setGLDefaultValues", lua_cc_Director_setGLDefaultValues);
+	LUA_METHOD("setRenderDefaultValues", lua_cc_Director_setRenderDefaultValues);
 	LUA_METHOD("setNextDeltaTimeZero", lua_cc_Director_setNextDeltaTimeZero);
 	LUA_METHOD("setNotificationNode", lua_cc_Director_setNotificationNode);
-	LUA_METHOD("setOpenGLView", lua_cc_Director_setOpenGLView);
+	LUA_METHOD("setRenderView", lua_cc_Director_setRenderView);
 	LUA_METHOD("setProjection", lua_cc_Director_setProjection);
 	LUA_METHOD("setScheduler", lua_cc_Director_setScheduler);
 	LUA_METHOD("setStatsAnchor", lua_cc_Director_setStatsAnchor);

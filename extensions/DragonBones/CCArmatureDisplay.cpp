@@ -141,7 +141,7 @@ bool DBCCSprite::_checkVisibility(const cc::Mat4& transform, const cc::Size& siz
     cc::Vec3 v3p(hSizeX, hSizeY, 0);
 
     transform.transformPoint(&v3p);
-    cc::Vec2 v2p = cc::Camera::getVisitingCamera()->projectGL(v3p);
+    cc::Vec2 v2p = cc::Camera::getVisitingCamera()->projectToBottomLeft(v3p);
 
     // convert content size to world coordinates
     float wshw = std::max(fabsf(hSizeX * transform.m[0] + hSizeY * transform.m[4]),

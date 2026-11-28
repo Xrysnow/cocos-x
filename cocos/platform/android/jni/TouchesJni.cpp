@@ -25,7 +25,7 @@ THE SOFTWARE.
 #include "base/Director.h"
 #include "base/EventKeyboard.h"
 #include "base/EventDispatcher.h"
-#include "platform/android/GLViewImpl-android.h"
+#include "platform/android/RenderViewImpl-android.h"
 
 #include <android/log.h>
 #include <jni.h>
@@ -37,14 +37,14 @@ JNIEXPORT void JNICALL
 Java_org_cocos_lib_CocosRenderer_nativeTouchesBegin(JNIEnv*, jclass, jint id, jfloat x, jfloat y)
 {
     intptr_t idlong = id;
-    cc::Director::getInstance()->getOpenGLView()->handleTouchesBegin(1, &idlong, &x, &y);
+    cc::Director::getInstance()->getRenderView()->handleTouchesBegin(1, &idlong, &x, &y);
 }
 
 JNIEXPORT void JNICALL
 Java_org_cocos_lib_CocosRenderer_nativeTouchesEnd(JNIEnv*, jclass, jint id, jfloat x, jfloat y)
 {
     intptr_t idlong = id;
-    cc::Director::getInstance()->getOpenGLView()->handleTouchesEnd(1, &idlong, &x, &y);
+    cc::Director::getInstance()->getRenderView()->handleTouchesEnd(1, &idlong, &x, &y);
 }
 
 JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeTouchesMove(JNIEnv* env,
@@ -66,7 +66,7 @@ JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeTouchesMove(JNIEnv
     for (int i = 0; i < size; i++)
         idlong[i] = id[i];
 
-    cc::Director::getInstance()->getOpenGLView()->handleTouchesMove(size, idlong, x, y);
+    cc::Director::getInstance()->getRenderView()->handleTouchesMove(size, idlong, x, y);
 }
 
 JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeTouchesCancel(JNIEnv* env,
@@ -88,7 +88,7 @@ JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderer_nativeTouchesCancel(JNIE
     for (int i = 0; i < size; i++)
         idlong[i] = id[i];
 
-    cc::Director::getInstance()->getOpenGLView()->handleTouchesCancel(size, idlong, x, y);
+    cc::Director::getInstance()->getRenderView()->handleTouchesCancel(size, idlong, x, y);
 }
 
 static std::unordered_map<int, cc::EventKeyboard::KeyCode> g_keyCodeMap = {
@@ -298,8 +298,8 @@ JNIEXPORT jboolean JNICALL Java_org_cocos_lib_CocosRenderer_nativeKeyEvent(JNIEn
         return JNI_FALSE;
     }
 
-    cc::EventKeyboard::KeyCode cocos2dKey = g_keyCodeMap.at(keyCode);
-    cc::EventKeyboard event(cocos2dKey, isPressed);
+    cc::EventKeyboard::KeyCode cocosKey = g_keyCodeMap.at(keyCode);
+    cc::EventKeyboard event(cocosKey, isPressed);
     cc::Director::getInstance()->getEventDispatcher()->dispatchEvent(&event);
     return JNI_TRUE;
 }

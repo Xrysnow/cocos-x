@@ -24,7 +24,7 @@
 #define DRAGONBONES_CC_SLOT_H
 
 #include "DragonBonesHeaders.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 DRAGONBONES_NAMESPACE_BEGIN
 /**

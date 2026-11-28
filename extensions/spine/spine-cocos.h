@@ -27,10 +27,10 @@
  * THE SPINE RUNTIMES, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
  *****************************************************************************/
 
-#ifndef SPINE_COCOS2DX_H_
-#define SPINE_COCOS2DX_H_
+#ifndef SPINE_COCOS_H_
+#define SPINE_COCOS_H_
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include <spine/spine.h>
 
 #include <spine/SkeletonRenderer.h>
@@ -40,33 +40,33 @@
 #include <spine/SkeletonAnimation.h>
 
 namespace spine {
-	class SP_API Cocos2dAtlasAttachmentLoader : public AtlasAttachmentLoader {
+	class SP_API CocosAtlasAttachmentLoader : public AtlasAttachmentLoader {
 	public:
-		Cocos2dAtlasAttachmentLoader(Atlas *atlas);
-		virtual ~Cocos2dAtlasAttachmentLoader();
+		CocosAtlasAttachmentLoader(Atlas *atlas);
+		virtual ~CocosAtlasAttachmentLoader();
 		virtual void configureAttachment(Attachment *attachment);
 	};
 
-	class SP_API Cocos2dTextureLoader : public TextureLoader {
+	class SP_API CocosTextureLoader : public TextureLoader {
 	public:
-		Cocos2dTextureLoader();
+		CocosTextureLoader();
 
-		virtual ~Cocos2dTextureLoader();
+		virtual ~CocosTextureLoader();
 
 		virtual void load(AtlasPage &page, const String &path);
 
 		virtual void unload(void *texture);
 	};
 
-	class SP_API Cocos2dExtension : public DefaultSpineExtension {
+	class SP_API CocosExtension : public DefaultSpineExtension {
 	public:
-		Cocos2dExtension();
+		CocosExtension();
 
-		virtual ~Cocos2dExtension();
+		virtual ~CocosExtension();
 
 	protected:
 		virtual char *_readFile(const String &path, int *length);
 	};
 }// namespace spine
 
-#endif /* SPINE_COCOS2DX_H_ */
+#endif /* SPINE_COCOS_H_ */

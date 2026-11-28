@@ -42,7 +42,7 @@ using namespace cc::network;
 
 #define KEY_OF_VERSION "current-version-code"
 #define KEY_OF_DOWNLOADED_VERSION "downloaded-version-code"
-#define TEMP_PACKAGE_FILE_NAME "cocos2dx-update-temp-package.zip"
+#define TEMP_PACKAGE_FILE_NAME "cocos-update-temp-package.zip"
 
 AssetsManager::AssetsManager(const char* packageUrl /* =nullptr */,
                              const char* versionFileUrl /* =nullptr */,

@@ -1,7 +1,7 @@
 #import <AppKit/AppKit.h>
 
 #include "platform/apple/FileDialog-apple.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 namespace cc::dialog
 {

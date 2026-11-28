@@ -1,7 +1,7 @@
 #ifndef __HTMLELEMENT_H__
 #define __HTMLELEMENT_H__
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "FairyGUIMacros.h"
 #include "display/TextFormat.h"
 

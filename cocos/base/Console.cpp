@@ -76,7 +76,7 @@
 
 NS_CC_BEGIN
 
-extern const char* cocos2dVersion(void);
+extern const char* cocosVersion(void);
 
 #define PROMPT "> "
 #define DEFAULT_COMMAND_SEPARATOR '|'
@@ -179,9 +179,9 @@ void SendLogToWindow(const char* log)
     myCDS.dwData = CCLOG_STRING_TAG;
     myCDS.cbData = (DWORD)strlen(log) + 1;
     myCDS.lpData = (PVOID)log;
-    if (Director::getInstance()->getOpenGLView())
+    if (Director::getInstance()->getRenderView())
     {
-        HWND hwnd = Director::getInstance()->getOpenGLView()->getWin32Window();
+        HWND hwnd = Director::getInstance()->getRenderView()->getWin32Window();
         // use non-block version of SendMessage
         PostMessage(hwnd, WM_COPYDATA, (WPARAM)(HWND)hwnd, (LPARAM)(LPVOID)&myCDS);
     }
@@ -191,7 +191,7 @@ void SendLogToWindow(const char* log)
 
 static void print_impl(std::string& buf) {
 #if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
-    __android_log_print(ANDROID_LOG_DEBUG, "cocos2dx debug info", "%s", buf.c_str());
+    __android_log_print(ANDROID_LOG_DEBUG, "cocos debug info", "%s", buf.c_str());
 
 #elif CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
     buf.push_back('\n');
@@ -1409,7 +1409,7 @@ void Console::commandResolution(socket_native_type /*fd*/, std::string_view args
 
     Scheduler* sched = Director::getInstance()->getScheduler();
     sched->performFunctionInCocosThread([=]() {
-        Director::getInstance()->getOpenGLView()->setDesignResolutionSize(width, height,
+        Director::getInstance()->getRenderView()->setDesignResolutionSize(width, height,
                                                                           static_cast<ResolutionPolicy>(policy));
     });
 }
@@ -1419,10 +1419,10 @@ void Console::commandResolutionSubCommandEmpty(socket_native_type fd, std::strin
     auto director        = Director::getInstance();
     Vec2 points          = director->getWinSize();
     Vec2 pixels          = director->getWinSizeInPixels();
-    auto glView          = director->getOpenGLView();
-    Vec2 design          = glView->getDesignResolutionSize();
-    ResolutionPolicy res = glView->getResolutionPolicy();
-    Rect visibleRect     = glView->getVisibleRect();
+    auto renderView          = director->getRenderView();
+    Vec2 design          = renderView->getDesignResolutionSize();
+    ResolutionPolicy res = renderView->getResolutionPolicy();
+    Rect visibleRect     = renderView->getVisibleRect();
 
     Console::Utility::mydprintf(fd,
                                 "Window size:\n"
@@ -1474,8 +1474,8 @@ void Console::commandTouchSubCommandTap(socket_native_type fd, std::string_view 
         _touchId         = rand();
         Scheduler* sched = Director::getInstance()->getScheduler();
         sched->performFunctionInCocosThread([&]() {
-            Director::getInstance()->getOpenGLView()->handleTouchesBegin(1, &_touchId, &x, &y);
-            Director::getInstance()->getOpenGLView()->handleTouchesEnd(1, &_touchId, &x, &y);
+            Director::getInstance()->getRenderView()->handleTouchesBegin(1, &_touchId, &x, &y);
+            Director::getInstance()->getRenderView()->handleTouchesEnd(1, &_touchId, &x, &y);
         });
     }
     else
@@ -1504,7 +1504,7 @@ void Console::commandTouchSubCommandSwipe(socket_native_type fd, std::string_vie
         Scheduler* sched = Director::getInstance()->getScheduler();
         sched->performFunctionInCocosThread([=]() {
             float tempx = x1, tempy = y1;
-            Director::getInstance()->getOpenGLView()->handleTouchesBegin(1, &_touchId, &tempx, &tempy);
+            Director::getInstance()->getRenderView()->handleTouchesBegin(1, &_touchId, &tempx, &tempy);
         });
 
         float dx  = std::abs(x1 - x2);
@@ -1533,7 +1533,7 @@ void Console::commandTouchSubCommandSwipe(socket_native_type fd, std::string_vie
                 }
                 sched->performFunctionInCocosThread([=]() {
                     float tempx = _x_, tempy = _y_;
-                    Director::getInstance()->getOpenGLView()->handleTouchesMove(1, &_touchId, &tempx, &tempy);
+                    Director::getInstance()->getRenderView()->handleTouchesMove(1, &_touchId, &tempx, &tempy);
                 });
                 dx -= 1;
             }
@@ -1560,7 +1560,7 @@ void Console::commandTouchSubCommandSwipe(socket_native_type fd, std::string_vie
                 }
                 sched->performFunctionInCocosThread([=]() {
                     float tempx = _x_, tempy = _y_;
-                    Director::getInstance()->getOpenGLView()->handleTouchesMove(1, &_touchId, &tempx, &tempy);
+                    Director::getInstance()->getRenderView()->handleTouchesMove(1, &_touchId, &tempx, &tempy);
                 });
                 dy -= 1;
             }
@@ -1568,7 +1568,7 @@ void Console::commandTouchSubCommandSwipe(socket_native_type fd, std::string_vie
 
         sched->performFunctionInCocosThread([=]() {
             float tempx = x2, tempy = y2;
-            Director::getInstance()->getOpenGLView()->handleTouchesEnd(1, &_touchId, &tempx, &tempy);
+            Director::getInstance()->getRenderView()->handleTouchesEnd(1, &_touchId, &tempx, &tempy);
         });
     }
     else
@@ -1664,7 +1664,7 @@ void Console::commandUpload(socket_native_type fd)
 
 void Console::commandVersion(socket_native_type fd, std::string_view /*args*/)
 {
-    Console::Utility::mydprintf(fd, "%s\n", cocos2dVersion());
+    Console::Utility::mydprintf(fd, "%s\n", cocosVersion());
 }
 
 // helper free functions

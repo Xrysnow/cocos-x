@@ -47,4 +47,4 @@ public:
 };
 
 NS_CC_END
-#endif /* defined(__cocos2d_libs__CCParticle3DRendererTranslator__) */
+#endif /* defined(__cocos_libs__CCParticle3DRendererTranslator__) */

@@ -24,8 +24,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__UIScale9Sprite__
-#define __cocos2d_libs__UIScale9Sprite__
+#ifndef __cocos_libs__UIScale9Sprite__
+#define __cocos_libs__UIScale9Sprite__
 
 #include "2d/Sprite.h"
 #include "2d/SpriteFrame.h"
@@ -562,4 +562,4 @@ protected:
 // end of ui group
 /// @}
 
-#endif /* defined(__cocos2d_libs__UIScale9Sprite__) */
+#endif /* defined(__cocos_libs__UIScale9Sprite__) */

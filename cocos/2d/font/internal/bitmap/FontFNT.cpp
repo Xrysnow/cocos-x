@@ -194,7 +194,7 @@ std::set<unsigned int>* BMFontConfiguration::parseConfigData(std::string_view in
     }
     if (data[0] == 0)
     {
-        CCLOG("cocos2d: Error parsing FNTfile %s", controlFile.data());
+        CCLOG("cocos: Error parsing FNTfile %s", controlFile.data());
         return nullptr;
     }
     auto validChars = std::make_unique<std::set<unsigned int>>();
@@ -450,7 +450,7 @@ void BMFontConfiguration::parseInfoArguments(const char* line)
     // padding
     sscanf(strstr(line, "padding=") + 8, "%d,%d,%d,%d", &_padding.top, &_padding.right, &_padding.bottom,
            &_padding.left);
-    // CCLOG("cocos2d: padding: %d,%d,%d,%d", _padding.left, _padding.top, _padding.right, _padding.bottom);
+    // CCLOG("cocos: padding: %d,%d,%d,%d", _padding.left, _padding.top, _padding.right, _padding.bottom);
 }
 
 void BMFontConfiguration::parseCommonArguments(const char* line)

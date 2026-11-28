@@ -49,12 +49,12 @@ import java.util.Objects;
 
 
 /** Compatibility name: this view no longer creates an EGL context. */
-public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Callback {
+public class CocosRenderSurfaceView extends SurfaceView implements SurfaceHolder.Callback {
     // ===========================================================
     // Constants
     // ===========================================================
 
-    private static final String TAG = CocosGLSurfaceView.class.getSimpleName();
+    private static final String TAG = CocosRenderSurfaceView.class.getSimpleName();
 
     // ===========================================================
     // Fields
@@ -62,7 +62,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
 
     private Handler mImeHandler;
 
-    private static volatile CocosGLSurfaceView mGLSurfaceView;
+    private static volatile CocosRenderSurfaceView mRenderSurfaceView;
     private TextInputWrapper mTextInputWrapper;
 
     private CocosRenderer mRenderer;
@@ -130,13 +130,13 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     // Constructors
     // ===========================================================
 
-    public CocosGLSurfaceView(final Context context) {
+    public CocosRenderSurfaceView(final Context context) {
         super(context);
 
         this.initView();
     }
 
-    public CocosGLSurfaceView(final Context context, final AttributeSet attrs) {
+    public CocosRenderSurfaceView(final Context context, final AttributeSet attrs) {
         super(context, attrs);
 
         this.initView();
@@ -147,7 +147,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
         getHolder().addCallback(this);
         this.setFocusableInTouchMode(true);
 
-        CocosGLSurfaceView.mGLSurfaceView = this;
+        CocosRenderSurfaceView.mRenderSurfaceView = this;
         mTextInputWrapper = new TextInputWrapper(this);
 
         mImeHandler = new Handler(Looper.getMainLooper());
@@ -158,13 +158,13 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     // ===========================================================
 
 
-       public static CocosGLSurfaceView getInstance() {
-       return mGLSurfaceView;
+       public static CocosRenderSurfaceView getInstance() {
+       return mRenderSurfaceView;
        }
 
        public static void queueAccelerometer(final float x, final float y, final float z, final long timestamp) {
-       if (mGLSurfaceView == null) return;
-       mGLSurfaceView.queueInput(new Runnable() {
+       if (mRenderSurfaceView == null) return;
+       mRenderSurfaceView.queueInput(new Runnable() {
         @Override
             public void run() {
                 CocosAccelerometer.onSensorChanged(x, y, z, timestamp);
@@ -249,7 +249,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                 this.queueInput(new Runnable() {
                     @Override
                     public void run() {
-                        CocosGLSurfaceView.this.mRenderer.handleActionDown(idPointerDown, xPointerDown, yPointerDown);
+                        CocosRenderSurfaceView.this.mRenderer.handleActionDown(idPointerDown, xPointerDown, yPointerDown);
                     }
                 });
                 break;
@@ -263,7 +263,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                 this.queueInput(new Runnable() {
                     @Override
                     public void run() {
-                        CocosGLSurfaceView.this.mRenderer.handleActionDown(idDown, xDown, yDown);
+                        CocosRenderSurfaceView.this.mRenderer.handleActionDown(idDown, xDown, yDown);
                     }
                 });
                 break;
@@ -279,7 +279,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                             this.queueInput(new Runnable() {
                                 @Override
                                 public void run() {
-                                    CocosGLSurfaceView.this.mRenderer.handleActionMove(idsMove, xsMove, ysMove);
+                                    CocosRenderSurfaceView.this.mRenderer.handleActionMove(idsMove, xsMove, ysMove);
                                 }
                             });
                             break;
@@ -289,7 +289,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                     this.queueInput(new Runnable() {
                         @Override
                         public void run() {
-                            CocosGLSurfaceView.this.mRenderer.handleActionMove(ids, xs, ys);
+                            CocosRenderSurfaceView.this.mRenderer.handleActionMove(ids, xs, ys);
                         }
                     });
                 }
@@ -307,7 +307,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                 this.queueInput(new Runnable() {
                     @Override
                     public void run() {
-                        CocosGLSurfaceView.this.mRenderer.handleActionUp(idPointerUp, xPointerUp, yPointerUp);
+                        CocosRenderSurfaceView.this.mRenderer.handleActionUp(idPointerUp, xPointerUp, yPointerUp);
                     }
                 });
                 break;
@@ -321,7 +321,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                 this.queueInput(new Runnable() {
                     @Override
                     public void run() {
-                        CocosGLSurfaceView.this.mRenderer.handleActionUp(idUp, xUp, yUp);
+                        CocosRenderSurfaceView.this.mRenderer.handleActionUp(idUp, xUp, yUp);
                     }
                 });
                 break;
@@ -337,7 +337,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                             this.queueInput(new Runnable() {
                                 @Override
                                 public void run() {
-                                    CocosGLSurfaceView.this.mRenderer.handleActionCancel(idsCancel, xsCancel, ysCancel);
+                                    CocosRenderSurfaceView.this.mRenderer.handleActionCancel(idsCancel, xsCancel, ysCancel);
                                 }
                             });
                             break;
@@ -347,7 +347,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
                     this.queueInput(new Runnable() {
                         @Override
                         public void run() {
-                            CocosGLSurfaceView.this.mRenderer.handleActionCancel(ids, xs, ys);
+                            CocosRenderSurfaceView.this.mRenderer.handleActionCancel(ids, xs, ys);
                         }
                     });
                 }
@@ -356,7 +356,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
 
         /*
         if (BuildConfig.DEBUG) {
-            CocosGLSurfaceView.dumpMotionEvent(pMotionEvent);
+            CocosRenderSurfaceView.dumpMotionEvent(pMotionEvent);
         }
         */
         return true;
@@ -389,7 +389,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     }
 
     boolean isCurrentHost() {
-        return mGLSurfaceView == this && mRenderHost.isCurrent();
+        return mRenderSurfaceView == this && mRenderHost.isCurrent();
     }
 
     long getInputEpoch() {
@@ -477,7 +477,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
             this.queueInput(new Runnable() {
                 @Override
                 public void run() {
-                    CocosGLSurfaceView.this.mRenderer.handleKeyDown(pKeyCode);
+                    CocosRenderSurfaceView.this.mRenderer.handleKeyDown(pKeyCode);
                 }
             });
             return true;
@@ -491,7 +491,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
             this.queueInput(new Runnable() {
                 @Override
                 public void run() {
-                    CocosGLSurfaceView.this.mRenderer.handleKeyUp(keyCode);
+                    CocosRenderSurfaceView.this.mRenderer.handleKeyUp(keyCode);
                 }
             });
             return true;
@@ -531,8 +531,8 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
         mRenderHost.close(finalClose);
         if (mEditText != null) mEditText.setOnEditorActionListener(null);
         if (mEditText != null) mEditText.setOnFocusChangeListener(null);
-        if (mGLSurfaceView == this) {
-            mGLSurfaceView = null;
+        if (mRenderSurfaceView == this) {
+            mRenderSurfaceView = null;
         }
     }
 
@@ -551,7 +551,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
 
     public static boolean activateTextInput(long session, int purpose, int capitalization,
             int returnAction, boolean multiline, int autocorrect, boolean initialSnapshot, boolean observePreedit) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         if (view == null) return false;
         final long generation = view.mRenderHost.getTextInputGeneration();
         return view.mImeHandler.post(() -> {
@@ -624,7 +624,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     }
 
     public static boolean closeTextInput(long session) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         return view != null && view.mImeHandler.post(() -> {
             if (view.mTextInputSession == session) view.dismissTextInput(CLOSE_REQUESTED);
             else nativeTextInputClosed(session, CLOSE_REQUESTED);
@@ -632,7 +632,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     }
 
     public static boolean requestTextInputKeyboard(long session, boolean visible) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         return view != null && view.mImeHandler.post(() -> {
             if (!view.isTextInputCurrent(session)) return;
             final InputMethodManager imm = view.textInputManager();
@@ -643,7 +643,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     }
 
     public static boolean cancelTextInputComposition(long session) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         return view != null && view.mImeHandler.post(() -> {
             if (!view.isTextInputCurrent(session)) return;
             if (view.mTextInputWrapper.cancelComposition()) view.restartTextInput(false);
@@ -697,7 +697,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
     }
 
     public static void setTextInputArea(long session, boolean available, float x, float y, float height) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         if (view == null) return;
         view.mImeHandler.post(() -> {
             if (!view.isTextInputCurrent(session)) return;
@@ -711,7 +711,7 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
 
     public static void setTextInputSnapshot(long session, long epoch, long revision, long acknowledged, long origin,
             String text, int anchor, int focus) {
-        final CocosGLSurfaceView view = mGLSurfaceView;
+        final CocosRenderSurfaceView view = mRenderSurfaceView;
         if (view == null) return;
         view.mImeHandler.post(() -> {
             if (!view.isTextInputCurrent(session)) return;
@@ -851,6 +851,6 @@ public class CocosGLSurfaceView extends SurfaceView implements SurfaceHolder.Cal
             }
         }
         sb.append("]");
-        Log.d(CocosGLSurfaceView.TAG, sb.toString());
+        Log.d(CocosRenderSurfaceView.TAG, sb.toString());
     }
 }

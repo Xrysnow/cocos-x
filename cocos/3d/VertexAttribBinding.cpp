@@ -139,13 +139,13 @@ void VertexAttribBinding::setVertexAttribPointer(std::string_view name,
     auto v = getVertexAttribValue(name);
     if (v)
     {
-        // CCLOG("cocos2d: set attribute '%s' location: %d, offset: %d", name.c_str(), v->location, offset);
+        // CCLOG("cocos: set attribute '%s' location: %d, offset: %d", name.c_str(), v->location, offset);
         _programState->setVertexAttrib(name, v->location, type, offset, normalized);
         _vertexAttribsFlags |= flag;
     }
     else
     {
-        // CCLOG("cocos2d: warning: Attribute not found: %s", name.c_str());
+        // CCLOG("cocos: warning: Attribute not found: %s", name.c_str());
     }
 }
 

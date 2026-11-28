@@ -31,7 +31,7 @@
 
 #include "ui/UIEditBox/UIEditBox.h"
 #include "base/Director.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "2d/Label.h"
 #include "ui/UIHelper.h"
 
@@ -361,7 +361,7 @@ void EditBoxImplCommon::onEndEditing(std::string_view /*text*/)
 void EditBoxImplCommon::editBoxEditingDidBegin()
 {
     auto keepAlive = cc::IntrusivePtr{_editBox};
-    auto view = Director::getInstance()->getOpenGLView();
+    auto view = Director::getInstance()->getRenderView();
     if (view && view->getTextInputWindow() && !_nativeInput.state().active)
     {
         auto result = view->getTextInputService().beginNativeEditing(view->getTextInputWindow(),

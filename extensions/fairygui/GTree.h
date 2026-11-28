@@ -4,7 +4,7 @@
 #include "FairyGUIMacros.h"
 #include "GList.h"
 #include "GTreeNode.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 NS_FGUI_BEGIN
 

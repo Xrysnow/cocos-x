@@ -120,4 +120,4 @@ protected:
 NS_CC_END
 
 /// @endcond
-#endif /* defined(__cocos2d_libs__CCFontAtlas__) */
+#endif /* defined(__cocos_libs__CCFontAtlas__) */

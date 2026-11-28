@@ -15,7 +15,7 @@ seeds.
 
 =====================
 
-File: EAGLView.h
+File: CCRenderView.h
 Abstract: Convenience class that wraps the CAEAGLLayer from CoreAnimation into a
 UIView subclass.
 
@@ -69,20 +69,20 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 
 // CLASS INTERFACE:
 
-/** CCEAGLView Class.
+/** CCRenderView Class.
  * This class wraps a CAMetalLayer from CoreAnimation into a convenient UIView subclass.
  * The layer is owned by the gfx Metal swapchain, which sets its device, pixel format and
  * drawable size when the renderer creates the surface.
  */
-@interface CCEAGLView : UIView
+@interface CCRenderView : UIView
 
-/** creates an initializes an CCEAGLView with a frame and 0-bit depth buffer, and a RGB565 color buffer */
+/** creates an initializes an CCRenderView with a frame and 0-bit depth buffer, and a RGB565 color buffer */
 + (id)viewWithFrame:(CGRect)frame;
-/** creates an initializes an CCEAGLView with a frame, a color buffer format, and 0-bit depth buffer */
+/** creates an initializes an CCRenderView with a frame, a color buffer format, and 0-bit depth buffer */
 + (id)viewWithFrame:(CGRect)frame pixelFormat:(NSString*)format;
-/** creates an initializes an CCEAGLView with a frame, a color buffer format, and a depth buffer format */
+/** creates an initializes an CCRenderView with a frame, a color buffer format, and a depth buffer format */
 + (id)viewWithFrame:(CGRect)frame pixelFormat:(NSString*)format depthFormat:(GLuint)depth;
-/** creates an initializes an CCEAGLView with a frame, a color buffer format, a depth buffer format, a sharegroup, and
+/** creates an initializes an CCRenderView with a frame, a color buffer format, a depth buffer format, a sharegroup, and
  * multisampling */
 + (id)viewWithFrame:(CGRect)frame
            pixelFormat:(NSString*)format
@@ -92,11 +92,11 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
          multiSampling:(BOOL)multisampling
        numberOfSamples:(unsigned int)samples;
 
-/** Initializes an CCEAGLView with a frame and 0-bit depth buffer, and a RGB565 color buffer */
+/** Initializes an CCRenderView with a frame and 0-bit depth buffer, and a RGB565 color buffer */
 - (id)initWithFrame:(CGRect)frame;  // These also set the current context
-/** Initializes an CCEAGLView with a frame, a color buffer format, and 0-bit depth buffer */
+/** Initializes an CCRenderView with a frame, a color buffer format, and 0-bit depth buffer */
 - (id)initWithFrame:(CGRect)frame pixelFormat:(NSString*)format;
-/** Initializes an CCEAGLView with a frame, a color buffer format, a depth buffer format, a sharegroup and multisampling
+/** Initializes an CCRenderView with a frame, a color buffer format, a depth buffer format, a sharegroup and multisampling
  * support */
 - (id)initWithFrame:(CGRect)frame
            pixelFormat:(NSString*)format
@@ -128,3 +128,5 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 - (void)doAnimationWhenAnotherEditBeClicked;
 
 @end
+
+@compatibility_alias CCEAGLView CCRenderView;

@@ -31,7 +31,7 @@ THE SOFTWARE.
 #include "platform/GL.h"
 #include "base/Ref.h"
 #include "platform/Common.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #define GLFW_INCLUDE_NONE
 #include "glfw3.h"
 
@@ -45,19 +45,19 @@ struct MacWindowBridge;
 #endif
 
 class GLFWEventHandler;
-class CC_DLL GLViewImpl : public GLView
+class CC_DLL RenderViewImpl : public RenderView
 {
     friend class GLFWEventHandler;
 
 public:
-    static cc::IntrusivePtr<GLViewImpl> create(std::string_view viewName);
-    static cc::IntrusivePtr<GLViewImpl> create(std::string_view viewName, bool resizable);
-    static cc::IntrusivePtr<GLViewImpl> createWithRect(std::string_view viewName,
+    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName);
+    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName, bool resizable);
+    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName,
                                       Rect size,
                                       float frameZoomFactor = 1.0f,
                                       bool resizable        = false);
-    static cc::IntrusivePtr<GLViewImpl> createWithFullScreen(std::string_view viewName);
-    static cc::IntrusivePtr<GLViewImpl> createWithFullScreen(std::string_view viewName,
+    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
+    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName,
                                             const GLFWvidmode& videoMode,
                                             GLFWmonitor* monitor);
 
@@ -107,7 +107,7 @@ public:
     void centerWindowOnDisplay();
 
     /* override functions */
-    virtual bool isOpenGLReady() override;
+    virtual bool isRenderReady() override;
     virtual void end() override;
     virtual void swapBuffers() override;
     virtual void setFrameSize(float width, float height) override;
@@ -140,7 +140,6 @@ public:
     HWND getWin32Window() override;
 #elif (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     id getCocoaWindow() override;
-    id getNSGLContext() override;
 #else
     void* getLinuxWindow();
 #endif
@@ -155,8 +154,8 @@ public:
     bool isRenderSurfaceAvailable() const { return _renderSurfaceAvailable; }
 
 protected:
-    GLViewImpl(bool initglfw = true);
-    virtual ~GLViewImpl();
+    RenderViewImpl(bool initglfw = true);
+    virtual ~RenderViewImpl();
 
     bool initWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable);
     bool initWithFullScreen(std::string_view viewName);
@@ -211,7 +210,9 @@ public:
     static const std::string EVENT_WINDOW_UNFOCUSED;
 
 private:
-    CC_DISALLOW_COPY_AND_ASSIGN(GLViewImpl);
+    CC_DISALLOW_COPY_AND_ASSIGN(RenderViewImpl);
 };
+
+using GLViewImpl = RenderViewImpl;
 
 NS_CC_END  // end of namespace cc

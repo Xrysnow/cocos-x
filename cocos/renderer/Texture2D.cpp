@@ -194,7 +194,7 @@ bool Texture2D::updateWithImage(Image* image, backend::PixelFormat format, int i
 {
     if (image == nullptr)
     {
-        CCLOG("cocos2d: Texture2D. Can't create Texture. UIImage is nil");
+        CCLOG("cocos: Texture2D. Can't create Texture. UIImage is nil");
         return false;
     }
 
@@ -209,7 +209,7 @@ bool Texture2D::updateWithImage(Image* image, backend::PixelFormat format, int i
     int maxTextureSize = conf->getMaxTextureSize();
     if (imageWidth > maxTextureSize || imageHeight > maxTextureSize)
     {
-        CCLOG("cocos2d: WARNING: Image (%u x %u) is bigger than the supported %u x %u", imageWidth, imageHeight,
+        CCLOG("cocos: WARNING: Image (%u x %u) is bigger than the supported %u x %u", imageWidth, imageHeight,
               maxTextureSize, maxTextureSize);
         return false;
     }
@@ -243,7 +243,7 @@ bool Texture2D::updateWithImage(Image* image, backend::PixelFormat format, int i
     {
         if (renderFormat != image->getPixelFormat())
         {
-            CCLOG("cocos2d: WARNING: This image has more than 1 mipmaps and we will not convert the data format");
+            CCLOG("cocos: WARNING: This image has more than 1 mipmaps and we will not convert the data format");
         }
 
         // pixel format of data is not converted, renderFormat can be different from pixelFormat
@@ -299,14 +299,14 @@ bool Texture2D::updateWithMipmaps(MipmapInfo* mipmaps,
 
     if (mipmapsNum <= 0)
     {
-        CCLOG("cocos2d: WARNING: mipmap number is less than 1");
+        CCLOG("cocos: WARNING: mipmap number is less than 1");
         return false;
     }
 
     auto& pfd = backend::PixelFormatUtils::getFormatDescriptor(pixelFormat);
     if (!pfd.bpp)
     {
-        CCLOG("cocos2d: WARNING: unsupported pixelformat: %x", (uint32_t)pixelFormat);
+        CCLOG("cocos: WARNING: unsupported pixelformat: %x", (uint32_t)pixelFormat);
 #ifdef CC_USE_METAL
         CCASSERT(false, "pixeformat not found in _pixelFormatInfoTables, register required!");
 #endif
@@ -319,7 +319,7 @@ bool Texture2D::updateWithMipmaps(MipmapInfo* mipmaps,
         !Configuration::getInstance()->supportsETC2() && !Configuration::getInstance()->supportsS3TC() &&
         !Configuration::getInstance()->supportsASTC() && !Configuration::getInstance()->supportsATITC())
     {
-        CCLOG("cocos2d: WARNING: PVRTC/ETC images are not supported");
+        CCLOG("cocos: WARNING: PVRTC/ETC images are not supported");
         return false;
     }
 
@@ -392,7 +392,7 @@ bool Texture2D::updateWithMipmaps(MipmapInfo* mipmaps,
         if (i > 0 && (width != height || ccNextPOT(width) != width))
         {
             CCLOG(
-                "cocos2d: Texture2D. WARNING. Mipmap level %u is not squared. Texture won't render correctly. width=%d "
+                "cocos: Texture2D. WARNING. Mipmap level %u is not squared. Texture won't render correctly. width=%d "
                 "!= height=%d",
                 i, width, height);
         }
@@ -445,7 +445,7 @@ bool Texture2D::initWithImage(Image* image, backend::PixelFormat format)
 {
     if (image == nullptr)
     {
-        CCLOG("cocos2d: Texture2D. Can't create Texture. UIImage is nil");
+        CCLOG("cocos: Texture2D. Can't create Texture. UIImage is nil");
         return false;
     }
 

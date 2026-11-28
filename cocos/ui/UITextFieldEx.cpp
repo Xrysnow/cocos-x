@@ -6,7 +6,7 @@
 #include "UITextFieldEx.h"
 #include "2d/TextInputGeometry.h"
 #include "platform/TextInputIndex.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 #include "base/Director.h"
 
@@ -412,7 +412,7 @@ Label* TextFieldEx::getRenderLabel()
 
 void TextFieldEx::beginEditing()
 {
-    auto view = _director->getOpenGLView();
+    auto view = _director->getRenderView();
     if (!view || !view->getTextInputWindow() || _inputSession.state().active)
         return;
     TextInputOptions options;

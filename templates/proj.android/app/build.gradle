@@ -20,7 +20,7 @@ android {
                 arguments '-DCC_BUILD_DEMO=ON', '-DBUILD_LUA_LIBS=ON',
                         '-DANDROID_STL=c++_shared', '-DCMAKE_FIND_ROOT_PATH='
                 cppFlags '-frtti -fexceptions -fsigned-char'
-                targets 'cocos_demo'
+                targets 'cocos'
                 // Forward engine tool overrides without changing its features.
                 project.properties.findAll { key, value ->
                     key.startsWith('CC_OPENSSL_') || key.startsWith('CC_LUAJIT_') ||

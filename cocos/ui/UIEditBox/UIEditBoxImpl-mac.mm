@@ -46,7 +46,7 @@ EditBoxImpl* __createSystemEditBox(EditBox* pEditBox)
 EditBoxImplMac::EditBoxImplMac(EditBox* pEditText) : EditBoxImplCommon(pEditText), _sysEdit(nullptr)
 {
     //! TODO: Retina on Mac
-    //! _inRetinaMode = [[CCEAGLView sharedEGLView] contentScaleFactor] == 2.0f ? true : false;
+    //! _inRetinaMode = [[CCRenderView renderView] contentScaleFactor] == 2.0f ? true : false;
     _inRetinaMode = false;
 }
 
@@ -57,9 +57,9 @@ EditBoxImplMac::~EditBoxImplMac()
 
 void EditBoxImplMac::createNativeControl(const cc::Rect& frame)
 {
-    auto glView = cc::Director::getInstance()->getOpenGLView();
+    auto renderView = cc::Director::getInstance()->getRenderView();
     Size size   = frame.size;
-    NSRect rect = NSMakeRect(0, 0, size.width * glView->getScaleX(), size.height * glView->getScaleY());
+    NSRect rect = NSMakeRect(0, 0, size.width * renderView->getScaleX(), size.height * renderView->getScaleY());
 
     float factor = cc::Director::getInstance()->getContentScaleFactor();
 
@@ -75,8 +75,8 @@ NSFont* EditBoxImplMac::constructFont(const char* fontName, int fontSize)
     NSString* fntName  = [NSString stringWithUTF8String:fontName];
     fntName            = [[fntName lastPathComponent] stringByDeletingPathExtension];
     float retinaFactor = _inRetinaMode ? 2.0f : 1.0f;
-    auto glView        = cc::Director::getInstance()->getOpenGLView();
-    float scaleFactor  = glView->getScaleX();
+    auto renderView        = cc::Director::getInstance()->getRenderView();
+    float scaleFactor  = renderView->getScaleX();
 
     if (fontSize == -1)
     {
@@ -193,8 +193,8 @@ void EditBoxImplMac::setNativeVisible(bool visible)
 
 void EditBoxImplMac::updateNativeFrame(const cc::Rect& rect)
 {
-    GLView* eglView = Director::getInstance()->getOpenGLView();
-    auto frameSize  = eglView->getFrameSize();
+    RenderView* renderView = Director::getInstance()->getRenderView();
+    auto frameSize  = renderView->getFrameSize();
     // Coordinate System on OSX has its origin at the lower left corner.
     //    https://developer.apple.com/library/ios/documentation/General/Conceptual/Devpedia-CocoaApp/CoordinateSystem.html
     auto screenPosY = frameSize.height - rect.origin.y - rect.size.height;

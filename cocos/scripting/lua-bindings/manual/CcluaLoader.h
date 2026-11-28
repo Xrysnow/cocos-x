@@ -34,4 +34,4 @@ extern "C" {
 extern int cclua_loader(lua_State* L);
 }
 
-#endif  // __COCOS2DX_LUA_LOADER_H__
+#endif  // __COCOS_LUA_LOADER_H__

@@ -27,7 +27,7 @@
  ****************************************************************************/
 #include "2d/Camera.h"
 #include "2d/CameraBackgroundBrush.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "2d/Scene.h"
 #include "renderer/Renderer.h"
 #include "renderer/QuadCommand.h"
@@ -288,7 +288,7 @@ Vec2 Camera::project(const Vec3& src) const
     return screenPos;
 }
 
-Vec2 Camera::projectGL(const Vec3& src) const
+Vec2 Camera::projectToBottomLeft(const Vec3& src) const
 {
     Vec2 screenPos;
 
@@ -314,10 +314,10 @@ Vec3 Camera::unproject(const Vec3& src) const
     return dst;
 }
 
-Vec3 Camera::unprojectGL(const Vec3& src) const
+Vec3 Camera::unprojectFromBottomLeft(const Vec3& src) const
 {
     Vec3 dst;
-    unprojectGL(_director->getWinSize(), &src, &dst);
+    unprojectFromBottomLeft(_director->getWinSize(), &src, &dst);
     return dst;
 }
 
@@ -343,7 +343,7 @@ void Camera::unproject(const Vec2& viewport, const Vec3* src, Vec3* dst) const
     dst->set(screen.x, screen.y, screen.z);
 }
 
-void Camera::unprojectGL(const Vec2& viewport, const Vec3* src, Vec3* dst) const
+void Camera::unprojectFromBottomLeft(const Vec2& viewport, const Vec3* src, Vec3* dst) const
 {
     CCASSERT(src && dst, "vec3 can not be null");
 

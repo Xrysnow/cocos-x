@@ -73,7 +73,7 @@ function(cocos_add_gfx_sources target)
     endforeach()
 
     target_sources(${target} PRIVATE ${gfx_src})
-    # Keep gfx independent of the cocos2d.h PCH and its host/platform macros.
+    # Keep gfx independent of the cocos.h PCH and its host/platform macros.
     set_source_files_properties(${gfx_src} TARGET_DIRECTORY ${target}
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 
@@ -118,9 +118,9 @@ function(cocos_add_gfx_sources target)
         ${gfx_src_dir}/backend
         ${gfx_src_dir}/external
         ${gfx_src_dir}/external/khronos
-        ${COCOS2DX_ROOT_PATH}/cocos
-        ${COCOS2DX_ROOT_PATH}/external
-        ${COCOS2DX_ROOT_PATH}/external/glslang
+        ${COCOS_ROOT_PATH}/cocos
+        ${COCOS_ROOT_PATH}/external
+        ${COCOS_ROOT_PATH}/external/glslang
     )
 
     # Shader compiler and optional TBB libraries are already supplied by external.

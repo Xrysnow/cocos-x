@@ -30,7 +30,7 @@ THE SOFTWARE.
 
 namespace cc {
 
-void CGAffineToGL(const AffineTransform& t, float* m)
+void affineToMatrix(const AffineTransform& t, float* m)
 {
     // | m[0] m[4] m[8]  m[12] |     | m11 m21 m31 m41 |     | a c 0 tx |
     // | m[1] m[5] m[9]  m[13] |     | m12 m22 m32 m42 |     | b d 0 ty |
@@ -47,7 +47,7 @@ void CGAffineToGL(const AffineTransform& t, float* m)
     m[13]         = t.ty;
 }
 
-void GLToCGAffine(const float* m, AffineTransform* t)
+void matrixToAffine(const float* m, AffineTransform* t)
 {
     t->a  = m[0];
     t->c  = m[4];

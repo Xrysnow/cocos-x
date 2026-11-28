@@ -144,7 +144,7 @@ public class EditBoxHelper {
 
     private static void queueCallback(int index, boolean terminal, Runnable callback) {
         final CocosActivity activity = mActivity;
-        final CocosGLSurfaceView view = activity == null ? null : activity.getGLSurfaceView();
+        final CocosRenderSurfaceView view = activity == null ? null : activity.getRenderSurfaceView();
         final long binding = mBinding;
         if (mRebinding || view == null || !view.isCurrentHost()) return;
         final Runnable guarded = () -> {
@@ -176,7 +176,7 @@ public class EditBoxHelper {
                 editBox.setBackgroundColor(Color.TRANSPARENT);
                 editBox.setTextColor(Color.WHITE);
                 editBox.setSingleLine();
-                editBox.setGLViewScaleX(scaleX);
+                editBox.setRenderViewScaleX(scaleX);
                 editBox.setPadding(getPadding(scaleX), 0, 0, 0);
 
 
@@ -241,7 +241,7 @@ public class EditBoxHelper {
                             });
                             editBox.setSelection(editBox.getText().length());
                             mFrameLayout.setEnableForceDoLayout(true);
-                            mActivity.getGLSurfaceView().setSoftKeyboardShown(true);
+                            mActivity.getRenderSurfaceView().setSoftKeyboardShown(true);
                             Log.d(TAG, "edit box get focus");
                         } else {
                             editBox.setVisibility(View.GONE);
@@ -493,7 +493,7 @@ public class EditBoxHelper {
 
     public static void openKeyboard(final int index) {
         final CocosActivity activity = mActivity;
-        final CocosGLSurfaceView view = activity == null ? null : activity.getGLSurfaceView();
+        final CocosRenderSurfaceView view = activity == null ? null : activity.getRenderSurfaceView();
         if (view == null) return;
         final long epoch = view.getInputEpoch();
         runOnUiThread(new Runnable() {
@@ -515,9 +515,9 @@ public class EditBoxHelper {
         CocosEditBox editBox = mEditBoxArray.get(index);
         if (null != editBox) {
             editBox.requestFocus();
-            mActivity.getGLSurfaceView().requestLayout();
+            mActivity.getRenderSurfaceView().requestLayout();
             imm.showSoftInput(editBox, 0);
-            mActivity.getGLSurfaceView().setSoftKeyboardShown(true);
+            mActivity.getRenderSurfaceView().setSoftKeyboardShown(true);
         }
     }
 
@@ -532,9 +532,9 @@ public class EditBoxHelper {
         CocosEditBox editBox = mEditBoxArray.get(index);
         if (null != editBox) {
             imm.hideSoftInputFromWindow(editBox.getWindowToken(), 0);
-            mActivity.getGLSurfaceView().setSoftKeyboardShown(false);
-            mActivity.getGLSurfaceView().requestFocus();
-            // can take effect after GLSurfaceView has focus
+            mActivity.getRenderSurfaceView().setSoftKeyboardShown(false);
+            mActivity.getRenderSurfaceView().requestFocus();
+            // can take effect after the render surface view has focus
             mActivity.hideVirtualButton();
         }
     }

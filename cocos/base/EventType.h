@@ -35,7 +35,7 @@
 // This message is posted in platform/android/jni/Java_org_cocos_lib_CocosRenderer.cpp.
 #define EVENT_COME_TO_FOREGROUND "event_come_to_foreground"
 
-// The renderer[android:GLSurfaceView.Renderer  WP8:Cocos2dRenderer] was recreated.
+// The renderer[android:CocosRenderer  WP8:Cocos2dRenderer] was recreated.
 // This message is used for reloading resources before renderer is recreated on Android/WP8.
 // This message is posted in platform/android/javaactivity.cpp and
 // cocos\platform\wp8-xaml\cpp\Cocos2dRenderer.cpp.

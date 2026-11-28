@@ -4,7 +4,7 @@
 #include "object.hpp"
 #include "../value_userdata.hpp"
 #include "renderer/backend/VertexLayout.h"
-#include "cocos2d.h"
+#include "cocos.h"
 #include <new>
 
 namespace lua

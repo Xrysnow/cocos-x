@@ -1,6 +1,6 @@
 #include "cclua_base_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "2d/ProtectedNode.h"
 #include "base/AsyncTaskPool.h"
 #include "scripting/lua-bindings/manual/ComponentLua.h"
@@ -674,19 +674,19 @@ int luaReg_Core_ccApplication(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
-int lua_cc_GLViewImpl_createWithFullScreen_1(lua_State* lua_S)
+int lua_cc_RenderViewImpl_createWithFullScreen_1(lua_State* lua_S)
 {
-	LUA_SINVOKE_HEADER("cc.GLViewImpl", "cc.GLViewImpl:createWithFullScreen");
-	LUA_TRY_INVOKE_R(1, static_cast<cc::IntrusivePtr<cc::GLViewImpl>(*)(std::string_view)>(&cc::GLViewImpl::createWithFullScreen));
+	LUA_SINVOKE_HEADER("cc.RenderViewImpl", "cc.RenderViewImpl:createWithFullScreen");
+	LUA_TRY_INVOKE_R(1, static_cast<cc::IntrusivePtr<cc::RenderViewImpl>(*)(std::string_view)>(&cc::RenderViewImpl::createWithFullScreen));
 	LUA_SINVOKE_FOOTER("1");
 }
-int luaReg_Core_ccGLViewImpl(lua_State* lua_S)
+int luaReg_Core_ccRenderViewImpl(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
-	LUA_CLS_DEF_BASE(cc::GLViewImpl, "GLViewImpl", "cc.GLViewImpl",
-		cc::GLViewImpl, "cc.GLView",
+	LUA_CLS_DEF_BASE(cc::RenderViewImpl, "RenderViewImpl", "cc.RenderViewImpl",
+		cc::RenderViewImpl, "cc.RenderView",
 		nullptr, nullptr);
-	LUA_METHOD("createWithFullScreen", lua_cc_GLViewImpl_createWithFullScreen_1);
+	LUA_METHOD("createWithFullScreen", lua_cc_RenderViewImpl_createWithFullScreen_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;

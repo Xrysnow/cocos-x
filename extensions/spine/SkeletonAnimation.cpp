@@ -30,7 +30,7 @@
 #include <algorithm>
 #include <spine/Extension.h>
 #include <spine/SkeletonAnimation.h>
-#include <spine/spine-cocos2dx.h>
+#include <spine/spine-cocos.h>
 
 USING_NS_CC;
 using std::max;

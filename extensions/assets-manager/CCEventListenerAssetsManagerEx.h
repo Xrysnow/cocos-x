@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCEventListenerAssetsManagerEx__
-#define __cocos2d_libs__CCEventListenerAssetsManagerEx__
+#ifndef __cocos_libs__CCEventListenerAssetsManagerEx__
+#define __cocos_libs__CCEventListenerAssetsManagerEx__
 
 #include "base/EventListener.h"
 #include "base/EventListenerCustom.h"
@@ -84,4 +84,4 @@ protected:
 
 NS_CC_EXT_END
 
-#endif /* defined(__cocos2d_libs__CCEventListenerAssetsManagerEx__) */
+#endif /* defined(__cocos_libs__CCEventListenerAssetsManagerEx__) */

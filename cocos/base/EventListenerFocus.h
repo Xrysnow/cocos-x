@@ -24,8 +24,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCEventListenerFocus__
-#define __cocos2d_libs__CCEventListenerFocus__
+#ifndef __cocos_libs__CCEventListenerFocus__
+#define __cocos_libs__CCEventListenerFocus__
 
 #include "base/EventListener.h"
 
@@ -79,4 +79,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCEventListenerFocus__) */
+#endif /* defined(__cocos_libs__CCEventListenerFocus__) */

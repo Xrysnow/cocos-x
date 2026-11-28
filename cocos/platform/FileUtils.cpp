@@ -880,7 +880,7 @@ std::string FileUtils::fullPathForDirectory(std::string_view dir) const
 
     if (isPopupNotify())
     {
-        CCLOG("cocos2d: fullPathForDirectory: No directory found at %s. Possible missing directory.", dir.data());
+        CCLOG("cocos: fullPathForDirectory: No directory found at %s. Possible missing directory.", dir.data());
     }
 
     // The file wasn't found, return empty string.

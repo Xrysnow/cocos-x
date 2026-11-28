@@ -94,14 +94,10 @@ public:
      */
     virtual void setAnimationInterval(float interval) = 0;
 
-    /** Subclass override the function to set OpenGL context attribution instead of use default value.
-     * And now can only set six attributions:redBits,greenBits,blueBits,alphaBits,depthBits,stencilBits.
-     * Default value are(5,6,5,0,16,0), usually use as follows:
-     * void AppDelegate::initGLContextAttrs(){
-     *     GLContextAttrs glContextAttrs = {8, 8, 8, 8, 24, 8};
-     *     GLView::setGLContextAttrs(glContextAttrs);
-     * }
-     */
+    /** Override to set the initial render view attributes before the view is created. */
+    virtual void initRenderViewAttributes() { initGLContextAttrs(); }
+
+    /** Legacy hook for applications that still override the former spelling. */
     virtual void initGLContextAttrs() {}
 
     /**

@@ -46,8 +46,8 @@ NS_CC_EXT_BEGIN
 
 static float convertDistanceFromPointToInch(float pointDis)
 {
-    auto glView  = Director::getInstance()->getOpenGLView();
-    float factor = (glView->getScaleX() + glView->getScaleY()) / 2;
+    auto renderView  = Director::getInstance()->getRenderView();
+    float factor = (renderView->getScaleX() + renderView->getScaleY()) / 2;
     return pointDis * factor / Device::getDPI();
 }
 
@@ -576,25 +576,25 @@ void ScrollView::onBeforeDraw()
     //    {
     //        _scissorRestored = false;
     //        Rect frame = getViewRect();
-    //        auto glView = Director::getInstance()->getOpenGLView();
+    //        auto renderView = Director::getInstance()->getRenderView();
     //
-    //        if (glView->getVR() == nullptr) {
-    //            if (glView->isScissorEnabled()) {
+    //        if (renderView->getVR() == nullptr) {
+    //            if (renderView->isScissorEnabled()) {
     //                _scissorRestored = true;
-    //                _parentScissorRect = glView->getScissorRect();
+    //                _parentScissorRect = renderView->getScissorRect();
     //                //set the intersection of _parentScissorRect and frame as the new scissor rect
     //                if (frame.intersectsRect(_parentScissorRect)) {
     //                    float x = MAX(frame.origin.x, _parentScissorRect.origin.x);
     //                    float y = MAX(frame.origin.y, _parentScissorRect.origin.y);
     //                    float xx = MIN(frame.origin.x + frame.size.width, _parentScissorRect.origin.x +
     //                    _parentScissorRect.size.width); float yy = MIN(frame.origin.y + frame.size.height,
-    //                    _parentScissorRect.origin.y + _parentScissorRect.size.height); glView->setScissorInPoints(x,
+    //                    _parentScissorRect.origin.y + _parentScissorRect.size.height); renderView->setScissorInPoints(x,
     //                    y, xx - x, yy - y);
     //                }
     //            }
     //            else {
     //                glEnable(GL_SCISSOR_TEST);
-    //                glView->setScissorInPoints(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
+    //                renderView->setScissorInPoints(frame.origin.x, frame.origin.y, frame.size.width, frame.size.height);
     //            }
     //        }
     //    }
@@ -617,10 +617,10 @@ void ScrollView::onAfterDraw()
     // TODO:minggo
     //    if (_clippingToBounds)
     //    {
-    //        auto glView = Director::getInstance()->getOpenGLView();
-    //        if (glView->getVR() == nullptr) {
+    //        auto renderView = Director::getInstance()->getRenderView();
+    //        if (renderView->getVR() == nullptr) {
     //            if (_scissorRestored) {//restore the parent's scissor rect
-    //                glView->setScissorInPoints(_parentScissorRect.origin.x, _parentScissorRect.origin.y,
+    //                renderView->setScissorInPoints(_parentScissorRect.origin.x, _parentScissorRect.origin.y,
     //                _parentScissorRect.size.width, _parentScissorRect.size.height);
     //            }
     //            else {

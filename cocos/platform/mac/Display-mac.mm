@@ -1,6 +1,6 @@
 #include "platform/DisplayInternal.h"
 #import <AppKit/AppKit.h>
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #include <cmath>
 #include <limits>
 #define GLFW_EXPOSE_NATIVE_COCOA
@@ -58,14 +58,14 @@ std::optional<DisplayInfo> read(Key key)
 }
 }
 namespace cc {
-std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
+std::optional<DisplayInfo> RenderViewImpl::getCurrentDisplayInfo() const
 {
     if (![NSThread isMainThread]) return {};
     if (!_mainWindow) return {};
     NSWindow* window = glfwGetCocoaWindow(_mainWindow);
     return display::snapshot(display::keyOf(window.screen));
 }
-GLFWmonitor* GLViewImpl::resolveDisplayMonitor(DisplayId id)
+GLFWmonitor* RenderViewImpl::resolveDisplayMonitor(DisplayId id)
 {
     auto key = display::keyForId(id);
     int count = 0;

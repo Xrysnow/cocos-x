@@ -75,7 +75,7 @@ THE SOFTWARE.
 #include "renderer/backend/gfx/DeviceGFX.h"
 
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX
-    #include "platform/desktop/GLViewImpl-desktop.h"
+    #include "platform/desktop/RenderViewImpl-desktop.h"
 #endif
 
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32
@@ -246,14 +246,14 @@ void Director::setDefaultValues()
     Configuration* conf = Configuration::getInstance();
 
     // default FPS
-    float fps             = conf->getValue("cocos2d.x.fps", Value(kDefaultFPS)).asFloat();
+    float fps             = conf->getValue("cocos.fps", Value(kDefaultFPS)).asFloat();
     _oldAnimationInterval = _animationInterval = 1.0f / fps;
 
     // Display FPS
-    _statsDisplay = conf->getValue("cocos2d.x.display_fps", Value(false)).asBool();
+    _statsDisplay = conf->getValue("cocos.display_fps", Value(false)).asBool();
 
     // GL projection
-    std::string projection = conf->getValue("cocos2d.x.gl.projection", Value("3d")).asString();
+    std::string projection = conf->getValue("cocos.render.projection", Value("3d")).asString();
     if (projection == "3d")
         _projection = Projection::_3D;
     else if (projection == "2d")
@@ -264,7 +264,7 @@ void Director::setDefaultValues()
         CCASSERT(false, "Invalid projection value");
 
     // Default pixel format for PNG images with alpha
-    std::string pixel_format = conf->getValue("cocos2d.x.texture.pixel_format_for_png", Value("rgba8888")).asString();
+    std::string pixel_format = conf->getValue("cocos.texture.pixel_format_for_png", Value("rgba8888")).asString();
     if (pixel_format == "rgba8888")
         Texture2D::setDefaultAlphaPixelFormat(backend::PixelFormat::RGBA8);
     else if (pixel_format == "rgba4444")
@@ -278,23 +278,23 @@ void Director::setDefaultValues()
     */
 
     // PVR v2 has alpha premultiplied ?
-    bool pvr_alpha_premultiplied = conf->getValue("cocos2d.x.texture.pvrv2_has_alpha_premultiplied", Value(false)).asBool();
+    bool pvr_alpha_premultiplied = conf->getValue("cocos.texture.pvrv2_has_alpha_premultiplied", Value(false)).asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::PVR, pvr_alpha_premultiplied);
 
     // ASTC has alpha premultiplied ?
-    bool astc_alpha_premultiplied = conf->getValue("cocos2d.x.texture.astc_has_pma", Value{true}).asBool();
+    bool astc_alpha_premultiplied = conf->getValue("cocos.texture.astc_has_pma", Value{true}).asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::ASTC, astc_alpha_premultiplied);
 
     // ETC2 has alpha premultiplied ?
     // Note: no suitable tools(etc2comp, Mali Texture Compression Tool, PVRTexTool) support do PMA currently, so set etc2 PMA default to `false`
-    bool etc2_alpha_premultiplied = conf->getValue("cocos2d.x.texture.etc2_has_pma", Value{false}).asBool();
+    bool etc2_alpha_premultiplied = conf->getValue("cocos.texture.etc2_has_pma", Value{false}).asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::ETC2, etc2_alpha_premultiplied);
 }
 
-void Director::setGLDefaultValues()
+void Director::setRenderDefaultValues()
 {
-    // This method SHOULD be called only after openGLView_ was initialized
-    CCASSERT(_openGLView, "opengl view should not be null");
+    // This method SHOULD be called only after renderView_ was initialized
+    CCASSERT(_renderView, "render view should not be null");
 
     _renderer->setDepthTest(false);
     _renderer->setDepthCompareFunction(backend::CompareFunction::LESS_EQUAL);
@@ -312,15 +312,15 @@ void Director::drawScene()
     // calculate "global" dt
     calculateDeltaTime();
 
-    if (_openGLView)
+    if (_renderView)
     {
-        _openGLView->pollEvents();
+        _renderView->pollEvents();
     }
 
     const bool canDraw = _renderer->beginFrame();
     _gamepads->maintain(_paused);
 
-    // tick before glClear: issue #533
+    // Tick before clearing the render target.
     if (!_paused)
     {
         _gamepads->publish();
@@ -365,8 +365,8 @@ void Director::drawScene()
         _renderer->clearDrawStats();
 
         // render the scene
-        if (_openGLView)
-            _openGLView->renderScene(_runningScene, _renderer);
+        if (_renderView)
+            _renderView->renderScene(_runningScene, _renderer);
 
         _eventDispatcher->dispatchEvent(_eventAfterVisit);
     }
@@ -395,9 +395,9 @@ void Director::drawScene()
     _totalFrames++;
 
     // swap buffers
-    if (_openGLView)
+    if (_renderView)
     {
-        _openGLView->swapBuffers();
+        _renderView->swapBuffers();
     }
 
     _renderer->endFrame();
@@ -445,26 +445,26 @@ float Director::getDeltaTime() const
 {
     return _deltaTime;
 }
-void Director::setOpenGLView(GLView* openGLView)
+void Director::setRenderView(RenderView* renderView)
 {
-    CCASSERT(openGLView, "opengl view should not be null");
+    CCASSERT(renderView, "render view should not be null");
 
-    if (_openGLView != openGLView)
+    if (_renderView != renderView)
     {
-        dialog::setView(openGLView);
+        dialog::setView(renderView);
         // Configuration. Gather GPU info
         Configuration* conf = Configuration::getInstance();
         conf->gatherGPUInfo();
         CCLOG("%s\n", conf->getInfo().c_str());
 
-        if (_openGLView)
-            _openGLView->release();
-        _openGLView = openGLView;
-        _openGLView->retain();
+        if (_renderView)
+            _renderView->release();
+        _renderView = renderView;
+        _renderView->retain();
 
         _gamepadWindowFocused = true;
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX
-        if (auto* desktopView = dynamic_cast<GLViewImpl*>(_openGLView))
+        if (auto* desktopView = dynamic_cast<RenderViewImpl*>(_renderView))
         {
             auto* window = desktopView->getWindow();
             _gamepadWindowFocused = window && glfwGetWindowAttrib(window, GLFW_FOCUSED) == GLFW_TRUE &&
@@ -474,15 +474,15 @@ void Director::setOpenGLView(GLView* openGLView)
         updateGamepadFocus();
 
         // set size
-        _winSizeInPoints = _openGLView->getDesignResolutionSize();
+        _winSizeInPoints = _renderView->getDesignResolutionSize();
 
         _isStatusLabelUpdated = true;
 
         _renderer->init();
 
-        if (_openGLView)
+        if (_renderView)
         {
-            setGLDefaultValues();
+            setRenderDefaultValues();
         }
 
         if (_eventDispatcher)
@@ -503,9 +503,9 @@ void Director::updateGamepadFocus()
     _gamepads->setFocused(_gamepadWindowFocused && !_paused && !_invalid);
 }
 
-void Director::setGamepadWindowFocus(const GLView* view, bool focused)
+void Director::setGamepadWindowFocus(const RenderView* view, bool focused)
 {
-    if (view == _openGLView)
+    if (view == _renderView)
     {
         _gamepadWindowFocused = focused;
         updateGamepadFocus();
@@ -533,9 +533,9 @@ void Director::destroyTextureCache()
 
 void Director::setViewport()
 {
-    if (_openGLView)
+    if (_renderView)
     {
-        _openGLView->setViewPortInPoints(0, 0, _winSizeInPoints.width, _winSizeInPoints.height);
+        _renderView->setViewPortInPoints(0, 0, _winSizeInPoints.width, _winSizeInPoints.height);
     }
 }
 
@@ -702,7 +702,7 @@ void Director::setProjection(Projection projection)
 
     if (size.width == 0 || size.height == 0)
     {
-        CCLOGERROR("cocos2d: warning, Director::setProjection() failed because size is 0");
+        CCLOGERROR("cocos: warning, Director::setProjection() failed because size is 0");
         return;
     }
 
@@ -744,7 +744,7 @@ void Director::setProjection(Projection projection)
         break;
 
     default:
-        CCLOG("cocos2d: Director: unrecognized projection");
+        CCLOG("cocos: Director: unrecognized projection");
         break;
     }
 
@@ -758,7 +758,7 @@ void Director::purgeCachedData()
     FontFNT::purgeCachedData();
     FontAtlasCache::purgeCachedData();
 
-    if (s_SharedDirector->getOpenGLView())
+    if (s_SharedDirector->getRenderView())
     {
         SpriteFrameCache::getInstance()->removeUnusedSpriteFrames();
         _textureCache->removeUnusedTextures();
@@ -780,7 +780,7 @@ void Director::setClearColor(const Color4F& clearColor)
     _clearColor = clearColor;
 }
 
-static void GLToClipTransform(Mat4* transformOut)
+static void getWorldToClipTransform(Mat4* transformOut)
 {
     if (nullptr == transformOut)
         return;
@@ -793,36 +793,36 @@ static void GLToClipTransform(Mat4* transformOut)
     *transformOut    = projection * modelview;
 }
 
-Vec2 Director::convertToGL(const Vec2& uiPoint)
+Vec2 Director::convertToWorldSpace(const Vec2& uiPoint)
 {
     Mat4 transform;
-    GLToClipTransform(&transform);
+    getWorldToClipTransform(&transform);
 
     Mat4 transformInv = transform.getInversed();
 
     // Calculate z=0 using -> transform*[0, 0, 0, 1]/w
     float zClip = transform.m[14] / transform.m[15];
 
-    Vec2 glSize = _openGLView->getDesignResolutionSize();
-    Vec4 clipCoord(2.0f * uiPoint.x / glSize.width - 1.0f, 1.0f - 2.0f * uiPoint.y / glSize.height, zClip, 1);
+    Vec2 designSize = _renderView->getDesignResolutionSize();
+    Vec4 clipCoord(2.0f * uiPoint.x / designSize.width - 1.0f, 1.0f - 2.0f * uiPoint.y / designSize.height, zClip, 1);
     if (backend::DeviceGFX::getAPI() == backend::DeviceGFX::API::VULKAN)
         clipCoord.y = -clipCoord.y;
-    Vec4 glCoord;
-    // transformInv.transformPoint(clipCoord, &glCoord);
-    transformInv.transformVector(clipCoord, &glCoord);
-    float factor = 1.0f / glCoord.w;
-    return Vec2(glCoord.x * factor, glCoord.y * factor);
+    Vec4 worldCoord;
+    // transformInv.transformPoint(clipCoord, &worldCoord);
+    transformInv.transformVector(clipCoord, &worldCoord);
+    float factor = 1.0f / worldCoord.w;
+    return Vec2(worldCoord.x * factor, worldCoord.y * factor);
 }
 
-Vec2 Director::convertToUI(const Vec2& glPoint)
+Vec2 Director::convertToUI(const Vec2& worldPoint)
 {
     Mat4 transform;
-    GLToClipTransform(&transform);
+    getWorldToClipTransform(&transform);
 
     Vec4 clipCoord;
     // Need to calculate the zero depth from the transform.
-    Vec4 glCoord(glPoint.x, glPoint.y, 0.0, 1);
-    transform.transformVector(glCoord, &clipCoord);
+    Vec4 worldCoord(worldPoint.x, worldPoint.y, 0.0, 1);
+    transform.transformVector(worldCoord, &clipCoord);
 
     /*
     BUG-FIX #5506
@@ -837,10 +837,10 @@ Vec2 Director::convertToUI(const Vec2& glPoint)
     clipCoord.z = clipCoord.z / clipCoord.w;
     if (backend::DeviceGFX::getAPI() == backend::DeviceGFX::API::VULKAN)
         clipCoord.y = -clipCoord.y;
-    Vec2 glSize  = _openGLView->getDesignResolutionSize();
-    float factor = 1.0f / glCoord.w;
-    return Vec2(glSize.width * (clipCoord.x * 0.5f + 0.5f) * factor,
-                glSize.height * (-clipCoord.y * 0.5f + 0.5f) * factor);
+    Vec2 designSize  = _renderView->getDesignResolutionSize();
+    float factor = 1.0f / worldCoord.w;
+    return Vec2(designSize.width * (clipCoord.x * 0.5f + 0.5f) * factor,
+                designSize.height * (-clipCoord.y * 0.5f + 0.5f) * factor);
 }
 
 const Vec2& Director::getWinSize() const
@@ -855,9 +855,9 @@ Vec2 Director::getWinSizeInPixels() const
 
 Vec2 Director::getVisibleSize() const
 {
-    if (_openGLView)
+    if (_renderView)
     {
-        return _openGLView->getVisibleSize();
+        return _renderView->getVisibleSize();
     }
     else
     {
@@ -867,9 +867,9 @@ Vec2 Director::getVisibleSize() const
 
 Vec2 Director::getVisibleOrigin() const
 {
-    if (_openGLView)
+    if (_renderView)
     {
-        return _openGLView->getVisibleOrigin();
+        return _renderView->getVisibleOrigin();
     }
     else
     {
@@ -879,9 +879,9 @@ Vec2 Director::getVisibleOrigin() const
 
 Rect Director::getSafeAreaRect() const
 {
-    if (_openGLView)
+    if (_renderView)
     {
-        return _openGLView->getSafeAreaRect();
+        return _renderView->getSafeAreaRect();
     }
     else
     {
@@ -1061,8 +1061,8 @@ void Director::reset()
     _gamepads->setFocused(false);
     _gamepads->resetHapticScopes();
     dialog::stopSession();
-    if (_openGLView)
-        _openGLView->getTextInputService().reset();
+    if (_renderView)
+        _renderView->getTextInputService().reset();
 #if CC_ENABLE_GC_FOR_NATIVE_OBJECTS
     auto sEngine = ScriptEngineManager::getInstance()->getScriptEngine();
 #endif  // CC_ENABLE_GC_FOR_NATIVE_OBJECTS
@@ -1168,7 +1168,7 @@ void Director::purgeDirector()
 {
 #if CC_TARGET_PLATFORM == CC_PLATFORM_MAC
     // Drain the Metal surface while its device, event dispatcher and native view
-    // are all alive. GLView end/destruction repeats this idempotent safeguard.
+    // are all alive. RenderView end/destruction repeats this idempotent safeguard.
     backend::DeviceGFX::shutdownSurface();
 #endif
     reset();
@@ -1176,10 +1176,10 @@ void Director::purgeDirector()
     //    CHECK_GL_ERROR_DEBUG();
 
     // OpenGL view
-    if (_openGLView)
+    if (_renderView)
     {
-        _openGLView->end();
-        _openGLView = nullptr;
+        _renderView->end();
+        _renderView = nullptr;
     }
 
     // delete Director
@@ -1190,7 +1190,7 @@ void Director::restartDirector()
 {
     reset();
     dialog::startSession();
-    dialog::setView(_openGLView);
+    dialog::setView(_renderView);
 
     // Texture cache need to be reinitialized
     initTextureCache();
@@ -1210,7 +1210,7 @@ void Director::restartDirector()
     ScriptEngineManager::sendEventToLua(scriptEvent);
 #endif
 
-    setGLDefaultValues();
+    setRenderDefaultValues();
 }
 
 void Director::setNextScene()
@@ -1596,7 +1596,7 @@ void Director::startAnimation(SetIntervalReason reason)
     _invalid = false;
     updateGamepadFocus();
 
-    _cocos2d_thread_id = std::this_thread::get_id();
+    _cocosThreadId = std::this_thread::get_id();
 
     Application::getInstance()->setAnimationInterval(_animationInterval);
 

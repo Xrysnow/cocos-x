@@ -2,7 +2,7 @@
 #include "../conversion.hpp"
 #include "object.hpp"
 #include "value_types.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "physics3d/Physics3DObject.h"
 
 namespace lua

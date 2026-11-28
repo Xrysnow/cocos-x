@@ -5,7 +5,7 @@
 #include "base/ccUTF8.h"
 #include "platform/TextInputBackend.h"
 #include "platform/TextInputIndex.h"
-#include "platform/ios/EAGLView-ios.h"
+#include "platform/ios/CCRenderView-ios.h"
 
 #include <algorithm>
 #include <limits>
@@ -97,7 +97,7 @@ std::optional<TextInputReplace> replacement(const TextInputSnapshot& snapshot, s
 }  // namespace
 
 @interface CCSessionTextInputView : UITextView <UITextViewDelegate>
-- (instancetype)initWithHost:(CCEAGLView*)host;
+- (instancetype)initWithHost:(CCRenderView*)host;
 - (BOOL)start:(const cc::TextInputActivation&)activation;
 - (void)finish;
 - (void)updateArea:(const std::optional<cc::TextInputArea>&)area;
@@ -115,7 +115,7 @@ std::optional<TextInputReplace> replacement(const TextInputSnapshot& snapshot, s
 
 @implementation CCSessionTextInputView
 {
-    __weak CCEAGLView* _host;
+    __weak CCRenderView* _host;
     UILabel* _markedLabel;
     UIView* _keyboardPlaceholder;
     cc::TextInputEventSink _sink;
@@ -132,7 +132,7 @@ std::optional<TextInputReplace> replacement(const TextInputSnapshot& snapshot, s
     bool _observedMark;
 }
 
-- (instancetype)initWithHost:(CCEAGLView*)host
+- (instancetype)initWithHost:(CCRenderView*)host
 {
     if ((self = [super initWithFrame:host.bounds]))
     {
@@ -174,7 +174,7 @@ std::optional<TextInputReplace> replacement(const TextInputSnapshot& snapshot, s
 
 - (BOOL)start:(const cc::TextInputActivation&)activation
 {
-    CCEAGLView* host = _host;
+    CCRenderView* host = _host;
     if (!host)
         return NO;
 
@@ -564,7 +564,7 @@ namespace
 class IOSTextInputBackend final : public TextInputBackend
 {
 public:
-    explicit IOSTextInputBackend(CCEAGLView* host) : _view([[CCSessionTextInputView alloc] initWithHost:host]) {}
+    explicit IOSTextInputBackend(CCRenderView* host) : _view([[CCSessionTextInputView alloc] initWithHost:host]) {}
     ~IOSTextInputBackend() override { [_view finish]; }
 
     TextInputCapabilities capabilities() const override
@@ -616,12 +616,12 @@ private:
 
 std::unique_ptr<TextInputBackend> createIOSTextInputBackend(void* hostView)
 {
-    return std::make_unique<IOSTextInputBackend>((__bridge CCEAGLView*)hostView);
+    return std::make_unique<IOSTextInputBackend>((__bridge CCRenderView*)hostView);
 }
 
 std::optional<TextInputStateChanged> iosKeyboardChange(void* hostView, void* notification, TextInputState observed)
 {
-    CCEAGLView* host = (__bridge CCEAGLView*)hostView;
+    CCRenderView* host = (__bridge CCRenderView*)hostView;
     NSNotification* note = (__bridge NSNotification*)notification;
     UIScreen* screen = host.window.screen;
     if (!screen || ([note.object isKindOfClass:UIScreen.class] && screen != note.object))

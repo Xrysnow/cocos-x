@@ -1,4 +1,4 @@
-set(cocos_root ${COCOS2DX_ROOT_PATH})
+set(cocos_root ${COCOS_ROOT_PATH})
 
 set(lua_bindings_manual_headers
     manual/ComponentLua.h
@@ -184,8 +184,7 @@ set(lua_bindings_files
 
 list(APPEND lua_bindings_files ${lua_bindings_headers})
 
-set(COCOS_LUA_LIB luacocos2d CACHE INTERNAL "The lua bindings lib name" )
-set(COCOS_CORE_LIB cocos2d)
+set(COCOS_LUA_LIB luacocos CACHE INTERNAL "The lua bindings lib name" )
 
 # Register the Lua shortcuts even in hosts that do not install the engine scripts.
 set(haptics_script "${CMAKE_CURRENT_SOURCE_DIR}/manual/haptics/Haptics.lua")
@@ -198,6 +197,7 @@ static constexpr char hapticsLua[] = R"lua(@haptics_lua_source@)lua";
 set_property(SOURCE manual/haptics/cclua_haptics.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
 
 add_library(${COCOS_LUA_LIB} STATIC ${lua_bindings_files})
+add_library(luacocos2d ALIAS ${COCOS_LUA_LIB})
 target_link_libraries(${COCOS_LUA_LIB} ${COCOS_CORE_LIB})
 if(CC_EXTENSION_LIBS)
     # The archive's dependency contract must also work outside a host app.

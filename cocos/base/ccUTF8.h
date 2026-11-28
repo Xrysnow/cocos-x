@@ -25,8 +25,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2dx__ccUTF8__
-#define __cocos2dx__ccUTF8__
+#ifndef __cocos__ccUTF8__
+#define __cocos__ccUTF8__
 
 #include "base/StringUtil.h"
 #include "platform/PlatformMacros.h"
@@ -259,4 +259,4 @@ private:
 
 NS_CC_END
 
-#endif /** defined(__cocos2dx__ccUTF8__) */
+#endif /** defined(__cocos__ccUTF8__) */

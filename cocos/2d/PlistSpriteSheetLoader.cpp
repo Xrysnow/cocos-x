@@ -160,7 +160,7 @@ void PlistSpriteSheetLoader::addSpriteFramesWithDictionary(ValueMap& dictionary,
             if (!ow || !oh)
             {
                 CCLOGWARN(
-                    "cocos2d: WARNING: originalWidth/Height not found on the SpriteFrame. AnchorPoint won't work as "
+                    "cocos: WARNING: originalWidth/Height not found on the SpriteFrame. AnchorPoint won't work as "
                     "expected. Regenerate the .plist");
             }
             // abs ow/oh
@@ -208,7 +208,7 @@ void PlistSpriteSheetLoader::addSpriteFramesWithDictionary(ValueMap& dictionary,
                 }
                 else
                 {
-                    CCLOGWARN("cocos2d: WARNING: an alias with name %s already exists", oneAlias.c_str());
+                    CCLOGWARN("cocos: WARNING: an alias with name %s already exists", oneAlias.c_str());
                 }
             }
 
@@ -309,7 +309,7 @@ void PlistSpriteSheetLoader::addSpriteFramesWithDictionary(ValueMap& dict,
     }
     else
     {
-        CCLOG("cocos2d: SpriteFrameCache: Couldn't load texture");
+        CCLOG("cocos: SpriteFrameCache: Couldn't load texture");
     }
 }
 
@@ -360,7 +360,7 @@ void PlistSpriteSheetLoader::reloadSpriteFramesWithDictionary(ValueMap& dict,
             if (!ow || !oh)
             {
                 CCLOGWARN(
-                    "cocos2d: WARNING: originalWidth/Height not found on the SpriteFrame. AnchorPoint won't work as "
+                    "cocos: WARNING: originalWidth/Height not found on the SpriteFrame. AnchorPoint won't work as "
                     "expected. Regenerate the .plist");
             }
             // abs ow/oh
@@ -408,7 +408,7 @@ void PlistSpriteSheetLoader::reloadSpriteFramesWithDictionary(ValueMap& dict,
                 }
                 else
                 {
-                    CCLOGWARN("cocos2d: WARNING: an alias with name %s already exists", oneAlias.c_str());
+                    CCLOGWARN("cocos: WARNING: an alias with name %s already exists", oneAlias.c_str());
                 }
             }
 

@@ -31,7 +31,7 @@ if(ANDROID)
         platform/android/SystemPower-android.cpp
         platform/android/Common-android.cpp
             platform/android/Display-android.cpp
-        platform/android/GLViewImpl-android.cpp
+        platform/android/RenderViewImpl-android.cpp
         platform/android/TextInput-android.cpp
         platform/android/AndroidPackageReadAdapter.cpp
         platform/android/FileUtils-android.cpp
@@ -44,7 +44,7 @@ elseif(WINDOWS)
         platform/win32/FileUtils-win32.h
         platform/win32/StdC-win32.h
         platform/win32/PlatformDefine-win32.h
-        platform/desktop/GLViewImpl-desktop.h
+        platform/desktop/RenderViewImpl-desktop.h
         platform/desktop/TextInputGLFW.h
         )
     set(COCOS_PLATFORM_SPECIFIC_SRC
@@ -58,7 +58,7 @@ elseif(WINDOWS)
         platform/win32/Application-win32.cpp
         platform/win32/Device-win32.cpp
         platform/win32/inet_pton_mingw.cpp
-        platform/desktop/GLViewImpl-desktop.cpp
+        platform/desktop/RenderViewImpl-desktop.cpp
         platform/desktop/TextInputGLFW.cpp
         platform/win32/TextInput-win32.cpp
         )
@@ -80,37 +80,37 @@ elseif(APPLE)
         set(COCOS_PLATFORM_SPECIFIC_HEADER
             ${COCOS_PLATFORM_SPECIFIC_HEADER}
             platform/mac/StdC-mac.h
-            platform/desktop/GLViewImpl-desktop.h
+            platform/desktop/RenderViewImpl-desktop.h
             platform/desktop/TextInputGLFW.h
-            platform/mac/GLViewImpl-desktop-mac.h
+            platform/mac/RenderViewImpl-desktop-mac.h
             platform/mac/PlatformDefine-mac.h
             platform/mac/Application-mac.h
             )
         set(COCOS_PLATFORM_SPECIFIC_SRC
             ${COCOS_PLATFORM_SPECIFIC_SRC}
             platform/mac/Application-mac.mm
-            platform/desktop/GLViewImpl-desktop.cpp
+            platform/desktop/RenderViewImpl-desktop.cpp
             platform/desktop/TextInputGLFW.cpp
-            platform/mac/GLViewImpl-desktop-mac.mm
+            platform/mac/RenderViewImpl-desktop-mac.mm
             platform/mac/TextInput-mac.mm
             platform/mac/Common-mac.mm
             platform/mac/Display-mac.mm
             platform/mac/Device-mac.mm
             )
         # Keep the shared implementation pure C++; native ownership stays in MRC.
-        set_source_files_properties(platform/desktop/GLViewImpl-desktop.cpp
+        set_source_files_properties(platform/desktop/RenderViewImpl-desktop.cpp
             PROPERTIES LANGUAGE CXX)
-        set_source_files_properties(platform/mac/GLViewImpl-desktop-mac.mm platform/mac/TextInput-mac.mm
+        set_source_files_properties(platform/mac/RenderViewImpl-desktop-mac.mm platform/mac/TextInput-mac.mm
             PROPERTIES LANGUAGE OBJCXX)
-        set_property(SOURCE platform/mac/GLViewImpl-desktop-mac.mm platform/mac/TextInput-mac.mm
+        set_property(SOURCE platform/mac/RenderViewImpl-desktop-mac.mm platform/mac/TextInput-mac.mm
             APPEND PROPERTY COMPILE_OPTIONS -fno-objc-arc)
     elseif(IOS)
         set(COCOS_PLATFORM_SPECIFIC_HEADER
             ${COCOS_PLATFORM_SPECIFIC_HEADER}
             platform/ios/Application-ios.h
             platform/ios/DirectorCaller-ios.h
-            platform/ios/EAGLView-ios.h
-            platform/ios/GLViewImpl-ios.h
+            platform/ios/CCRenderView-ios.h
+            platform/ios/RenderViewImpl-ios.h
             platform/ios/PlatformDefine-ios.h
             platform/ios/StdC-ios.h
             platform/ios/TextInput-ios.h
@@ -122,8 +122,8 @@ elseif(APPLE)
             platform/ios/Display-ios.mm
             platform/ios/Device-ios.mm
             platform/ios/DirectorCaller-ios.mm
-            platform/ios/EAGLView-ios.mm
-            platform/ios/GLViewImpl-ios.mm
+            platform/ios/CCRenderView-ios.mm
+            platform/ios/RenderViewImpl-ios.mm
             platform/ios/Image-ios.mm
             platform/ios/TextInput-ios.mm
             )
@@ -146,7 +146,7 @@ elseif(LINUX)
         platform/linux/StdC-linux.h
         platform/linux/FileUtils-linux.h
         platform/linux/PlatformDefine-linux.h
-        platform/desktop/GLViewImpl-desktop.h
+        platform/desktop/RenderViewImpl-desktop.h
         platform/desktop/TextInputGLFW.h
         )
     set(COCOS_PLATFORM_SPECIFIC_SRC
@@ -158,7 +158,7 @@ elseif(LINUX)
             platform/linux/Display-linux.cpp
         platform/linux/Application-linux.cpp
         platform/linux/Device-linux.cpp
-        platform/desktop/GLViewImpl-desktop.cpp
+        platform/desktop/RenderViewImpl-desktop.cpp
         platform/desktop/TextInputGLFW.cpp
         )
 endif()
@@ -179,7 +179,7 @@ set(COCOS_PLATFORM_HEADER
     platform/AppDirectories.h
     platform/FileStream.h
     platform/GL.h
-    platform/GLView.h
+    platform/RenderView.h
     platform/Image.h
     platform/PlatformConfig.h
     platform/PlatformDefine.h
@@ -209,7 +209,7 @@ set(COCOS_PLATFORM_SRC
     platform/FileUtils.cpp
     platform/AppDirectories.cpp
     platform/FileStream.cpp
-    platform/GLView.cpp
+    platform/RenderView.cpp
     platform/Image.cpp
     platform/PosixFileStream.cpp
     platform/SAXParser.cpp

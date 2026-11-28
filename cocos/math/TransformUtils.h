@@ -45,8 +45,10 @@ struct AffineTransform;
  @param m The Mat4*4 pointer.
  @param t Affine transform.
  */
-CC_DLL void CGAffineToGL(const AffineTransform& t, float* m);
-CC_DLL void GLToCGAffine(const float* m, AffineTransform* t);
+CC_DLL void affineToMatrix(const AffineTransform& t, float* m);
+CC_DLL void matrixToAffine(const float* m, AffineTransform* t);
+inline void CGAffineToGL(const AffineTransform& t, float* m) { affineToMatrix(t, m); }
+inline void GLToCGAffine(const float* m, AffineTransform* t) { matrixToAffine(m, t); }
 /**@}*/
 }  // namespace cc
 /**

@@ -84,4 +84,4 @@ private:
 
 NS_CC_END
 
-#endif /* defined(__cocos2d_libs__CCScriptParser__) */
+#endif /* defined(__cocos_libs__CCScriptParser__) */

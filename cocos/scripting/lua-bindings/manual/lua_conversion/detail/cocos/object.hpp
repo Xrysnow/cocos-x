@@ -1,7 +1,7 @@
 #pragma once
 #include "../base.hpp"
 #include "../invoke.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include <string>
 #include <type_traits>
 #include <typeinfo>

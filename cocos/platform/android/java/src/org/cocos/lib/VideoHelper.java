@@ -351,7 +351,7 @@ public final class VideoHelper {
             final int[] rootOrigin = new int[2];
             final int[] renderOrigin = new int[2];
             layout.getLocationInWindow(rootOrigin);
-            activity.getGLSurfaceView().getLocationInWindow(renderOrigin);
+            activity.getRenderSurfaceView().getLocationInWindow(renderOrigin);
             params.leftMargin = entry.x + renderOrigin[0] - rootOrigin[0];
             params.topMargin = entry.y + renderOrigin[1] - rootOrigin[1];
         }

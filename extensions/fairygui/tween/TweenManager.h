@@ -3,7 +3,7 @@
 
 #include "FairyGUIMacros.h"
 #include "TweenPropType.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 NS_FGUI_BEGIN
 

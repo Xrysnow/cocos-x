@@ -14,7 +14,7 @@ namespace cc
 {
 namespace
 {
-constexpr auto hostClass = "org/cocos/lib/CocosGLSurfaceView";
+constexpr auto hostClass = "org/cocos/lib/CocosRenderSurfaceView";
 std::mutex sinksMutex;
 std::unordered_map<TextInputSessionId, TextInputEventSink> sinks;
 
@@ -139,13 +139,13 @@ std::unique_ptr<TextInputBackend> createAndroidTextInputBackend()
     return std::make_unique<AndroidTextInputBackend>();
 }
 
-extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputCommit(
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputCommit(
     JNIEnv* env, jclass, jlong session, jstring text)
 {
     lookupSink(session).post(TextInputCommit{StringUtils::getStringUTFCharsJNI(env, text)});
 }
 
-extern "C" JNIEXPORT jboolean JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputEdit(
+extern "C" JNIEXPORT jboolean JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputEdit(
     JNIEnv* env, jclass, jlong session, jlong epoch, jlong revision, jlong transaction,
     jlong origin, jstring previous, jstring current, jint anchor, jint focus)
 {
@@ -191,14 +191,14 @@ extern "C" JNIEXPORT jboolean JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nati
     return sink.post(std::move(edit), static_cast<std::uint64_t>(epoch)) ? JNI_TRUE : JNI_FALSE;
 }
 
-extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputCommand(
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputCommand(
     JNIEnv*, jclass, jlong session, jint action)
 {
     if (action >= 0 && action <= static_cast<jint>(TextInputCommandAction::cancel))
         lookupSink(session).post(TextInputCommand{static_cast<TextInputCommandAction>(action)});
 }
 
-extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputPreedit(
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputPreedit(
     JNIEnv* env, jclass, jlong session, jstring text, jint phase, jint anchor, jint focus)
 {
     if (phase < 0 || phase > static_cast<jint>(TextInputPreeditPhase::ended))
@@ -224,14 +224,14 @@ extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTe
     sink.post(std::move(preedit));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputClosed(
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputClosed(
     JNIEnv*, jclass, jlong session, jint reason)
 {
     if (reason >= 0 && reason <= static_cast<jint>(TextInputCloseReason::nativeEnded))
         lookupSink(session, true).closed(static_cast<TextInputCloseReason>(reason));
 }
 
-extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosGLSurfaceView_nativeTextInputKeyboardState(
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosRenderSurfaceView_nativeTextInputKeyboardState(
     JNIEnv*, jclass, jlong session, jint composing, jboolean visible, jboolean hasOcclusion,
     jfloat x, jfloat y, jfloat width, jfloat height)
 {

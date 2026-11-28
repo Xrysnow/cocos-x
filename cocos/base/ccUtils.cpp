@@ -515,33 +515,33 @@ backend::BlendFactor toBackendBlendFactor(int factor)
 {
     switch (factor)
     {
-    case GLBlendConst::ONE:
+    case LegacyBlendFactor::ONE:
         return backend::BlendFactor::ONE;
-    case GLBlendConst::ZERO:
+    case LegacyBlendFactor::ZERO:
         return backend::BlendFactor::ZERO;
-    case GLBlendConst::SRC_COLOR:
+    case LegacyBlendFactor::SRC_COLOR:
         return backend::BlendFactor::SRC_COLOR;
-    case GLBlendConst::ONE_MINUS_SRC_COLOR:
+    case LegacyBlendFactor::ONE_MINUS_SRC_COLOR:
         return backend::BlendFactor::ONE_MINUS_SRC_COLOR;
-    case GLBlendConst::SRC_ALPHA:
+    case LegacyBlendFactor::SRC_ALPHA:
         return backend::BlendFactor::SRC_ALPHA;
-    case GLBlendConst::ONE_MINUS_SRC_ALPHA:
+    case LegacyBlendFactor::ONE_MINUS_SRC_ALPHA:
         return backend::BlendFactor::ONE_MINUS_SRC_ALPHA;
-    case GLBlendConst::DST_COLOR:
+    case LegacyBlendFactor::DST_COLOR:
         return backend::BlendFactor::DST_COLOR;
-    case GLBlendConst::ONE_MINUS_DST_COLOR:
+    case LegacyBlendFactor::ONE_MINUS_DST_COLOR:
         return backend::BlendFactor::ONE_MINUS_DST_COLOR;
-    case GLBlendConst::DST_ALPHA:
+    case LegacyBlendFactor::DST_ALPHA:
         return backend::BlendFactor::DST_ALPHA;
-    case GLBlendConst::ONE_MINUS_DST_ALPHA:
+    case LegacyBlendFactor::ONE_MINUS_DST_ALPHA:
         return backend::BlendFactor::ONE_MINUS_DST_ALPHA;
-    case GLBlendConst::SRC_ALPHA_SATURATE:
+    case LegacyBlendFactor::SRC_ALPHA_SATURATE:
         return backend::BlendFactor::SRC_ALPHA_SATURATE;
-    case GLBlendConst::BLEND_COLOR:
+    case LegacyBlendFactor::BLEND_COLOR:
         return backend::BlendFactor::BLEND_CLOLOR;
-    case GLBlendConst::CONSTANT_ALPHA:
+    case LegacyBlendFactor::CONSTANT_ALPHA:
         return backend::BlendFactor::CONSTANT_ALPHA;
-    case GLBlendConst::ONE_MINUS_CONSTANT_ALPHA:
+    case LegacyBlendFactor::ONE_MINUS_CONSTANT_ALPHA:
         return backend::BlendFactor::ONE_MINUS_CONSTANT_ALPHA;
     default:
         assert(false);
@@ -550,46 +550,46 @@ backend::BlendFactor toBackendBlendFactor(int factor)
     return backend::BlendFactor::ONE;
 }
 
-int toGLBlendFactor(backend::BlendFactor blendFactor)
+int toLegacyBlendFactor(backend::BlendFactor blendFactor)
 {
-    int ret = GLBlendConst::ONE;
+    int ret = LegacyBlendFactor::ONE;
     switch (blendFactor)
     {
     case backend::BlendFactor::ZERO:
-        ret = GLBlendConst::ZERO;
+        ret = LegacyBlendFactor::ZERO;
         break;
     case backend::BlendFactor::ONE:
-        ret = GLBlendConst::ONE;
+        ret = LegacyBlendFactor::ONE;
         break;
     case backend::BlendFactor::SRC_COLOR:
-        ret = GLBlendConst::SRC_COLOR;
+        ret = LegacyBlendFactor::SRC_COLOR;
         break;
     case backend::BlendFactor::ONE_MINUS_SRC_COLOR:
-        ret = GLBlendConst::ONE_MINUS_SRC_COLOR;
+        ret = LegacyBlendFactor::ONE_MINUS_SRC_COLOR;
         break;
     case backend::BlendFactor::SRC_ALPHA:
-        ret = GLBlendConst::SRC_ALPHA;
+        ret = LegacyBlendFactor::SRC_ALPHA;
         break;
     case backend::BlendFactor::ONE_MINUS_SRC_ALPHA:
-        ret = GLBlendConst::ONE_MINUS_SRC_ALPHA;
+        ret = LegacyBlendFactor::ONE_MINUS_SRC_ALPHA;
         break;
     case backend::BlendFactor::DST_COLOR:
-        ret = GLBlendConst::DST_COLOR;
+        ret = LegacyBlendFactor::DST_COLOR;
         break;
     case backend::BlendFactor::ONE_MINUS_DST_COLOR:
-        ret = GLBlendConst::ONE_MINUS_DST_COLOR;
+        ret = LegacyBlendFactor::ONE_MINUS_DST_COLOR;
         break;
     case backend::BlendFactor::DST_ALPHA:
-        ret = GLBlendConst::DST_ALPHA;
+        ret = LegacyBlendFactor::DST_ALPHA;
         break;
     case backend::BlendFactor::ONE_MINUS_DST_ALPHA:
-        ret = GLBlendConst::ONE_MINUS_DST_ALPHA;
+        ret = LegacyBlendFactor::ONE_MINUS_DST_ALPHA;
         break;
     case backend::BlendFactor::SRC_ALPHA_SATURATE:
-        ret = GLBlendConst::SRC_ALPHA_SATURATE;
+        ret = LegacyBlendFactor::SRC_ALPHA_SATURATE;
         break;
     case backend::BlendFactor::BLEND_CLOLOR:
-        ret = GLBlendConst::BLEND_COLOR;
+        ret = LegacyBlendFactor::BLEND_COLOR;
         break;
     default:
         break;
@@ -601,13 +601,13 @@ backend::SamplerFilter toBackendSamplerFilter(int mode)
 {
     switch (mode)
     {
-    case GLTexParamConst::LINEAR:
-    case GLTexParamConst::LINEAR_MIPMAP_LINEAR:
-    case GLTexParamConst::LINEAR_MIPMAP_NEAREST:
-    case GLTexParamConst::NEAREST_MIPMAP_LINEAR:
+    case LegacyTextureParameter::LINEAR:
+    case LegacyTextureParameter::LINEAR_MIPMAP_LINEAR:
+    case LegacyTextureParameter::LINEAR_MIPMAP_NEAREST:
+    case LegacyTextureParameter::NEAREST_MIPMAP_LINEAR:
         return backend::SamplerFilter::LINEAR;
-    case GLTexParamConst::NEAREST:
-    case GLTexParamConst::NEAREST_MIPMAP_NEAREST:
+    case LegacyTextureParameter::NEAREST:
+    case LegacyTextureParameter::NEAREST_MIPMAP_NEAREST:
         return backend::SamplerFilter::NEAREST;
     default:
         CCASSERT(false, "invalid GL sampler filter!");
@@ -619,12 +619,12 @@ backend::SamplerAddressMode toBackendAddressMode(int mode)
 {
     switch (mode)
     {
-    case GLTexParamConst::REPEAT:
+    case LegacyTextureParameter::REPEAT:
         return backend::SamplerAddressMode::REPEAT;
-    case GLTexParamConst::CLAMP:
-    case GLTexParamConst::CLAMP_TO_EDGE:
+    case LegacyTextureParameter::CLAMP:
+    case LegacyTextureParameter::CLAMP_TO_EDGE:
         return backend::SamplerAddressMode::CLAMP_TO_EDGE;
-    case GLTexParamConst::MIRROR_REPEAT:
+    case LegacyTextureParameter::MIRROR_REPEAT:
         return backend::SamplerAddressMode::MIRROR_REPEAT;
     default:
         CCASSERT(false, "invalid GL address mode");

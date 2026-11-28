@@ -2,7 +2,7 @@
 #include "base/ccConfig.h"
 #ifdef CC_USE_SPINE
 #include "lua_conversion/lua_conversion.hpp"
-#include "spine/spine-cocos2dx.h"
+#include "spine/spine-cocos.h"
 
 int lua_spine_SkeletonRenderer_getBlendFunc(lua_State* lua_S)
 {

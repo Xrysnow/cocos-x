@@ -423,7 +423,7 @@ void ProgramManager::removeUnusedProgram()
         auto program = iter->second;
         if (program->getReferenceCount() == 1)
         {
-            // CCLOG("cocos2d: TextureCache: removing unused program");
+            // CCLOG("cocos: TextureCache: removing unused program");
             program->release();
             iter = _cachedPrograms.erase(iter);
         }

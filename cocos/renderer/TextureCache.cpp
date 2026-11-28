@@ -391,7 +391,7 @@ void TextureCache::addImageAsyncCallBack(float /*dt*/)
             else
             {
                 texture = nullptr;
-                CCLOG("cocos2d: failed to call TextureCache::addImageAsync(%s)", asyncStruct->hit.entry().entryKey.c_str());
+                CCLOG("cocos: failed to call TextureCache::addImageAsync(%s)", asyncStruct->hit.entry().entryKey.c_str());
             }
         }
 
@@ -438,7 +438,7 @@ Texture2D* TextureCache::addImage(const FileHit& hit, PixelFormat format)
     cc::IntrusivePtr texture{new Texture2D()};
     if (!texture->initWithImage(image, format))
     {
-        CCLOG("cocos2d: Couldn't create texture for file:%s in TextureCache", hit.entry().entryKey.c_str());
+        CCLOG("cocos: Couldn't create texture for file:%s in TextureCache", hit.entry().entryKey.c_str());
         return nullptr;
     }
     if (image->getFileType() == Image::Format::ETC1)
@@ -501,7 +501,7 @@ Texture2D* TextureCache::addImage(Image* image, std::string_view key, PixelForma
         }
         else
         {
-            CCLOG("cocos2d: initWithImage failed!");
+            CCLOG("cocos: initWithImage failed!");
         }
 
     } while (0);
@@ -555,7 +555,7 @@ void TextureCache::removeUnusedTextures()
         Texture2D* tex = it->second;
         if (tex->getReferenceCount() == 1)
         {
-            CCLOG("cocos2d: TextureCache: removing unused texture: %s", tex->getPath().c_str());
+            CCLOG("cocos: TextureCache: removing unused texture: %s", tex->getPath().c_str());
 
             tex->release();
             it = _textures.erase(it);

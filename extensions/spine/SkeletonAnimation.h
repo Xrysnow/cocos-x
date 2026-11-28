@@ -30,8 +30,8 @@
 #ifndef SPINE_SKELETONANIMATION_H_
 #define SPINE_SKELETONANIMATION_H_
 
-#include "cocos2d.h"
-#include <spine/spine-cocos2dx.h>
+#include "cocos.h"
+#include <spine/spine-cocos.h>
 #include <spine/spine.h>
 
 namespace spine {

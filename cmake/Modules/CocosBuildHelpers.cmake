@@ -15,7 +15,7 @@ function(cocos_copy_target_res cocos_target)
         get_filename_component(link_folder_abs ${opt_LINK_TO} ABSOLUTE)
         add_custom_command(TARGET SYNC_RESOURCE-${cocos_target} POST_BUILD
             COMMAND ${CMAKE_COMMAND} -E echo "    copying to ${link_folder_abs}"
-            COMMAND ${PYTHON_COMMAND} ARGS ${COCOS2DX_ROOT_PATH}/cmake/scripts/sync_folder.py
+            COMMAND ${PYTHON_COMMAND} ARGS ${COCOS_ROOT_PATH}/cmake/scripts/sync_folder.py
                 -s ${cc_folder} -d ${link_folder_abs}
         )
     endforeach()

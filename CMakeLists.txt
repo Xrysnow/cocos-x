@@ -35,8 +35,8 @@ if(XCODE)
 endif()
 
 # Locate the engine and its CMake modules.
-set(COCOS2DX_ROOT_PATH ${CMAKE_CURRENT_SOURCE_DIR})
-set(CMAKE_MODULE_PATH ${COCOS2DX_ROOT_PATH}/cmake/Modules/)
+set(COCOS_ROOT_PATH ${CMAKE_CURRENT_SOURCE_DIR})
+set(CMAKE_MODULE_PATH ${COCOS_ROOT_PATH}/cmake/Modules/)
 
 # prevent in-source-build
 include(PreventInSourceBuilds)
@@ -47,12 +47,15 @@ option(CC_BUILD_DEMO "Build the cross-platform Lua demo" OFF)
 if(CC_BUILD_DEMO AND NOT BUILD_LUA_LIBS)
   message(FATAL_ERROR "CC_BUILD_DEMO requires BUILD_LUA_LIBS=ON")
 endif()
+if(ANDROID AND CC_BUILD_DEMO)
+  set(COCOS_CORE_LIB cocos_core)
+endif()
 include(CocosBuildSet)
 
 # Reconfigure from the selected extensions rather than a previous cache list.
 set(CC_EXTENSION_LIBS "" CACHE INTERNAL "extensions for auto link to target application" FORCE)
 
-add_subdirectory(${COCOS2DX_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
+add_subdirectory(${COCOS_ROOT_PATH}/cocos ${ENGINE_BINARY_PATH}/cocos/core)
 list(REMOVE_ITEM CC_EXTENSION_LIBS "")
 list(REMOVE_DUPLICATES CC_EXTENSION_LIBS)
 set(CC_EXTENSION_LIBS "${CC_EXTENSION_LIBS}" CACHE INTERNAL "extensions for auto link to target application" FORCE)

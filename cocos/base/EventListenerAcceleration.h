@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCAccelerometerListener__
-#define __cocos2d_libs__CCAccelerometerListener__
+#ifndef __cocos_libs__CCAccelerometerListener__
+#define __cocos_libs__CCAccelerometerListener__
 
 #include "base/EventListener.h"
 #include "base/ccTypes.h"
@@ -75,4 +75,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCAccelerometerListener__) */
+#endif /* defined(__cocos_libs__CCAccelerometerListener__) */

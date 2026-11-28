@@ -4,7 +4,7 @@
 #ifndef _UITEXTFIELDEX_H_
 #define _UITEXTFIELDEX_H_
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "base/Macros.h"
 #include "platform/PlatformMacros.h"
 #include "platform/TextInputService.h"

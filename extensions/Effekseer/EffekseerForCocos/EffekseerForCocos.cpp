@@ -1,5 +1,5 @@
 
-#include "EffekseerForCocos2d-x.h"
+#include "EffekseerForCocos.h"
 
 #ifdef CC_USE_METAL
 #include "renderer/backend/Device.h"

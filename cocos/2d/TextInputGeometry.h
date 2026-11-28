@@ -7,7 +7,7 @@
 
 namespace cc
 {
-/** Project the field's local caret and line bounds to GLView design coordinates.
+/** Project the field's local caret and line bounds to RenderView design coordinates.
  * @return The candidate area, or an empty optional if no applicable camera can project this node.
  */
 inline std::optional<TextInputArea> textInputAreaForNode(const Node& node, const Rect& caret, const Rect& line)
@@ -28,7 +28,7 @@ inline std::optional<TextInputArea> textInputAreaForNode(const Node& node, const
         {
             Vec3 p(i & 1 ? rect.getMaxX() : rect.getMinX(), i & 2 ? rect.getMaxY() : rect.getMinY(), 0);
             world.transformPoint(&p);
-            const auto pt = camera->projectGL(p);
+            const auto pt = camera->projectToBottomLeft(p);
             if (i == 0)
                 low = high = pt;
             else

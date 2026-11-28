@@ -1,5 +1,5 @@
 #include "platform/DisplayInternal.h"
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #define GLFW_EXPOSE_NATIVE_WIN32
 #include "glfw3native.h"
 #include <shellscalingapi.h>
@@ -104,14 +104,14 @@ std::optional<DisplayInfo> read(Key key)
 }
 
 namespace cc {
-std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
+std::optional<DisplayInfo> RenderViewImpl::getCurrentDisplayInfo() const
 {
     if (!_mainWindow) return {};
     HWND window = glfwGetWin32Window(_mainWindow);
     return window ? display::snapshot(reinterpret_cast<display::Key>(MonitorFromWindow(window, MONITOR_DEFAULTTONULL))) : std::nullopt;
 }
 
-GLFWmonitor* GLViewImpl::resolveDisplayMonitor(DisplayId id)
+GLFWmonitor* RenderViewImpl::resolveDisplayMonitor(DisplayId id)
 {
     auto key = display::keyForId(id);
     MONITORINFOEXW data{};

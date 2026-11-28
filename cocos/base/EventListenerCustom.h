@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCCustomEventListener__
-#define __cocos2d_libs__CCCustomEventListener__
+#ifndef __cocos_libs__CCCustomEventListener__
+#define __cocos_libs__CCCustomEventListener__
 
 #include "base/EventListener.h"
 
@@ -89,4 +89,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCCustomEventListener__) */
+#endif /* defined(__cocos_libs__CCCustomEventListener__) */

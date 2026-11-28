@@ -219,7 +219,8 @@ CC_DLL LanguageType getLanguageTypeByISO2(const char* code);
 
 CC_DLL backend::BlendFactor toBackendBlendFactor(int factor);
 
-CC_DLL int toGLBlendFactor(backend::BlendFactor blendFactor);
+CC_DLL int toLegacyBlendFactor(backend::BlendFactor blendFactor);
+inline int toGLBlendFactor(backend::BlendFactor blendFactor) { return toLegacyBlendFactor(blendFactor); }
 
 CC_DLL backend::SamplerFilter toBackendSamplerFilter(int mode);
 

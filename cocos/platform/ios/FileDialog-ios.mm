@@ -1,7 +1,7 @@
 #import <UIKit/UIKit.h>
 
 #include "platform/apple/FileDialog-apple.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 #include <chrono>
 
@@ -278,7 +278,7 @@ DialogCapabilities nativeCapabilities()
 
 void presentNative(NativeRequest request, NativeCallback callback)
 {
-    __weak UIView* owner = request.view ? (__bridge UIView*)request.view->getEAGLView() : nil;
+    __weak UIView* owner = request.view ? (__bridge UIView*)request.view->getNativeView() : nil;
     request.view = nullptr;
     if ([NSThread isMainThread])
         present(owner, std::move(request), std::move(callback));

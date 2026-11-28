@@ -1,7 +1,7 @@
 #ifndef __UIOBJECTFACTORY_H__
 #define __UIOBJECTFACTORY_H__
 
-#include "cocos2d.h"
+#include "cocos.h"
 #include "FairyGUIMacros.h"
 #include "GComponent.h"
 #include "PackageItem.h"

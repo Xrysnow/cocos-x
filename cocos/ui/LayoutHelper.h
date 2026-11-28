@@ -12,7 +12,7 @@
 #ifndef _LAYOUTHELPER_H_
     #define _LAYOUTHELPER_H_
 
-    #include "cocos2d.h"
+    #include "cocos.h"
     #include "base/Macros.h"
 
 // f(x) = s * a + x

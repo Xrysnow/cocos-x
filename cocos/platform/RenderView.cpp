@@ -24,7 +24,7 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
 
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "platform/FileDialogInternal.h"
 
 #include "base/Touch.h"
@@ -97,19 +97,20 @@ static void removeUsedIndexBit(int index)
 }  // namespace
 
 // default context attributions are set as follows
-GLContextAttrs GLView::_glContextAttrs = {8, 8, 8, 8, 24, 8, 0};
+RenderViewAttributes RenderView::_renderViewAttributes = {8, 8, 8, 8, 24, 8, 0};
+RenderViewAttributes& RenderView::_glContextAttrs = RenderView::_renderViewAttributes;
 
-void GLView::setGLContextAttrs(GLContextAttrs& glContextAttrs)
+void RenderView::setRenderViewAttributes(RenderViewAttributes& attributes)
 {
-    _glContextAttrs = glContextAttrs;
+    _renderViewAttributes = attributes;
 }
 
-GLContextAttrs GLView::getGLContextAttrs()
+RenderViewAttributes RenderView::getRenderViewAttributes()
 {
-    return _glContextAttrs;
+    return _renderViewAttributes;
 }
 
-GLView::GLView()
+RenderView::RenderView()
     : _screenSize(0, 0)
     , _designResolutionSize(0, 0)
     , _scaleX(1.0f)
@@ -117,14 +118,14 @@ GLView::GLView()
     , _resolutionPolicy(ResolutionPolicy::UNKNOWN)
 {}
 
-GLView::~GLView() { dialog::forgetView(this); }
+RenderView::~RenderView() { dialog::forgetView(this); }
 
-void GLView::pollEvents()
+void RenderView::pollEvents()
 {
     _textInputService.dispatchPending();
 }
 
-std::optional<TextInputArea> GLView::textInputAreaToWindow(const TextInputArea& area) const
+std::optional<TextInputArea> RenderView::textInputAreaToWindow(const TextInputArea& area) const
 {
     if (area.space == TextInputSpace::window)
         return area;
@@ -142,7 +143,7 @@ std::optional<TextInputArea> GLView::textInputAreaToWindow(const TextInputArea& 
     return converted;
 }
 
-void GLView::updateDesignResolutionSize()
+void RenderView::updateDesignResolutionSize()
 {
     if (_screenSize.width > 0 && _screenSize.height > 0 && _designResolutionSize.width > 0 &&
         _designResolutionSize.height > 0)
@@ -196,7 +197,7 @@ void GLView::updateDesignResolutionSize()
         _textInputService.geometryChanged(_textInputWindow);
 }
 
-void GLView::setDesignResolutionSize(float width, float height, ResolutionPolicy resolutionPolicy)
+void RenderView::setDesignResolutionSize(float width, float height, ResolutionPolicy resolutionPolicy)
 {
     CCASSERT(resolutionPolicy != ResolutionPolicy::UNKNOWN, "should set resolutionPolicy");
 
@@ -211,17 +212,17 @@ void GLView::setDesignResolutionSize(float width, float height, ResolutionPolicy
     updateDesignResolutionSize();
 }
 
-const Vec2& GLView::getDesignResolutionSize() const
+const Vec2& RenderView::getDesignResolutionSize() const
 {
     return _designResolutionSize;
 }
 
-Vec2 GLView::getFrameSize() const
+Vec2 RenderView::getFrameSize() const
 {
     return _screenSize;
 }
 
-void GLView::setFrameSize(float width, float height)
+void RenderView::setFrameSize(float width, float height)
 {
     _screenSize = Vec2(width, height);
 
@@ -231,7 +232,7 @@ void GLView::setFrameSize(float width, float height)
         _designResolutionSize = _screenSize;
 }
 
-Rect GLView::getVisibleRect() const
+Rect RenderView::getVisibleRect() const
 {
     Rect ret;
     ret.size   = getVisibleSize();
@@ -239,12 +240,12 @@ Rect GLView::getVisibleRect() const
     return ret;
 }
 
-Rect GLView::getSafeAreaRect() const
+Rect RenderView::getSafeAreaRect() const
 {
     return getVisibleRect();
 }
 
-Vec2 GLView::getVisibleSize() const
+Vec2 RenderView::getVisibleSize() const
 {
     if (_resolutionPolicy == ResolutionPolicy::NO_BORDER)
     {
@@ -256,7 +257,7 @@ Vec2 GLView::getVisibleSize() const
     }
 }
 
-Vec2 GLView::getVisibleOrigin() const
+Vec2 RenderView::getVisibleOrigin() const
 {
     if (_resolutionPolicy == ResolutionPolicy::NO_BORDER)
     {
@@ -269,7 +270,7 @@ Vec2 GLView::getVisibleOrigin() const
     }
 }
 
-void GLView::setViewPortInPoints(float x, float y, float w, float h)
+void RenderView::setViewPortInPoints(float x, float y, float w, float h)
 {
     Viewport vp;
     vp.x = (int)(x * _scaleX + _viewPortRect.origin.x);
@@ -279,20 +280,20 @@ void GLView::setViewPortInPoints(float x, float y, float w, float h)
     Camera::setDefaultViewport(vp);
 }
 
-void GLView::setScissorInPoints(float x, float y, float w, float h)
+void RenderView::setScissorInPoints(float x, float y, float w, float h)
 {
     auto renderer = Director::getInstance()->getRenderer();
     renderer->setScissorRect((int)(x * _scaleX + _viewPortRect.origin.x), (int)(y * _scaleY + _viewPortRect.origin.y),
                              (unsigned int)(w * _scaleX), (unsigned int)(h * _scaleY));
 }
 
-bool GLView::isScissorEnabled()
+bool RenderView::isScissorEnabled()
 {
     auto renderer = Director::getInstance()->getRenderer();
     return renderer->getScissorTest();
 }
 
-Rect GLView::getScissorRect() const
+Rect RenderView::getScissorRect() const
 {
     auto renderer = Director::getInstance()->getRenderer();
     auto& rect    = renderer->getScissorRect();
@@ -304,17 +305,17 @@ Rect GLView::getScissorRect() const
     return Rect(x, y, w, h);
 }
 
-void GLView::setViewName(std::string_view viewname)
+void RenderView::setViewName(std::string_view viewname)
 {
     _viewName = viewname;
 }
 
-std::string_view GLView::getViewName() const
+std::string_view RenderView::getViewName() const
 {
     return _viewName;
 }
 
-void GLView::handleTouchesBegin(int num, intptr_t ids[], float xs[], float ys[])
+void RenderView::handleTouchesBegin(int num, intptr_t ids[], float xs[], float ys[])
 {
     intptr_t id     = 0;
     float x         = 0.0f;
@@ -364,12 +365,12 @@ void GLView::handleTouchesBegin(int num, intptr_t ids[], float xs[], float ys[])
     dispatcher->dispatchEvent(&touchEvent);
 }
 
-void GLView::handleTouchesMove(int num, intptr_t ids[], float xs[], float ys[])
+void RenderView::handleTouchesMove(int num, intptr_t ids[], float xs[], float ys[])
 {
     handleTouchesMove(num, ids, xs, ys, nullptr, nullptr);
 }
 
-void GLView::handleTouchesMove(int num, intptr_t ids[], float xs[], float ys[], float fs[], float ms[])
+void RenderView::handleTouchesMove(int num, intptr_t ids[], float xs[], float ys[], float fs[], float ms[])
 {
     intptr_t id    = 0;
     float x        = 0.0f;
@@ -421,7 +422,7 @@ void GLView::handleTouchesMove(int num, intptr_t ids[], float xs[], float ys[], 
     dispatcher->dispatchEvent(&touchEvent);
 }
 
-void GLView::handleTouchesOfEndOrCancel(EventTouch::EventCode eventCode,
+void RenderView::handleTouchesOfEndOrCancel(EventTouch::EventCode eventCode,
                                         int num,
                                         intptr_t ids[],
                                         float xs[],
@@ -484,37 +485,37 @@ void GLView::handleTouchesOfEndOrCancel(EventTouch::EventCode eventCode,
     }
 }
 
-void GLView::handleTouchesEnd(int num, intptr_t ids[], float xs[], float ys[])
+void RenderView::handleTouchesEnd(int num, intptr_t ids[], float xs[], float ys[])
 {
     handleTouchesOfEndOrCancel(EventTouch::EventCode::ENDED, num, ids, xs, ys);
 }
 
-void GLView::handleTouchesCancel(int num, intptr_t ids[], float xs[], float ys[])
+void RenderView::handleTouchesCancel(int num, intptr_t ids[], float xs[], float ys[])
 {
     handleTouchesOfEndOrCancel(EventTouch::EventCode::CANCELLED, num, ids, xs, ys);
 }
 
-const Rect& GLView::getViewPortRect() const
+const Rect& RenderView::getViewPortRect() const
 {
     return _viewPortRect;
 }
 
-std::vector<Touch*> GLView::getAllTouches() const
+std::vector<Touch*> RenderView::getAllTouches() const
 {
     return getAllTouchesVector();
 }
 
-float GLView::getScaleX() const
+float RenderView::getScaleX() const
 {
     return _scaleX;
 }
 
-float GLView::getScaleY() const
+float RenderView::getScaleY() const
 {
     return _scaleY;
 }
 
-void GLView::renderScene(Scene* scene, Renderer* renderer)
+void RenderView::renderScene(Scene* scene, Renderer* renderer)
 {
     CCASSERT(scene, "Invalid Scene");
     CCASSERT(renderer, "Invalid Renderer");

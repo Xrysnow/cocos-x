@@ -23,8 +23,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCCustomEvent__
-#define __cocos2d_libs__CCCustomEvent__
+#ifndef __cocos_libs__CCCustomEvent__
+#define __cocos_libs__CCCustomEvent__
 
 #include <string>
 #include "base/Event.h"
@@ -77,4 +77,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCCustomEvent__) */
+#endif /* defined(__cocos_libs__CCCustomEvent__) */

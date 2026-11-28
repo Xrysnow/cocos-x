@@ -24,8 +24,8 @@
 
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCMouseEvent__
-#define __cocos2d_libs__CCMouseEvent__
+#ifndef __cocos_libs__CCMouseEvent__
+#define __cocos_libs__CCMouseEvent__
 
 #include "base/Event.h"
 #include "math/Math.h"
@@ -203,4 +203,4 @@ NS_CC_END
 // end of base group
 /// @}
 
-#endif /* defined(__cocos2d_libs__CCMouseEvent__) */
+#endif /* defined(__cocos_libs__CCMouseEvent__) */

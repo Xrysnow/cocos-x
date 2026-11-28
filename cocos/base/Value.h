@@ -24,8 +24,8 @@
  THE SOFTWARE.
  ****************************************************************************/
 
-#ifndef __cocos2d_libs__CCValue__
-#define __cocos2d_libs__CCValue__
+#ifndef __cocos_libs__CCValue__
+#define __cocos_libs__CCValue__
 
 #include "platform/PlatformMacros.h"
 #include "base/Macros.h"
@@ -293,4 +293,4 @@ inline const cc::Value& optValue(const ValueMap& dictionary, std::string_view ke
 
 NS_CC_END
 
-#endif /* defined(__cocos2d_libs__CCValue__) */
+#endif /* defined(__cocos_libs__CCValue__) */

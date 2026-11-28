@@ -1,5 +1,5 @@
 #include "platform/DisplayInternal.h"
-#include "platform/desktop/GLViewImpl-desktop.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #include <algorithm>
 #include <memory>
 #include <cmath>
@@ -204,7 +204,7 @@ std::optional<DisplayInfo> read(Key key)
 }
 
 namespace cc {
-std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
+std::optional<DisplayInfo> RenderViewImpl::getCurrentDisplayInfo() const
 {
 #ifdef CC_GLFW_X11
     if (_mainWindow && glfwGetPlatform() == GLFW_PLATFORM_X11)
@@ -212,7 +212,7 @@ std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
 #endif
     return {};
 }
-GLFWmonitor* GLViewImpl::resolveDisplayMonitor(DisplayId id)
+GLFWmonitor* RenderViewImpl::resolveDisplayMonitor(DisplayId id)
 {
     return display::findMonitor(display::keyForId(id));
 }

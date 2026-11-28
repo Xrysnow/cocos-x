@@ -701,7 +701,7 @@ bool Image::decodeImageData(uint8_t* data, ssize_t dataLen, bool ownData, const 
             }
             else
             {
-                CCLOG("cocos2d: unsupported image format!");
+                CCLOG("cocos: unsupported image format!");
             }
 
             free(tgaData);
@@ -1380,27 +1380,27 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
     bool flipped                       = (flags & (unsigned int)PVR2TextureFlag::VerticalFlip) ? true : false;
     if (flipped)
     {
-        CCLOG("cocos2d: WARNING: Image is flipped. Regenerate it using PVRTexTool");
+        CCLOG("cocos: WARNING: Image is flipped. Regenerate it using PVRTexTool");
     }
 
     if (!configuration->supportsNPOT() && (static_cast<int>(header->width) != ccNextPOT(header->width) ||
                                            static_cast<int>(header->height) != ccNextPOT(header->height)))
     {
-        CCLOG("cocos2d: ERROR: Loading an NPOT texture (%dx%d) but is not supported on this device", header->width,
+        CCLOG("cocos: ERROR: Loading an NPOT texture (%dx%d) but is not supported on this device", header->width,
               header->height);
         return false;
     }
 
     if (!testFormatForPvr2TCSupport(formatFlags))
     {
-        CCLOG("cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
+        CCLOG("cocos: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
               (int)formatFlags);
         return false;
     }
 
     if (v2_pixel_formathash.find(formatFlags) == v2_pixel_formathash.end())
     {
-        CCLOG("cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
+        CCLOG("cocos: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
               (int)formatFlags);
         return false;
     }
@@ -1410,7 +1410,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
     int bpp          = info.bpp;
     if (!bpp)
     {
-        CCLOG("cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
+        CCLOG("cocos: WARNING: Unsupported PVR Pixel Format: 0x%02X. Re-encode it with a OpenGL pixel format variant",
               (int)formatFlags);
         return false;
     }
@@ -1440,7 +1440,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR2TexturePixelFormat::PVRTC2BPP_RGBA:
             if (!Configuration::getInstance()->supportsPVRTC())
             {
-                CCLOG("cocos2d: Hardware PVR decoder not present. Using software decoder");
+                CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack                            = true;
                 _mipmaps[_numberOfMipmaps].len     = width * height * 4;
                 _mipmaps[_numberOfMipmaps].address = (uint8_t*)malloc(width * height * 4);
@@ -1454,7 +1454,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR2TexturePixelFormat::PVRTC4BPP_RGBA:
             if (!Configuration::getInstance()->supportsPVRTC())
             {
-                CCLOG("cocos2d: Hardware PVR decoder not present. Using software decoder");
+                CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack                            = true;
                 _mipmaps[_numberOfMipmaps].len     = width * height * 4;
                 _mipmaps[_numberOfMipmaps].address = (uint8_t*)malloc(width * height * 4);
@@ -1468,7 +1468,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR2TexturePixelFormat::BGRA8888:
             if (!Configuration::getInstance()->supportsBGRA8888())
             {
-                CCLOG("cocos2d: Image. BGRA8888 not supported on this device");
+                CCLOG("cocos: Image. BGRA8888 not supported on this device");
                 return false;
             }
         default:
@@ -1532,7 +1532,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
     // validate version
     if (CC_SWAP_INT32_BIG_TO_HOST(header->version) != 0x50565203)
     {
-        CCLOG("cocos2d: WARNING: pvr file version mismatch");
+        CCLOG("cocos: WARNING: pvr file version mismatch");
         return false;
     }
 
@@ -1542,7 +1542,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
     if (!testFormatForPvr3TCSupport(pixelFormat))
     {
         CCLOG(
-            "cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
+            "cocos: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
             "variant",
             static_cast<unsigned long long>(pixelFormat));
         return false;
@@ -1551,7 +1551,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
     if (v3_pixel_formathash.find(pixelFormat) == v3_pixel_formathash.end())
     {
         CCLOG(
-            "cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
+            "cocos: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
             "variant",
             static_cast<unsigned long long>(pixelFormat));
         return false;
@@ -1563,7 +1563,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
     if (!info.bpp)
     {
         CCLOG(
-            "cocos2d: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
+            "cocos: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
             "variant",
             static_cast<unsigned long long>(pixelFormat));
         return false;
@@ -1605,7 +1605,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:
             if (!Configuration::getInstance()->supportsPVRTC())
             {
-                CCLOG("cocos2d: Hardware PVR decoder not present. Using software decoder");
+                CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack             = true;
                 _mipmaps[i].len     = width * height * 4;
                 _mipmaps[i].address = (uint8_t*)malloc(width * height * 4);
@@ -1620,7 +1620,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR3TexturePixelFormat::PVRTC4BPP_RGBA:
             if (!Configuration::getInstance()->supportsPVRTC())
             {
-                CCLOG("cocos2d: Hardware PVR decoder not present. Using software decoder");
+                CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack             = true;
                 _mipmaps[i].len     = width * height * 4;
                 _mipmaps[i].address = (uint8_t*)malloc(width * height * 4);
@@ -1634,7 +1634,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR3TexturePixelFormat::ETC1:
             if (!Configuration::getInstance()->supportsETC1())
             {
-                CCLOG("cocos2d: Hardware ETC1 decoder not present. Using software decoder");
+                CCLOG("cocos: Hardware ETC1 decoder not present. Using software decoder");
                 const int bytePerPixel = 4;
                 _unpack                = true;
                 _mipmaps[i].len        = width * height * bytePerPixel;
@@ -1652,7 +1652,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         case PVR3TexturePixelFormat::BGRA8888:
             if (!Configuration::getInstance()->supportsBGRA8888())
             {
-                CCLOG("cocos2d: Image. BGRA8888 not supported on this device");
+                CCLOG("cocos: Image. BGRA8888 not supported on this device");
                 return false;
             }
         default:
@@ -1744,7 +1744,7 @@ bool Image::initWithETCData(uint8_t* data, ssize_t dataLen, bool ownData)
     }
     else
     {
-        CCLOG("cocos2d: Hardware ETC1 decoder not present. Using software decoder");
+        CCLOG("cocos: Hardware ETC1 decoder not present. Using software decoder");
 
         _dataLen = _width * _height * 4;
         _data    = static_cast<uint8_t*>(malloc(_dataLen));
@@ -1809,7 +1809,7 @@ bool Image::initWithETC2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         }
         else
         {
-            CCLOG("cocos2d: Hardware ETC2 decoder not present. Using software decoder");
+            CCLOG("cocos: Hardware ETC2 decoder not present. Using software decoder");
 
             // if device do not support ETC2, decode texture by software
             // etc2_decode_image always decode to RGBA8888
@@ -1857,7 +1857,7 @@ bool Image::initWithASTCData(uint8_t* data, ssize_t dataLen, bool ownData)
 
         if (block_x < 4 || block_y < 4)
         {
-            CCLOG("cocos2d: The ASTC block with and height should be >= 4");
+            CCLOG("cocos: The ASTC block with and height should be >= 4");
             break;
         }
 
@@ -1896,7 +1896,7 @@ bool Image::initWithASTCData(uint8_t* data, ssize_t dataLen, bool ownData)
         }
         else
         {
-            CCLOG("cocos2d: Hardware ASTC decoder not present. Using software decoder");
+            CCLOG("cocos: Hardware ASTC decoder not present. Using software decoder");
 
             _dataLen = _width * _height * 4;
             _data    = static_cast<uint8_t*>(malloc(_dataLen));
@@ -2007,7 +2007,7 @@ bool Image::initWithS3TCData(uint8_t* data, ssize_t dataLen, bool ownData)
         else
         {  // if it is not gles or device do not support S3TC, decode texture by software
 
-            CCLOG("cocos2d: Hardware S3TC decoder not present. Using software decoder");
+            CCLOG("cocos: Hardware S3TC decoder not present. Using software decoder");
 
             int bytePerPixel    = 4;
             unsigned int stride = width * bytePerPixel;
@@ -2102,7 +2102,7 @@ bool Image::initWithATITCData(uint8_t* data, ssize_t dataLen, bool ownData)
     else  // decompressed data length
     {     /* if it is not gles or device do not support ATITC, decode texture by software */
 
-        CCLOG("cocos2d: Hardware ATITC decoder not present. Using software decoder");
+        CCLOG("cocos: Hardware ATITC decoder not present. Using software decoder");
 
         _pixelFormat = backend::PixelFormat::RGBA8;
 
@@ -2230,7 +2230,7 @@ bool Image::saveToFile(std::string_view filename, bool isToRGB)
     if (isCompressed() || (_pixelFormat != backend::PixelFormat::RGB8 && _pixelFormat != backend::PixelFormat::RGBA8))
     {
         CCLOG(
-            "cocos2d: Image: saveToFile is only support for backend::PixelFormat::RGB8 or backend::PixelFormat::RGBA8 "
+            "cocos: Image: saveToFile is only support for backend::PixelFormat::RGB8 or backend::PixelFormat::RGBA8 "
             "uncompressed data for now");
         return false;
     }
@@ -2247,7 +2247,7 @@ bool Image::saveToFile(std::string_view filename, bool isToRGB)
     }
     else
     {
-        CCLOG("cocos2d: Image: saveToFile no support file extension(only .png or .jpg) for file: %s", filename.data());
+        CCLOG("cocos: Image: saveToFile no support file extension(only .png or .jpg) for file: %s", filename.data());
         return false;
     }
 }

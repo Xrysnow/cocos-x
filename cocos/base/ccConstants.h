@@ -27,7 +27,7 @@
 
 NS_CC_BEGIN
 
-namespace GLBlendConst
+namespace LegacyBlendFactor
 {
 const int ZERO                     = 0x0000;  // GL_ZERO;
 const int ONE                      = 0x0001;  // GL_ONE;
@@ -43,9 +43,9 @@ const int CONSTANT_ALPHA           = 0x8003;  // GL_CONSTANT_ALPHA;
 const int ONE_MINUS_CONSTANT_ALPHA = 0x8004;  // GL_ONE_MINUS_CONSTANT_ALPHA;
 const int SRC_ALPHA_SATURATE       = 0x0308;  // GL_SRC_ALPHA_SATURATE;
 const int BLEND_COLOR              = 0x8005;  // GL_BLEND_COLOR
-}  // namespace GLBlendConst
+}  // namespace LegacyBlendFactor
 
-namespace GLTexParamConst
+namespace LegacyTextureParameter
 {
 const int NEAREST                = 0x2600;  // GL_NEAREST;
 const int LINEAR                 = 0x2601;  // GL_LINEAR;
@@ -61,6 +61,9 @@ const int CLAMP                  = 0x2900;  // GL_CLAMP;
 const int REPEAT                 = 0x2901;  // GL_REPEAT;
 const int CLAMP_TO_EDGE          = 0x812F;  // GL_CLAMP_TO_EDGE
 const int MIRROR_REPEAT          = 0x8370;  // GL_MIRRORED_REPEAT
-}  // namespace GLTexParamConst
+}  // namespace LegacyTextureParameter
+
+namespace GLBlendConst = LegacyBlendFactor;
+namespace GLTexParamConst = LegacyTextureParameter;
 
 NS_CC_END

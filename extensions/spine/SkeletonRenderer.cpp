@@ -29,14 +29,14 @@
 
 #include <algorithm>
 #include <spine/Extension.h>
-#include <spine/spine-cocos2dx.h>
+#include <spine/spine-cocos.h>
 
 USING_NS_CC;
 
 namespace spine {
 
 	namespace {
-		Cocos2dTextureLoader textureLoader;
+		CocosTextureLoader textureLoader;
 
 		int computeTotalCoordCount(Skeleton &skeleton, int startSlotIndex, int endSlotIndex);
 		cc::Rect computeBoundingRect(const float *coords, int vertexCount);
@@ -150,7 +150,7 @@ namespace spine {
 
 	void SkeletonRenderer::initWithJsonFile(const std::string &skeletonDataFile, Atlas *atlas, float scale) {
 		_atlas = atlas;
-		_attachmentLoader = new (__FILE__, __LINE__) Cocos2dAtlasAttachmentLoader(_atlas);
+		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
 
 		SkeletonJson json(_attachmentLoader);
 		json.setScale(scale);
@@ -167,7 +167,7 @@ namespace spine {
 		_atlas = new (__FILE__, __LINE__) Atlas(atlasFile.c_str(), &textureLoader, true);
 		CCASSERT(_atlas, "Error reading atlas file.");
 
-		_attachmentLoader = new (__FILE__, __LINE__) Cocos2dAtlasAttachmentLoader(_atlas);
+		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
 
 		SkeletonJson json(_attachmentLoader);
 		json.setScale(scale);
@@ -183,7 +183,7 @@ namespace spine {
 
 	void SkeletonRenderer::initWithBinaryFile(const std::string &skeletonDataFile, Atlas *atlas, float scale) {
 		_atlas = atlas;
-		_attachmentLoader = new (__FILE__, __LINE__) Cocos2dAtlasAttachmentLoader(_atlas);
+		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
 
 		SkeletonBinary binary(_attachmentLoader);
 		binary.setScale(scale);
@@ -199,7 +199,7 @@ namespace spine {
 		_atlas = new (__FILE__, __LINE__) Atlas(atlasFile.c_str(), &textureLoader, true);
 		CCASSERT(_atlas, "Error reading atlas file.");
 
-		_attachmentLoader = new (__FILE__, __LINE__) Cocos2dAtlasAttachmentLoader(_atlas);
+		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
 
 		SkeletonBinary binary(_attachmentLoader);
 		binary.setScale(scale);
@@ -899,7 +899,7 @@ namespace spine {
 			float hSizeY = rect.size.height / 2;
 			Vec3 v3p(rect.origin.x + hSizeX, rect.origin.y + hSizeY, 0);
 			transform.transformPoint(&v3p);
-			Vec2 v2p = Camera::getVisitingCamera()->projectGL(v3p);
+			Vec2 v2p = Camera::getVisitingCamera()->projectToBottomLeft(v3p);
 
 			// convert content size to world coordinates
 			float wshw = std::max(fabsf(hSizeX * transform.m[0] + hSizeY * transform.m[4]), fabsf(hSizeX * transform.m[0] - hSizeY * transform.m[4]));

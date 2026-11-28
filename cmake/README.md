@@ -32,8 +32,8 @@ builds. Platform entry points, icons and build commands are documented in
 [`templates/README.md`](../templates/README.md).
 
 Gfx sources are compiled directly into the core target. The default
-`CC_BUILD_SHARED_LIBS=OFF` builds a static `cocos2d` library; set
-`CC_BUILD_SHARED_LIBS=ON` to build `cocos2d.dll`;
+`CC_BUILD_SHARED_LIBS=OFF` builds a static `cocos` library; set
+`CC_BUILD_SHARED_LIBS=ON` to build `cocos.dll`;
 Lua bindings and extensions remain static libraries. The shared mode currently
 supports Windows x64 with MSVC only. It does not change third-party library types.
 
@@ -48,8 +48,8 @@ cmake -S . -B build-shared-x64 -G "Visual Studio 18 2026" -A x64 `
 cmake --build build-shared-x64 --config Debug -- /m:1 /nr:false
 ```
 
-The core DLL is written to `build-shared-x64/bin/Debug/cocos2d.dll`, and its
-import library to `build-shared-x64/lib/Debug/cocos2d.lib`. Other static libraries
+The core DLL is written to `build-shared-x64/bin/Debug/cocos.dll`, and its
+import library to `build-shared-x64/lib/Debug/cocos.lib`. Other static libraries
 are in the same `lib/Debug` directory. Use `-DBUILD_LUA_LIBS=OFF` when Lua bindings
 are not needed. Preserve the selected feature switches when rebuilding.
 
@@ -63,10 +63,14 @@ consumers configured separately from the engine:
 ```cmake
 find_package(CocosX CONFIG REQUIRED)
 add_executable(example main.cpp)
-target_link_libraries(example PRIVATE CocosX::cocos2d)
+target_link_libraries(example PRIVATE CocosX::cocos)
 # For Lua and the enabled static extensions instead:
-# target_link_libraries(example PRIVATE CocosX::luacocos2d CocosX::extensions)
+# target_link_libraries(example PRIVATE CocosX::luacocos CocosX::extensions)
 ```
+
+The old link names `cocos2d` and `luacocos2d` are aliases in source builds.
+Build-tree packages provide the corresponding `CocosX::` aliases. Use the
+canonical targets and filenames in build and deployment commands.
 
 Configure the consumer with `-DCocosX_DIR=<absolute-engine-build-path>/CocosX`
 and build Debug with a matching x64 MSVC configuration. The package imports
@@ -81,4 +85,4 @@ Deploy every path in `CocosX_RUNTIME_DLLS` next to the executable. The
 runtime files, with destinations relative to the executable. OpenSSL uses
 `no-module`, so its default and legacy providers are built into `libcrypto`
 and require no separate provider files. Runtime DLL dependencies remain separate
-from `cocos2d.dll`.
+from `cocos.dll`.

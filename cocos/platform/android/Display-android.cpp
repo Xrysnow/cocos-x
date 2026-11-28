@@ -1,5 +1,5 @@
 #include "platform/DisplayInternal.h"
-#include "platform/android/GLViewImpl-android.h"
+#include "platform/android/RenderViewImpl-android.h"
 #include "platform/android/jni/JniHelper.h"
 #include "base/Director.h"
 #include <algorithm>
@@ -34,9 +34,9 @@ std::optional<DisplayInfo> read(Key key)
 }
 }
 namespace cc {
-std::optional<DisplayInfo> GLViewImpl::getCurrentDisplayInfo() const
+std::optional<DisplayInfo> RenderViewImpl::getCurrentDisplayInfo() const
 {
-    if (Director::getInstance()->getOpenGLView() != this) return {};
+    if (Director::getInstance()->getRenderView() != this) return {};
     auto binding = [] { return JniHelper::callStaticIntArrayMethod(display::host, "currentDisplayBinding"); };
     const auto before = binding();
     if (before.size() != 5 || before[0] < 0) return {};

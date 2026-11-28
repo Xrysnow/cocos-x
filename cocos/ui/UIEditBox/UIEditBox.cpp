@@ -26,7 +26,7 @@
 
 #include "base/RefPtr.h"
 #include "base/Director.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "ui/UIEditBox/UIEditBox.h"
 #include "ui/UIEditBox/UIEditBoxImpl.h"
 #include "ui/UIHelper.h"
@@ -828,7 +828,7 @@ void EditBox::onExit()
 
 void EditBox::updateKeyboardOcclusion(const std::optional<TextInputRect>& area, float duration)
 {
-    auto view = Director::getInstance()->getOpenGLView();
+    auto view = Director::getInstance()->getRenderView();
     if (!view || !_editBoxImpl || view->getScaleX() <= 0 || view->getScaleY() <= 0)
         return;
 

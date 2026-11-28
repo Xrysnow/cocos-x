@@ -15,7 +15,7 @@ seeds.
 
 =====================
 
-File: EAGLView.m
+File: CCRenderView.m
 Abstract: Convenience class that wraps the CAEAGLLayer from CoreAnimation into a
 UIView subclass.
 
@@ -60,14 +60,14 @@ APPLE HAS BEEN ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 Copyright (C) 2008 Apple Inc. All Rights Reserved.
 
 */
-#import "platform/ios/EAGLView-ios.h"
+#import "platform/ios/CCRenderView-ios.h"
 
 #import <QuartzCore/QuartzCore.h>
 
 #import "base/Director.h"
 #import "base/Touch.h"
 #import "platform/TextInputBackend.h"
-#import "platform/ios/GLViewImpl-ios.h"
+#import "platform/ios/RenderViewImpl-ios.h"
 #import "platform/ios/TextInput-ios.h"
 #import "renderer/backend/gfx/DeviceGFX.h"
 
@@ -75,14 +75,14 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 
 #define IOS_MAX_TOUCHES_COUNT 10
 
-@interface CCEAGLView ()
+@interface CCRenderView ()
 @property(nonatomic, readwrite, assign) BOOL isKeyboardShown;
 @property(nonatomic, copy) NSNotification* keyboardShowNotification;
 - (void)onUIKeyboardNotification:(NSNotification*)notification;
 - (void)setKeyboardOffset:(CGFloat)offset;
 @end
 
-@implementation CCEAGLView
+@implementation CCRenderView
 {
     cc::TextInputState _observedKeyboard;
     CGFloat _keyboardOffset;
@@ -215,7 +215,7 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 - (void)layoutSubviews
 {
     // Touching Director constructs it, but the renderer's DeviceGFX asserts unless
-    // GLViewImpl has created the gfx device first (before setOpenGLView).
+    // RenderViewImpl has created the gfx device first (before setRenderView).
     if (!cc::backend::DeviceGFX::isAvailable())
         return;
 
@@ -227,22 +227,22 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
     size_.width *= self.contentScaleFactor;
     size_.height *= self.contentScaleFactor;
 
-    auto glview = director->getOpenGLView();
-    if (glview)
+    auto renderView = director->getRenderView();
+    if (renderView)
     {
-        // Feed the real pixel size to GLViewImpl; it updates the frame size and
+        // Feed the real pixel size to RenderViewImpl; it updates the frame size and
         // notifies the gfx renderer, which resizes its swapchain at beginFrame.
-        static_cast<cc::GLViewImpl*>(glview)->updateLayoutSize(size_.width, size_.height);
+        static_cast<cc::RenderViewImpl*>(renderView)->updateLayoutSize(size_.width, size_.height);
     }
 
     // Avoid flicker. Issue #350
-    if (glview && [NSThread isMainThread])
+    if (renderView && [NSThread isMainThread])
     {
         director->drawScene();
     }
 }
 
-#pragma mark CCEAGLView - Point conversion
+#pragma mark CCRenderView - Point conversion
 
 - (CGPoint)convertPointFromViewToSurface:(CGPoint)point
 {
@@ -269,10 +269,10 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
 }
 
 // Pass the touches to the superview
-#pragma mark CCEAGLView - Touch Delegate
+#pragma mark CCRenderView - Touch Delegate
 - (void)touchesBegan:(NSSet*)touches withEvent:(UIEvent*)event
 {
-    const auto view = cc::Director::getInstance()->getOpenGLView();
+    const auto view = cc::Director::getInstance()->getRenderView();
     if (self.isKeyboardShown && view && view->getTextInputService().focus().native)
         [self closeKeyboardOpenedByEditBox];
 
@@ -295,8 +295,8 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
         ++i;
     }
 
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    glView->handleTouchesBegin(i, (intptr_t*)ids, xs, ys);
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    renderView->handleTouchesBegin(i, (intptr_t*)ids, xs, ys);
 }
 
 - (void)touchesMoved:(NSSet*)touches withEvent:(UIEvent*)event
@@ -330,8 +330,8 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
         ++i;
     }
 
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    glView->handleTouchesMove(i, (intptr_t*)ids, xs, ys, fs, ms);
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    renderView->handleTouchesMove(i, (intptr_t*)ids, xs, ys, fs, ms);
 }
 
 - (void)touchesEnded:(NSSet*)touches withEvent:(UIEvent*)event
@@ -355,8 +355,8 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
         ++i;
     }
 
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    glView->handleTouchesEnd(i, (intptr_t*)ids, xs, ys);
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    renderView->handleTouchesEnd(i, (intptr_t*)ids, xs, ys);
 }
 
 - (void)touchesCancelled:(NSSet*)touches withEvent:(UIEvent*)event
@@ -380,8 +380,8 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
         ++i;
     }
 
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    glView->handleTouchesCancel(i, (intptr_t*)ids, xs, ys);
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    renderView->handleTouchesCancel(i, (intptr_t*)ids, xs, ys);
 }
 
 - (void)doAnimationWhenKeyboardMoveWithDuration:(float)duration distance:(float)dis
@@ -391,13 +391,13 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
     [UIView setAnimationDuration:duration];
     [UIView setAnimationBeginsFromCurrentState:YES];
 
-    // NSLog(@"[animation] dis = %f, scale = %f \n", dis, cc::GLView::getInstance()->getScaleY());
+    // NSLog(@"[animation] dis = %f, scale = %f \n", dis, cc::RenderView::getInstance()->getScaleY());
 
     if (dis < 0.0f)
         dis = 0.0f;
 
-    auto glView = cc::Director::getInstance()->getOpenGLView();
-    dis *= glView->getScaleY();
+    auto renderView = cc::Director::getInstance()->getRenderView();
+    dis *= renderView->getScaleY();
 
     dis /= self.contentScaleFactor;
 
@@ -472,8 +472,8 @@ Copyright (C) 2008 Apple Inc. All Rights Reserved.
     }
     if (!cc::backend::DeviceGFX::isAvailable())
         return;
-    const auto view = cc::Director::getInstance()->getOpenGLView();
-    if (!view || view->getEAGLView() != self)
+    const auto view = cc::Director::getInstance()->getRenderView();
+    if (!view || view->getNativeView() != self)
         return;
     auto& service = view->getTextInputService();
     const auto focus = service.focus();

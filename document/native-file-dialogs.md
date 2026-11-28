@@ -126,7 +126,7 @@ The service copies the source into an app-owned temporary file before showing th
 
 ## Request lifetime, cancellation and write outcomes
 
-Submit and cancel on the engine thread. With the default parent, the service binds the request to the Director's current `GLView` at submission. A C++ host with a second window can use `DialogParent::registerView(view)`, set `options.parent`, and call `invalidate()` before closing that window.
+Submit and cancel on the engine thread. With the default parent, the service binds the request to the Director's current `RenderView` at submission. A C++ host with a second window can use `DialogParent::registerView(view)`, set `options.parent`, and call `invalidate()` before closing that window.
 
 An immediate rejection returns an empty `DialogSubmission::request` and an error, or `nil, error` in Lua. An accepted request delivers one terminal callback on a later engine frame while the engine session and callback context remain alive. Check the callback even when submission succeeded. Picker availability, a busy window and many option errors are reported there. Dropping the request handle leaves the operation running. Session shutdown discards late callbacks.
 

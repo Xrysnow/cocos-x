@@ -1,11 +1,10 @@
 /****************************************************************************
-Copyright (c) 2008-2010 Ricardo Quesada
 Copyright (c) 2010-2012 cocos2d-x.org
-Copyright (c) 2011      Zynga Inc.
 Copyright (c) 2013-2016 Chukong Technologies Inc.
 Copyright (c) 2017-2018 Xiamen Yaji Software Co., Ltd.
+Copyright (c) 2019-present Axmol Engine contributors (see AUTHORS.md).
 
-http://www.cocos2d-x.org
+https://axmol.dev/
 
 Permission is hereby granted, free of charge, to any person obtaining a copy
 of this software and associated documentation files (the "Software"), to deal
@@ -25,15 +24,44 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
+#pragma once
 
-#include "platform/PlatformMacros.h"
+#include "base/Ref.h"
+#include "math/Math.h"
+#include "platform/RenderView.h"
 
 NS_CC_BEGIN
 
-CC_DLL const char* cocos2dVersion()
+class CC_DLL RenderViewImpl : public RenderView
 {
-    return "cocos-x-4.0";
-}
+public:
+    // static function
+    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewname);
+    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor = 1.0f, bool resizable = false);
+    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
+
+    bool isRenderReady() override;
+    void end() override;
+    void swapBuffers() override;
+    virtual Rect getSafeAreaRect() const override;
+
+    // Engine-thread query of B2's physical Surface size, zero while detached.
+    std::optional<DisplayInfo> getCurrentDisplayInfo() const override;
+    Size getNativeSurfaceSize() const;
+
+    void attachTextInputWindow();
+    void detachTextInputWindow();
+
+    void queueOperation(void (*op)(void*), void* param);
+
+protected:
+    RenderViewImpl();
+    virtual ~RenderViewImpl();
+
+    bool initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor, bool resizable = false);
+    bool initWithFullScreen(std::string_view viewName);
+};
+
+using GLViewImpl = RenderViewImpl;
 
 NS_CC_END
-

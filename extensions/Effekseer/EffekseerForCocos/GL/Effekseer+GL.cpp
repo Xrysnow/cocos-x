@@ -1,4 +1,4 @@
-#include "../EffekseerForCocos2d-x.h"
+#include "../EffekseerForCocos.h"
 #ifndef CC_USE_METAL
 
 #include "../../EffekseerRendererCommon/ModelLoader.h"

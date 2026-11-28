@@ -415,7 +415,7 @@ void CCSlot::_updateBlendMode()
         switch (_blendMode)
         {
         case BlendMode::Normal:
-            // spriteDisplay->setBlendFunc(cocos2d::BlendFunc::DISABLE);
+            // spriteDisplay->setBlendFunc(cc::BlendFunc::DISABLE);
             break;
 
         case BlendMode::Add:

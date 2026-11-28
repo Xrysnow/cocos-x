@@ -35,7 +35,7 @@ THE SOFTWARE.
 
 NS_CC_BEGIN
 
-extern const char* cocos2dVersion();
+extern const char* cocosVersion();
 
 Configuration* Configuration::s_sharedConfiguration = nullptr;
 
@@ -66,24 +66,24 @@ Configuration::Configuration()
 
 bool Configuration::init()
 {
-	_valueDict["cocos2d.x.version"] = Value(cocos2dVersion());
+	_valueDict["cocos.version"] = Value(cocosVersion());
 
 #if CC_ENABLE_PROFILERS
-	_valueDict["cocos2d.x.compiled_with_profiler"] = Value(true);
+	_valueDict["cocos.compiled_with_profiler"] = Value(true);
 #else
-	_valueDict["cocos2d.x.compiled_with_profiler"] = Value(false);
+	_valueDict["cocos.compiled_with_profiler"] = Value(false);
 #endif
 
 #if CC_ENABLE_GL_STATE_CACHE == 0
-	_valueDict["cocos2d.x.compiled_with_gl_state_cache"] = Value(false);
+	_valueDict["cocos.compiled_with_gl_state_cache"] = Value(false);
 #else
-    _valueDict["cocos2d.x.compiled_with_gl_state_cache"] = Value(true);
+    _valueDict["cocos.compiled_with_gl_state_cache"] = Value(true);
 #endif
 
 #if CC_DEBUG
-	_valueDict["cocos2d.x.build_type"] = Value("DEBUG");
+	_valueDict["cocos.build_type"] = Value("DEBUG");
 #else
-    _valueDict["cocos2d.x.build_type"] = Value("RELEASE");
+    _valueDict["cocos.build_type"] = Value("RELEASE");
 #endif
 
     return true;
@@ -99,13 +99,13 @@ std::string Configuration::getInfo() const
     // And Dump some warnings as well
 #if CC_ENABLE_PROFILERS
     CCLOG(
-        "cocos2d: **** WARNING **** CC_ENABLE_PROFILERS is defined. Disable it when you finish profiling (from "
+        "cocos: **** WARNING **** CC_ENABLE_PROFILERS is defined. Disable it when you finish profiling (from "
         "ccConfig.h)\n");
 #endif
 
 #if CC_ENABLE_GL_STATE_CACHE == 0
     CCLOG(
-        "cocos2d: **** WARNING **** CC_ENABLE_GL_STATE_CACHE is disabled. To improve performance, enable it (from "
+        "cocos: **** WARNING **** CC_ENABLE_GL_STATE_CACHE is disabled. To improve performance, enable it (from "
         "ccConfig.h)\n");
 #endif
 
@@ -382,25 +382,25 @@ void Configuration::loadConfigFile(std::string_view filename)
     }
 
     // light info
-    std::string name = "cocos2d.x.3d.max_dir_light_in_shader";
+    std::string name = "cocos.3d.max_dir_light_in_shader";
     if (_valueDict.find(name) != _valueDict.end())
         _maxDirLightInShader = _valueDict[name].asInt();
     else
         _valueDict[name] = Value(_maxDirLightInShader);
 
-    name = "cocos2d.x.3d.max_point_light_in_shader";
+    name = "cocos.3d.max_point_light_in_shader";
     if (_valueDict.find(name) != _valueDict.end())
         _maxPointLightInShader = _valueDict[name].asInt();
     else
         _valueDict[name] = Value(_maxPointLightInShader);
 
-    name = "cocos2d.x.3d.max_spot_light_in_shader";
+    name = "cocos.3d.max_spot_light_in_shader";
     if (_valueDict.find(name) != _valueDict.end())
         _maxSpotLightInShader = _valueDict[name].asInt();
     else
         _valueDict[name] = Value(_maxSpotLightInShader);
 
-    name = "cocos2d.x.3d.animate_quality";
+    name = "cocos.3d.animate_quality";
     if (_valueDict.find(name) != _valueDict.end())
         _animate3DQuality = (Animate3DQuality)_valueDict[name].asInt();
     else

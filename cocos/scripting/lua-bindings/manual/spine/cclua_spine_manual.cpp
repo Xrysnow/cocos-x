@@ -25,7 +25,7 @@
 #include "scripting/lua-bindings/manual/spine/cclua_spine_manual.hpp"
 #include "scripting/lua-bindings/auto/cclua_spine_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
-#include "spine/spine-cocos2dx.h"
+#include "spine/spine-cocos.h"
 #include <cmath>
 #include <limits>
 #include <utility>

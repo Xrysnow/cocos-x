@@ -3,14 +3,14 @@
 #include "io/core/Document.h"
 
 namespace cc {
-class GLView;
+class RenderView;
 /** Generation token identifying a native window that can own a picker. */
 class CC_DLL DialogParent {
 public:
     /** Resolve the current Director view as the picker parent. */
     static DialogParent current();
     /** Register a host-owned view on the engine thread. Invalidate its token before closing the window. */
-    static DialogParent registerView(GLView* view);
+    static DialogParent registerView(RenderView* view);
     /** Retire this parent token and notify pending requests that the window closed. */
     void invalidate() const;
     /** Test whether the token carries a window generation. */

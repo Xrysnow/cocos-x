@@ -189,12 +189,12 @@ function(cocos_configure_base target)
         set(base_job_backend job-system-taskflow)
         set(base_use_taskflow 1)
         target_include_directories(${target} PUBLIC
-            ${COCOS2DX_ROOT_PATH}/external/taskflow)
+            ${COCOS_ROOT_PATH}/external/taskflow)
     elseif(USE_JOB_SYSTEM_TBB)
         set(base_job_backend job-system-tbb)
         set(base_use_tbb 1)
         target_include_directories(${target} PUBLIC
-            ${COCOS2DX_ROOT_PATH}/external/tbb/include)
+            ${COCOS_ROOT_PATH}/external/tbb/include)
     else()
         set(base_job_backend job-system-dummy)
     endif()
@@ -207,7 +207,7 @@ function(cocos_configure_base target)
         CC_USE_JOB_SYSTEM_TASKFLOW=${base_use_taskflow}
         CC_USE_JOB_SYSTEM_TBB=${base_use_tbb}
     )
-    # These files must not import cocos2d.h's host/platform macros through the PCH.
+    # These files must not import cocos.h's host/platform macros through the PCH.
     set_source_files_properties(${COCOS_BASE_STANDALONE_SRC} ${base_job_src}
         TARGET_DIRECTORY ${target} PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endfunction()

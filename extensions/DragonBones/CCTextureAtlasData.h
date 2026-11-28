@@ -24,7 +24,7 @@
 #define DRAGONBONES_CC_TEXTUREATLAS_DATA_H
 
 #include "DragonBonesHeaders.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 DRAGONBONES_NAMESPACE_BEGIN
 /**

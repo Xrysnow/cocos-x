@@ -1,6 +1,6 @@
 #include "cclua_base_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 #include "2d/ProtectedNode.h"
 #include "base/AsyncTaskPool.h"
 #include "scripting/lua-bindings/manual/ComponentLua.h"
@@ -1996,7 +1996,7 @@ int luaReg_Core_ccDisplay(lua_State* lua_S)
 	return 0;
 }
 
-extern int luaReg_Core_ccGLView(lua_State* lua_S);
+extern int luaReg_Core_ccRenderView(lua_State* lua_S);
 extern int luaReg_Core_ccDirector(lua_State* lua_S);
 extern int luaReg_Core_ccTimer(lua_State* lua_S);
 extern int luaReg_Core_ccScheduler(lua_State* lua_S);
@@ -2238,7 +2238,7 @@ extern int luaReg_Core_ccRenderer(lua_State* lua_S);
 extern int luaReg_Core_ccTextureCache(lua_State* lua_S);
 extern int luaReg_Core_ccDevice(lua_State* lua_S);
 extern int luaReg_Core_ccApplication(lua_State* lua_S);
-extern int luaReg_Core_ccGLViewImpl(lua_State* lua_S);
+extern int luaReg_Core_ccRenderViewImpl(lua_State* lua_S);
 extern int luaReg_Core_ccAnimationCache(lua_State* lua_S);
 extern int luaReg_Core_ccSpriteBatchNode(lua_State* lua_S);
 extern int luaReg_Core_ccParallaxNode(lua_State* lua_S);
@@ -2273,7 +2273,7 @@ int register_all_cc_base(lua_State* lua_S)
 	luaReg_Core_ccNode(lua_S);
 	luaReg_Core_ccScene(lua_S);
 	luaReg_Core_ccDisplay(lua_S);
-	luaReg_Core_ccGLView(lua_S);
+	luaReg_Core_ccRenderView(lua_S);
 	luaReg_Core_ccDirector(lua_S);
 	luaReg_Core_ccTimer(lua_S);
 	luaReg_Core_ccScheduler(lua_S);
@@ -2515,7 +2515,7 @@ int register_all_cc_base(lua_State* lua_S)
 	luaReg_Core_ccTextureCache(lua_S);
 	luaReg_Core_ccDevice(lua_S);
 	luaReg_Core_ccApplication(lua_S);
-	luaReg_Core_ccGLViewImpl(lua_S);
+	luaReg_Core_ccRenderViewImpl(lua_S);
 	luaReg_Core_ccAnimationCache(lua_S);
 	luaReg_Core_ccSpriteBatchNode(lua_S);
 	luaReg_Core_ccParallaxNode(lua_S);

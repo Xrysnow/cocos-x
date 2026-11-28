@@ -2,7 +2,7 @@
 #include "base/ccConfig.h"
 #if CC_USE_PHYSICS
 #include "lua_conversion/lua_conversion.hpp"
-#include "cocos2d.h"
+#include "cocos.h"
 
 int lua_cc_PhysicsShape_calculateDefaultMoment(lua_State* lua_S)
 {

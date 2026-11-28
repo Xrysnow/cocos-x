@@ -40,13 +40,13 @@ message(STATUS "CMAKE_GENERATOR: ${CMAKE_GENERATOR}")
 # custom target property for lua/js link
 define_property(TARGET
     PROPERTY CC_JS_DEPEND
-    BRIEF_DOCS "cocos2d js depend libs"
-    FULL_DOCS "use to save depend libs of cocos2d js project"
+    BRIEF_DOCS "cocos js depend libs"
+    FULL_DOCS "use to save depend libs of cocos js project"
 ) 
 define_property(TARGET
     PROPERTY CC_LUA_DEPEND
-    BRIEF_DOCS "cocos2d lua depend libs"
-    FULL_DOCS "use to save depend libs of cocos2d lua project"
+    BRIEF_DOCS "cocos lua depend libs"
+    FULL_DOCS "use to save depend libs of cocos lua project"
 ) 
 
 # check c++ standard
@@ -71,7 +71,7 @@ if(WINDOWS)
 endif()
 
 # Set macro definitions for special platforms
-function(use_cocos2dx_compile_define target)
+function(use_cocos_compile_define target)
     target_compile_definitions(${target} PUBLIC $<$<CONFIG:Debug>:CC_DEBUG=1>)
     if(APPLE)
         target_compile_definitions(${target} PUBLIC __APPLE__)
@@ -130,7 +130,7 @@ function(use_cocos2dx_compile_define target)
 endfunction()
 
  # Set compiler options
-function(use_cocos2dx_compile_options target)
+function(use_cocos_compile_options target)
     if(MSVC)
         target_compile_options(${target}
             PUBLIC /MP

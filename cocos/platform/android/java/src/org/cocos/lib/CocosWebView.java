@@ -41,7 +41,7 @@ public class CocosWebView extends WebView {
 
     private int mViewTag;
     private String mJSScheme;
-    private CocosGLSurfaceView mRenderView;
+    private CocosRenderSurfaceView mRenderView;
     private volatile long mBinding;
 
     public CocosWebView(Context context) {
@@ -78,13 +78,13 @@ public class CocosWebView extends WebView {
         this.mJSScheme = scheme != null ? scheme : "";
     }
 
-    void bindRenderView(CocosGLSurfaceView view) {
+    void bindRenderView(CocosRenderSurfaceView view) {
         mBinding++;
         mRenderView = view;
     }
 
     private void queueCallback(Runnable callback) {
-        final CocosGLSurfaceView view = mRenderView;
+        final CocosRenderSurfaceView view = mRenderView;
         final long binding = mBinding;
         if (view == null || !view.isCurrentHost()) return;
         view.queueEvent(() -> {
@@ -99,7 +99,7 @@ public class CocosWebView extends WebView {
     class CocosWebViewClient extends WebViewClient {
         @Override
         public boolean shouldOverrideUrlLoading(WebView view, final String urlString) {
-            final CocosGLSurfaceView renderView = mRenderView;
+            final CocosRenderSurfaceView renderView = mRenderView;
             if (renderView == null || !renderView.isCurrentHost()) return true;
 
             try {

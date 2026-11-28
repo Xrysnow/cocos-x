@@ -25,9 +25,9 @@
  ****************************************************************************/
 #import <UIKit/UIKit.h>
 
-#include "platform/ios/EAGLView-ios.h"
+#include "platform/ios/CCRenderView-ios.h"
 #include "platform/ios/DirectorCaller-ios.h"
-#include "platform/ios/GLViewImpl-ios.h"
+#include "platform/ios/RenderViewImpl-ios.h"
 #include "platform/ios/TextInput-ios.h"
 #include "platform/TextInputBackend.h"
 #include "base/Touch.h"
@@ -41,23 +41,23 @@
 
 NS_CC_BEGIN
 
-void* GLViewImpl::_pixelFormat      = kEAGLColorFormatRGB565;
-int GLViewImpl::_depthFormat        = GL_DEPTH_COMPONENT16;
-int GLViewImpl::_multisamplingCount = 0;
+void* RenderViewImpl::_pixelFormat      = kEAGLColorFormatRGB565;
+int RenderViewImpl::_depthFormat        = GL_DEPTH_COMPONENT16;
+int RenderViewImpl::_multisamplingCount = 0;
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithEAGLView(void* eaglView)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithNativeView(void* nativeView)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
-    if (ret->initWithEAGLView(eaglView))
+    cc::IntrusivePtr ret{new RenderViewImpl};
+    if (ret->initWithNativeView(nativeView))
     {
         return ret;
     }
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret->initWithFullScreen(viewName))
     {
         return ret;
@@ -65,9 +65,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::create(std::string_view viewName)
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
 {
-    cc::IntrusivePtr ret{new GLViewImpl};
+    cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret->initWithRect(viewName, rect, frameZoomFactor))
     {
         return ret;
@@ -75,9 +75,9 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithRect(std::string_view viewNam
     return nullptr;
 }
 
-cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
 {
-    cc::IntrusivePtr ret{new GLViewImpl()};
+    cc::IntrusivePtr ret{new RenderViewImpl()};
     if (ret->initWithFullScreen(viewName))
     {
         return ret;
@@ -85,15 +85,15 @@ cc::IntrusivePtr<GLViewImpl> GLViewImpl::createWithFullScreen(std::string_view v
     return nullptr;
 }
 
-void GLViewImpl::convertAttrs()
+void RenderViewImpl::convertAttrs()
 {
-    if (_glContextAttrs.redBits == 8 && _glContextAttrs.greenBits == 8 && _glContextAttrs.blueBits == 8 &&
-        _glContextAttrs.alphaBits == 8)
+    if (_renderViewAttributes.redBits == 8 && _renderViewAttributes.greenBits == 8 && _renderViewAttributes.blueBits == 8 &&
+        _renderViewAttributes.alphaBits == 8)
     {
         _pixelFormat = kEAGLColorFormatRGBA8;
     }
-    else if (_glContextAttrs.redBits == 5 && _glContextAttrs.greenBits == 6 && _glContextAttrs.blueBits == 5 &&
-             _glContextAttrs.alphaBits == 0)
+    else if (_renderViewAttributes.redBits == 5 && _renderViewAttributes.greenBits == 6 && _renderViewAttributes.blueBits == 5 &&
+             _renderViewAttributes.alphaBits == 0)
     {
         _pixelFormat = kEAGLColorFormatRGB565;
     }
@@ -102,11 +102,11 @@ void GLViewImpl::convertAttrs()
         CCASSERT(0, "Unsupported render buffer pixel format. Using default");
     }
 
-    if (_glContextAttrs.depthBits == 24 && _glContextAttrs.stencilBits == 8)
+    if (_renderViewAttributes.depthBits == 24 && _renderViewAttributes.stencilBits == 8)
     {
         _depthFormat = GL_DEPTH24_STENCIL8_OES;
     }
-    else if (_glContextAttrs.depthBits == 0 && _glContextAttrs.stencilBits == 0)
+    else if (_renderViewAttributes.depthBits == 0 && _renderViewAttributes.stencilBits == 0)
     {
         _depthFormat = 0;
     }
@@ -115,46 +115,46 @@ void GLViewImpl::convertAttrs()
         CCASSERT(0, "Unsupported format for depth and stencil buffers. Using default");
     }
 
-    _multisamplingCount = _glContextAttrs.multisamplingCount;
+    _multisamplingCount = _renderViewAttributes.multisamplingCount;
 }
 
-GLViewImpl::GLViewImpl() {}
+RenderViewImpl::RenderViewImpl() {}
 
-GLViewImpl::~GLViewImpl()
+RenderViewImpl::~RenderViewImpl()
 {
     detachTextInput();
     // Safeguard for destruction without end(): release the gfx swapchains while the
     // gfx device still exists, before the native view's CAMetalLayer goes away.
     backend::DeviceGFX::shutdownSurface();
-    // CCEAGLView *glView = (CCEAGLView*) _eaglView;
-    //[glView release];
+    // CCRenderView *renderView = (CCRenderView*) _nativeView;
+    //[renderView release];
 }
 
-bool GLViewImpl::initWithEAGLView(void* eaglView)
+bool RenderViewImpl::initWithNativeView(void* nativeView)
 {
-    CCEAGLView* glView = (CCEAGLView*)eaglView;
+    CCRenderView* renderView = (CCRenderView*)nativeView;
 
-    if (!setupGfxSurface(eaglView))
+    if (!setupGfxSurface(nativeView))
         return false;
 
-    _eaglView = eaglView;
+    _nativeView = nativeView;
 
-    _screenSize.width = _designResolutionSize.width = [glView getWidth];
-    _screenSize.height = _designResolutionSize.height = [glView getHeight];
+    _screenSize.width = _designResolutionSize.width = [renderView getWidth];
+    _screenSize.height = _designResolutionSize.height = [renderView getHeight];
     attachTextInput();
-    //    _scaleX = _scaleY = [glView contentScaleFactor];
+    //    _scaleX = _scaleY = [renderView contentScaleFactor];
 
     return true;
 }
 
-bool GLViewImpl::setupGfxSurface(void* eaglView)
+bool RenderViewImpl::setupGfxSurface(void* nativeView)
 {
-    auto glView = (CCEAGLView*)eaglView;
-    if (!glView)
+    auto renderView = (CCRenderView*)nativeView;
+    if (!renderView)
         return false;
 
     // The renderer's DeviceGFX singleton asserts unless a gfx device already exists;
-    // create it here, before Director::setOpenGLView runs Renderer::init.
+    // create it here, before Director::setRenderView runs Renderer::init.
     if (!cc::gfx::Device::getInstance())
     {
         const auto& cfgMT = Configuration::getInstance()->getValue("GFXMultithreaded");
@@ -165,12 +165,12 @@ bool GLViewImpl::setupGfxSurface(void* eaglView)
         const auto device = cc::gfx::DeviceManager::create(info, cc::gfx::API::METAL);
         if (!device)
         {
-            CC_LOG_ERROR("iOS GLViewImpl: failed to create a gfx Metal device");
+            CC_LOG_ERROR("iOS RenderViewImpl: failed to create a gfx Metal device");
             return false;
         }
         if (device->getGfxAPI() != cc::gfx::API::METAL)
         {
-            CC_LOG_ERROR("iOS GLViewImpl: Metal device creation fell back to unsupported API %d",
+            CC_LOG_ERROR("iOS RenderViewImpl: Metal device creation fell back to unsupported API %d",
                 static_cast<int>(device->getGfxAPI()));
             // No renderer adapter or swapchain exists yet; destroy the rejected gfx device first.
             device->destroy();
@@ -179,27 +179,27 @@ bool GLViewImpl::setupGfxSurface(void* eaglView)
         }
     }
 
-    const auto width  = (uint32_t)[glView getWidth];
-    const auto height = (uint32_t)[glView getHeight];
+    const auto width  = (uint32_t)[renderView getWidth];
+    const auto height = (uint32_t)[renderView getHeight];
     if (!width || !height)
     {
-        CC_LOG_ERROR("iOS GLViewImpl: invalid surface size %ux%u", width, height);
+        CC_LOG_ERROR("iOS RenderViewImpl: invalid surface size %ux%u", width, height);
         return false;
     }
 
     // gfx Metal on iOS adopts the CAMetalLayer of the given UIView when the renderer
     // creates the swapchain; the default attachments stay owned by the gfx swapchain.
-    backend::DeviceGFX::setSwapchainInfo(eaglView, _glContextAttrs.vsync, width, height);
-    CC_LOG_INFO("iOS Metal surface: view %p, framebuffer %ux%u, VSync %s", eaglView, width, height,
-        _glContextAttrs.vsync ? "on" : "off");
+    backend::DeviceGFX::setSwapchainInfo(nativeView, _renderViewAttributes.vsync, width, height);
+    CC_LOG_INFO("iOS Metal surface: view %p, framebuffer %ux%u, VSync %s", nativeView, width, height,
+        _renderViewAttributes.vsync ? "on" : "off");
     return true;
 }
 
-bool GLViewImpl::initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
+bool RenderViewImpl::initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
 {
     CGRect r = CGRectMake(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
     convertAttrs();
-    CCEAGLView* eaglView = [CCEAGLView viewWithFrame:r
+    CCRenderView* nativeView = [CCRenderView viewWithFrame:r
                                          pixelFormat:(NSString*)_pixelFormat
                                          depthFormat:_depthFormat
                                   preserveBackbuffer:NO
@@ -209,23 +209,23 @@ bool GLViewImpl::initWithRect(std::string_view viewName, const Rect& rect, float
 
     // Not available on tvOS
 #if !defined(CC_TARGET_OS_TVOS)
-    [eaglView setMultipleTouchEnabled:YES];
+    [nativeView setMultipleTouchEnabled:YES];
 #endif
 
-    if (!setupGfxSurface(eaglView))
+    if (!setupGfxSurface(nativeView))
         return false;
 
-    _screenSize.width = _designResolutionSize.width = [eaglView getWidth];
-    _screenSize.height = _designResolutionSize.height = [eaglView getHeight];
-    //    _scaleX = _scaleY = [eaglView contentScaleFactor];
+    _screenSize.width = _designResolutionSize.width = [nativeView getWidth];
+    _screenSize.height = _designResolutionSize.height = [nativeView getHeight];
+    //    _scaleX = _scaleY = [nativeView contentScaleFactor];
 
-    _eaglView = eaglView;
+    _nativeView = nativeView;
     attachTextInput();
 
     return true;
 }
 
-bool GLViewImpl::initWithFullScreen(std::string_view viewName)
+bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
 {
     CGRect rect = [[UIScreen mainScreen] bounds];
     Rect r;
@@ -237,34 +237,34 @@ bool GLViewImpl::initWithFullScreen(std::string_view viewName)
     return initWithRect(viewName, r, 1);
 }
 
-bool GLViewImpl::isOpenGLReady()
+bool RenderViewImpl::isRenderReady()
 {
-    return _eaglView != nullptr;
+    return _nativeView != nullptr;
 }
 
-bool GLViewImpl::setContentScaleFactor(float contentScaleFactor)
+bool RenderViewImpl::setContentScaleFactor(float contentScaleFactor)
 {
     CC_ASSERT(_resolutionPolicy == ResolutionPolicy::UNKNOWN);  // cannot enable retina mode
     _scaleX = _scaleY = contentScaleFactor;
 
-    CCEAGLView* eaglView = (CCEAGLView*)_eaglView;
-    [eaglView setNeedsLayout];
+    CCRenderView* nativeView = (CCRenderView*)_nativeView;
+    [nativeView setNeedsLayout];
 
     return true;
 }
 
-float GLViewImpl::getContentScaleFactor() const
+float RenderViewImpl::getContentScaleFactor() const
 {
-    CCEAGLView* eaglView = (CCEAGLView*)_eaglView;
+    CCRenderView* nativeView = (CCRenderView*)_nativeView;
 
-    float scaleFactor = [eaglView contentScaleFactor];
+    float scaleFactor = [nativeView contentScaleFactor];
 
-    //    CCASSERT(scaleFactor == _scaleX == _scaleY, "Logic error in GLView::getContentScaleFactor");
+    //    CCASSERT(scaleFactor == _scaleX == _scaleY, "Logic error in RenderView::getContentScaleFactor");
 
     return scaleFactor;
 }
 
-void GLViewImpl::end()
+void RenderViewImpl::end()
 {
     [CCDirectorCaller destroy];
     detachTextInput();
@@ -273,20 +273,20 @@ void GLViewImpl::end()
     // view goes away; the gfx device itself is destroyed by Director teardown.
     backend::DeviceGFX::shutdownSurface();
 
-    // destroy EAGLView
-    CCEAGLView* eaglView = (CCEAGLView*)_eaglView;
+    // destroy CCRenderView
+    CCRenderView* nativeView = (CCRenderView*)_nativeView;
 
-    [eaglView removeFromSuperview];
-    //[eaglView release];
+    [nativeView removeFromSuperview];
+    //[nativeView release];
     release();
 }
 
-void GLViewImpl::swapBuffers()
+void RenderViewImpl::swapBuffers()
 {
     // gfx presents through its own swapchain; the Director per-frame call stays a no-op.
 }
 
-void GLViewImpl::updateLayoutSize(float width, float height)
+void RenderViewImpl::updateLayoutSize(float width, float height)
 {
     if (_screenSize.width == width && _screenSize.height == height)
         return;
@@ -297,17 +297,17 @@ void GLViewImpl::updateLayoutSize(float width, float height)
     auto director = Director::getInstance();
     director->setViewport();
     // The gfx CommandBuffer listens for this event and resizes its swapchain at beginFrame.
-    director->getEventDispatcher()->dispatchCustomEvent("glview_window_resized", nullptr);
+    director->getEventDispatcher()->dispatchCustomEvent("renderview_window_resized", nullptr);
 }
 
-void GLViewImpl::attachTextInput()
+void RenderViewImpl::attachTextInput()
 {
-    auto backend = createIOSTextInputBackend(_eaglView);
+    auto backend = createIOSTextInputBackend(_nativeView);
     if (!backend)
         return;
     setTextInputWindow(getTextInputService().registerWindow(std::move(backend), true, [this](const TextInputArea& area) {
         auto windowArea = textInputAreaToWindow(area);
-        auto host = (CCEAGLView*)_eaglView;
+        auto host = (CCRenderView*)_nativeView;
         const auto frameSize = getFrameSize();
         if (!windowArea || frameSize.width <= 0 || frameSize.height <= 0 || CGRectIsEmpty(host.bounds))
             return std::optional<TextInputArea>{};
@@ -326,7 +326,7 @@ void GLViewImpl::attachTextInput()
     }));
 }
 
-void GLViewImpl::detachTextInput()
+void RenderViewImpl::detachTextInput()
 {
     const auto id = getTextInputWindow();
     if (!id)
@@ -335,9 +335,9 @@ void GLViewImpl::detachTextInput()
     getTextInputService().unregisterWindow(id);
 }
 
-Rect GLViewImpl::getSafeAreaRect() const
+Rect RenderViewImpl::getSafeAreaRect() const
 {
-    CCEAGLView* eaglView = (CCEAGLView*)_eaglView;
+    CCRenderView* nativeView = (CCRenderView*)_nativeView;
 
 #if __IPHONE_OS_VERSION_MAX_ALLOWED >= 110000
     float version = [[UIDevice currentDevice].systemVersion floatValue];
@@ -345,14 +345,14 @@ Rect GLViewImpl::getSafeAreaRect() const
     {
     #pragma clang diagnostic push
     #pragma clang diagnostic ignored "-Wpartial-availability"
-        UIEdgeInsets safeAreaInsets = eaglView.safeAreaInsets;
+        UIEdgeInsets safeAreaInsets = nativeView.safeAreaInsets;
     #pragma clang diagnostic pop
 
         // Multiply contentScaleFactor since safeAreaInsets return points.
-        safeAreaInsets.left *= eaglView.contentScaleFactor;
-        safeAreaInsets.right *= eaglView.contentScaleFactor;
-        safeAreaInsets.top *= eaglView.contentScaleFactor;
-        safeAreaInsets.bottom *= eaglView.contentScaleFactor;
+        safeAreaInsets.left *= nativeView.contentScaleFactor;
+        safeAreaInsets.right *= nativeView.contentScaleFactor;
+        safeAreaInsets.top *= nativeView.contentScaleFactor;
+        safeAreaInsets.bottom *= nativeView.contentScaleFactor;
 
         // Get leftBottom and rightTop point in UI coordinates
         Vec2 leftBottom = Vec2(safeAreaInsets.left, _screenSize.height - safeAreaInsets.bottom);
@@ -371,15 +371,15 @@ Rect GLViewImpl::getSafeAreaRect() const
         rightTop.y   = MAX(rightTop.y, 0);
 
         // Convert to GL coordinates
-        leftBottom = Director::getInstance()->convertToGL(leftBottom);
-        rightTop   = Director::getInstance()->convertToGL(rightTop);
+        leftBottom = Director::getInstance()->convertToWorldSpace(leftBottom);
+        rightTop   = Director::getInstance()->convertToWorldSpace(rightTop);
 
         return Rect(leftBottom.x, leftBottom.y, rightTop.x - leftBottom.x, rightTop.y - leftBottom.y);
     }
 #endif
 
     // If running on iOS devices lower than 11.0, return visiable rect instead.
-    return GLView::getSafeAreaRect();
+    return RenderView::getSafeAreaRect();
 }
 
 NS_CC_END

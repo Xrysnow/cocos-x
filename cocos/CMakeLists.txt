@@ -25,14 +25,13 @@
 # ****************************************************************************/
 
 # this CMakeLists is to generate cocos-x Engine Library
-# build libcocos2d
-# build luacocos2d if BUILD_LUA_LIBS=ON
+# build libcocos
+# build luacocos if BUILD_LUA_LIBS=ON
 
 # The version number
 set(COCOS_X_VERSION 4.0)
 
-set(COCOS_CORE_LIB cocos2d)
-project(cocos2d_libs)
+project(cocos_libs)
 
 if (NOT DEFINED CC_ENABLE_MSEDGE_WEBVIEW2)
     set(CC_ENABLE_MSEDGE_WEBVIEW2 OFF CACHE INTERNAL "Enabling windows webview2" )
@@ -107,7 +106,8 @@ include(audio/CMakeLists.txt)
 include(input/gamepad/CMakeLists.txt)
 include(haptics/CMakeLists.txt)
 
-set(COCOS_HEADER cocos2d.h
+set(COCOS_HEADER cocos.h
+    cocos2d.h
     ${COCOS_2D_HEADER}
     ${COCOS_3D_HEADER}
     ${COCOS_PLATFORM_HEADER}
@@ -125,7 +125,7 @@ set(COCOS_HEADER cocos2d.h
     ${COCOS_HAPTICS_HEADER}
     )
 
-set(COCOS_SRC cocos2d.cpp
+set(COCOS_SRC cocos.cpp
     ${COCOS_2D_SRC}
     ${COCOS_3D_SRC}
     ${COCOS_PLATFORM_SRC}
@@ -152,6 +152,7 @@ else()
     add_library(${COCOS_CORE_LIB} STATIC ${COCOS_SRC})
     set(_cc_core_link_scope PUBLIC)
 endif()
+add_library(cocos2d ALIAS ${COCOS_CORE_LIB})
 target_compile_features(${COCOS_CORE_LIB} PUBLIC cxx_std_20)
 target_compile_definitions(${COCOS_CORE_LIB} PRIVATE CC_ENABLE_FILE_DIALOG=$<BOOL:${CC_ENABLE_FILE_DIALOG}>)
 if(CC_ENABLE_FILE_DIALOG)
@@ -199,7 +200,7 @@ if(AUDIO_USE_LIBVORBIS)
 endif()
 
 # use external libs
-add_subdirectory(${COCOS2DX_ROOT_PATH}/external ${ENGINE_BINARY_PATH}/external)
+add_subdirectory(${COCOS_ROOT_PATH}/external ${ENGINE_BINARY_PATH}/external)
 if(LINUX)
     include(platform/linux/TextInput-deps.cmake)
 endif()
@@ -210,7 +211,7 @@ target_link_libraries(${COCOS_CORE_LIB} ${_cc_core_link_scope} external OpenAL o
 target_link_libraries(${COCOS_CORE_LIB} PRIVATE libzip::zip)
 if(CC_BUILD_SHARED_LIBS)
     # Preserve external's public header requirements across the core DLL boundary.
-    # Its implementation libraries remain private to cocos2d.dll.
+    # Its implementation libraries remain private to cocos.dll.
     target_include_directories(${COCOS_CORE_LIB} PUBLIC
         $<TARGET_PROPERTY:external,INTERFACE_INCLUDE_DIRECTORIES>)
     target_compile_definitions(${COCOS_CORE_LIB} PUBLIC
@@ -219,7 +220,7 @@ endif()
 
 if(CC_ENABLE_VIDEO_TEXTURE)
     include(video/CMakeLists.txt)
-    add_subdirectory("${COCOS2DX_ROOT_PATH}/external/ffmpeg-prebuilt"
+    add_subdirectory("${COCOS_ROOT_PATH}/external/ffmpeg-prebuilt"
         "${ENGINE_BINARY_PATH}/external/ffmpeg-prebuilt")
     target_compile_definitions(${COCOS_CORE_LIB} PUBLIC CC_ENABLE_VIDEO_TEXTURE=1)
     target_link_libraries(${COCOS_CORE_LIB} ${_cc_core_link_scope} ext_ffmpeg)
@@ -230,24 +231,24 @@ if(CC_ENABLE_VIDEO_TEXTURE)
 endif()
 
 # add base macro define and compile options
-use_cocos2dx_compile_define(${COCOS_CORE_LIB})
-use_cocos2dx_compile_options(${COCOS_CORE_LIB})
+use_cocos_compile_define(${COCOS_CORE_LIB})
+use_cocos_compile_options(${COCOS_CORE_LIB})
 
 # use all platform related system libs
-use_cocos2dx_libs_depend(${COCOS_CORE_LIB})
+use_cocos_libs_depend(${COCOS_CORE_LIB})
 
 target_include_directories(${COCOS_CORE_LIB}
-    PUBLIC ${COCOS2DX_ROOT_PATH}
-    PUBLIC ${COCOS2DX_ROOT_PATH}/external
-    PUBLIC ${COCOS2DX_ROOT_PATH}/extensions
-    PUBLIC ${COCOS2DX_ROOT_PATH}/cocos
-    PUBLIC ${COCOS2DX_ROOT_PATH}/cocos/platform
+    PUBLIC ${COCOS_ROOT_PATH}
+    PUBLIC ${COCOS_ROOT_PATH}/external
+    PUBLIC ${COCOS_ROOT_PATH}/extensions
+    PUBLIC ${COCOS_ROOT_PATH}/cocos
+    PUBLIC ${COCOS_ROOT_PATH}/cocos/platform
 
-    INTERFACE ${COCOS2DX_ROOT_PATH}/external
-    INTERFACE ${COCOS2DX_ROOT_PATH}/extensions
-    INTERFACE ${COCOS2DX_ROOT_PATH}/cocos/base
-    INTERFACE ${COCOS2DX_ROOT_PATH}/cocos/audio
-    INTERFACE ${COCOS2DX_ROOT_PATH}/cocos/platform/${PLATFORM_FOLDER}
+    INTERFACE ${COCOS_ROOT_PATH}/external
+    INTERFACE ${COCOS_ROOT_PATH}/extensions
+    INTERFACE ${COCOS_ROOT_PATH}/cocos/base
+    INTERFACE ${COCOS_ROOT_PATH}/cocos/audio
+    INTERFACE ${COCOS_ROOT_PATH}/cocos/platform/${PLATFORM_FOLDER}
 )
 
 cocos_configure_base(${COCOS_CORE_LIB})
@@ -269,8 +270,8 @@ if(XCODE OR VS)
     cocos_mark_code_files(${COCOS_CORE_LIB})
 endif()
 
-target_precompile_headers(cocos2d PRIVATE 
-    "$<$<COMPILE_LANGUAGE:CXX>:cocos2d.h>")
+target_precompile_headers(${COCOS_CORE_LIB} PRIVATE
+    "$<$<COMPILE_LANGUAGE:CXX>:cocos.h>")
 
 if(WINDOWS)
     if(CC_ENABLE_MSEDGE_WEBVIEW2)
@@ -303,7 +304,7 @@ if(WINDOWS)
 endif()
 
 # engine extensions
-add_subdirectory(${COCOS2DX_ROOT_PATH}/extensions ${ENGINE_BINARY_PATH}/extensions)
+add_subdirectory(${COCOS_ROOT_PATH}/extensions ${ENGINE_BINARY_PATH}/extensions)
 
 # Lua bindings include optional extension modules configured above.
 if(CC_ENABLE_EXT_LUA)

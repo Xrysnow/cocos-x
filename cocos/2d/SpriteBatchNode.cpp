@@ -452,13 +452,13 @@ void SpriteBatchNode::increaseAtlasCapacity()
     // this is likely computationally expensive
     ssize_t quantity = (_textureAtlas->getCapacity() + 1) * 4 / 3;
 
-    CCLOG("cocos2d: SpriteBatchNode: resizing TextureAtlas capacity from [%d] to [%d].",
+    CCLOG("cocos: SpriteBatchNode: resizing TextureAtlas capacity from [%d] to [%d].",
           static_cast<int>(_textureAtlas->getCapacity()), static_cast<int>(quantity));
 
     if (!_textureAtlas->resizeCapacity(quantity))
     {
         // serious problems
-        CCLOGWARN("cocos2d: WARNING: Not enough memory to resize the atlas");
+        CCLOGWARN("cocos: WARNING: Not enough memory to resize the atlas");
         CCASSERT(false, "Not enough memory to resize the atlas");
     }
 }
@@ -471,7 +471,7 @@ void SpriteBatchNode::reserveCapacity(ssize_t newCapacity)
     if (!_textureAtlas->resizeCapacity(newCapacity))
     {
         // serious problems
-        CCLOGWARN("cocos2d: WARNING: Not enough memory to resize the atlas");
+        CCLOGWARN("cocos: WARNING: Not enough memory to resize the atlas");
         CCASSERT(false, "Not enough memory to resize the atlas");
     }
 }

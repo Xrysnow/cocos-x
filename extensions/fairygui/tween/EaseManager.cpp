@@ -1,5 +1,5 @@
 #include "EaseManager.h"
-#include "cocos2d.h"
+#include "cocos.h"
 
 NS_FGUI_BEGIN
 USING_NS_CC;

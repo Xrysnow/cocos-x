@@ -34,7 +34,7 @@
 #include "base/RefPtr.h"
 #include "base/ccUtils.h"
 #include "platform/FileUtils.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "ui/UIHelper.h"
 
 #define WIN32_LEAN_AND_MEAN
@@ -197,7 +197,7 @@ public:
         state->didFinish = didFinish;
         state->didFail = didFail;
         state->onJS = onJS;
-        const auto hostView = Director::getInstance()->getOpenGLView();
+        const auto hostView = Director::getInstance()->getRenderView();
         const auto parent = hostView ? hostView->getWin32Window() : nullptr;
         if (!parent || !IsWindow(parent))
         {

@@ -27,7 +27,7 @@ THE SOFTWARE.
 #include "2d/TextFieldTTF.h"
 #include "2d/TextInputGeometry.h"
 #include "platform/TextInputIndex.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 
 #include "base/Director.h"
 #include "platform/FileUtils.h"
@@ -205,7 +205,7 @@ bool TextFieldTTF::initWithPlaceHolder(std::string_view placeholder, std::string
 
 bool TextFieldTTF::beginEditing()
 {
-    auto view = _director->getOpenGLView();
+    auto view = _director->getRenderView();
     if (view && view->getTextInputWindow())
     {
         if (_inputSession.state().active)

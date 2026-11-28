@@ -29,7 +29,7 @@
 /// @cond DO_NOT_SHOW
 
 #include "ui/UIWebView/UIWebView.h"
-#include "platform/GLView.h"
+#include "platform/RenderView.h"
 #include "base/Director.h"
 #include "platform/FileUtils.h"
 
