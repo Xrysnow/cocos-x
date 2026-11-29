@@ -61,10 +61,13 @@ inline std::optional<uint32_t> countPerformanceCores(std::span<const PhysicalCor
 {
     if (cores.empty())
         return std::nullopt;
+    // Classify the whole chip before applying the caller's affinity mask.
+    bool allEfficiency = true;
     unsigned maxEfficiency = 0, minPerformance = UINT_MAX;
     for (const auto& core : cores)
     {
         const auto type = coreType(core.model);
+        allEfficiency = allEfficiency && type == CoreType::efficiency;
         if (core.capacity && type == CoreType::efficiency)
             maxEfficiency = std::max(maxEfficiency, core.capacity);
         if (core.capacity && type == CoreType::performance)
@@ -79,7 +82,7 @@ inline std::optional<uint32_t> countPerformanceCores(std::span<const PhysicalCor
         if (!core.available)
             continue;
         const auto type = coreType(core.model);
-        if (homogeneous || type == CoreType::performance)
+        if (allEfficiency || homogeneous || type == CoreType::performance)
             ++count;
         else if (type == CoreType::unknown)
         {
