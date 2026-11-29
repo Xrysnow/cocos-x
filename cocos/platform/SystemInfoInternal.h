@@ -19,4 +19,10 @@ void networkChanged();
 ValueMap readBattery();
 ValueMap readPowerProfile();
 ValueMap readLimits();
+#if CC_TARGET_PLATFORM != CC_PLATFORM_MAC && CC_TARGET_PLATFORM != CC_PLATFORM_IOS
+void readCpuAffinity(ValueMap& result);
+#endif
+#ifdef CC_PLATFORM_MOBILE
+std::optional<uint32_t> readPerformanceCoreCount();
+#endif
 } // namespace cc::system_info

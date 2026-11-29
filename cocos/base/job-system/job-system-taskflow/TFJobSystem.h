@@ -26,8 +26,7 @@
 
 #include "platform/Namespace.h"
 
-#include <algorithm>
-#include <thread>
+#include "base/threading/Parallelism.h"
 #include "base/memory/Memory.h"
 #include "taskflow/taskflow.hpp"
 
@@ -46,7 +45,7 @@ public:
         CC_SAFE_DELETE(_instance);
     }
 
-    TFJobSystem() noexcept : TFJobSystem(std::max(2u, std::thread::hardware_concurrency() - 2u)) {}
+    TFJobSystem() noexcept : TFJobSystem(threading::getRecommendedParallelism()) {}
     explicit TFJobSystem(uint32_t threadCount) noexcept;
 
     inline uint32_t threadCount() { return static_cast<uint32_t>(_executor.num_workers()); }

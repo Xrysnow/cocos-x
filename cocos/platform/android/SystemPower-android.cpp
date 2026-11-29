@@ -68,7 +68,9 @@ void readCpuPolicies(const std::filesystem::path& directory, std::string_view pr
     }
 }
 
-void readAffinity(ValueMap& result)
+} // namespace
+
+void readCpuAffinity(ValueMap& result)
 {
     // This is the effective CPU set of the calling thread, including cpuset
     // restrictions. Grow the mask if the running kernel has more CPUs.
@@ -103,8 +105,6 @@ void readAffinity(ValueMap& result)
         }
     }
 }
-} // namespace
-
 ValueMap readPowerProfile()
 {
     auto result = android::snapshot(powerClass, "profile");
@@ -135,7 +135,7 @@ ValueMap readBattery()
 ValueMap readLimits()
 {
     ValueMap result;
-    readAffinity(result);
+    readCpuAffinity(result);
     readCgroupLimits(result);
     return result;
 }

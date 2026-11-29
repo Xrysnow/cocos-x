@@ -1,4 +1,5 @@
 #include "SystemSnapshot-android.h"
+#include "PerformanceCores-android.h"
 
 #include <sys/utsname.h>
 #include <unistd.h>
@@ -102,6 +103,39 @@ void readCoreFrequencies(const std::string& root, ValueMap& core)
     }
 }
 
+using android::CpuModel;
+
+std::map<int, CpuModel> cpuModels()
+{
+    std::ifstream in("/proc/cpuinfo");
+    std::map<int, CpuModel> models;
+    std::optional<int> id;
+    std::optional<unsigned> vendor, part;
+    for (std::string line; std::getline(in, line);)
+    {
+        const auto colon = line.find(':');
+        if (colon == std::string::npos)
+            continue;
+        const auto key = trim(std::string_view(line).substr(0, colon));
+        auto value = trim(std::string_view(line).substr(colon + 1));
+        if (key == "processor")
+        {
+            id = android::number<int>(value);
+            vendor.reset();
+            part.reset();
+        }
+        else if (key == "CPU implementer" || key == "CPU part")
+        {
+            if (value.starts_with("0x"))
+                value.remove_prefix(2);
+            (key == "CPU part" ? part : vendor) = android::number<unsigned>(value, 16);
+            if (id && vendor && part)
+                models[*id] = {*vendor, *part};
+        }
+    }
+    return models;
+}
+
 void readCoreCaches(const std::string& root, ValueMap& core)
 {
     for (int index = 0; index < 16; ++index)
@@ -195,6 +229,44 @@ void readCpuDescription(ValueMap& result)
     }
 }
 } // namespace
+
+std::optional<uint32_t> readPerformanceCoreCount()
+{
+    const auto ids = cpuList(lineFrom(std::string(cpuRoot) + "present"));
+    const auto groups = readGroups(ids, "/topology/thread_siblings_list");
+    ValueMap affinity;
+    readCpuAffinity(affinity);
+    const auto allowed = affinity.find("allowedCpus");
+    if (groups.empty() || allowed == affinity.end())
+        return std::nullopt;
+    std::set<int> mask;
+    for (const auto& cpu : allowed->second.asValueVector())
+        mask.insert(cpu.asInt());
+
+    const auto models = cpuModels();
+    std::vector<android::PhysicalCore> cores;
+    for (const auto& [id, threads] : groups)
+    {
+        const auto root = std::string(cpuRoot) + "cpu" + std::to_string(id);
+        CpuModel model{};
+        if (const auto it = models.find(id); it != models.end())
+            model = it->second;
+        else
+        {
+            const auto midr = lineFrom(root + "/regs/identification/midr_el1");
+            if (midr.starts_with("0x"))
+            {
+                if (auto reg = android::number<uint64_t>(std::string_view(midr).substr(2), 16))
+                    model = {(*reg >> 24) & 0xffu, (*reg >> 4) & 0xfffu};
+            }
+        }
+        const auto capacity = android::number<unsigned>(lineFrom(root + "/cpu_capacity")).value_or(0);
+        const bool available = std::any_of(threads.begin(), threads.end(), [&](int cpu) { return mask.contains(cpu); });
+        cores.push_back({model, capacity, available});
+    }
+
+    return android::countPerformanceCores(cores);
+}
 
 ValueMap readComputer(bool identifiers)
 {

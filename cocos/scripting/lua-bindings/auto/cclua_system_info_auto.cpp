@@ -41,6 +41,12 @@ int luaReg_cc_system_info_ccSystemInfoSubscription(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
+int lua_cc_SystemInfo_getAvailableCpuCount(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getAvailableCpuCount");
+	LUA_TRY_INVOKE_R(0, &cc::SystemInfo::getAvailableCpuCount);
+	LUA_SINVOKE_FOOTER("0");
+}
 int lua_cc_SystemInfo_getBatteryStatus(lua_State* lua_S)
 {
 	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getBatteryStatus");
@@ -126,6 +132,7 @@ int luaReg_cc_system_info_ccSystemInfo(lua_State* lua_S)
 	LUA_ENTRY("cc");
 	LUA_CLS_DEF(cc::SystemInfo, "SystemInfo", "cc.SystemInfo",
 		nullptr, nullptr);
+	LUA_METHOD("getAvailableCpuCount", lua_cc_SystemInfo_getAvailableCpuCount);
 	LUA_METHOD("getBatteryStatus", lua_cc_SystemInfo_getBatteryStatus);
 	LUA_METHOD("getComputer", lua_cc_SystemInfo_getComputer);
 	LUA_METHOD("getCpu", lua_cc_SystemInfo_getCpu);

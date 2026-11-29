@@ -45,8 +45,7 @@ ValueMap readPowerProfile() {
     return out;
 }
 
-ValueMap readLimits() {
-    ValueMap out;
+void readCpuAffinity(ValueMap& out) {
     USHORT count = 1;
     USHORT group = 0;
     DWORD_PTR affinity = 0, system = 0;
@@ -57,6 +56,11 @@ ValueMap readLimits() {
             if (affinity & (DWORD_PTR{1} << bit)) cpus.emplace_back(group * 64u + bit);
         out["allowedCpus"] = std::move(cpus);
     }
+}
+
+ValueMap readLimits() {
+    ValueMap out;
+    readCpuAffinity(out);
     BOOL inJob = FALSE;
     if (!IsProcessInJob(GetCurrentProcess(), nullptr, &inJob)) return out;
     if (!inJob) {

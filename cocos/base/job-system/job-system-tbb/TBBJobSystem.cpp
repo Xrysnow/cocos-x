@@ -34,7 +34,7 @@ TBBJobSystem *TBBJobSystem::_instance = nullptr;
 TBBJobSystem::TBBJobSystem(uint32_t threadCount) noexcept
 : _control(tbb::global_control::max_allowed_parallelism, threadCount),
   _threadCount(threadCount) {
-    CC_LOG_INFO("TBB Job system initialized: %d worker threads", threadCount);
+    CC_LOG_INFO("TBB Job system initialized: parallelism limit %u", threadCount);
 }
 
 } // namespace cc

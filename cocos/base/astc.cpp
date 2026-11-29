@@ -12,6 +12,7 @@
  ******************************************************************************/
 
 #include "base/astc.h"
+#include "base/threading/Parallelism.h"
 
 #include <thread>
 #include <mutex>
@@ -74,8 +75,8 @@ public:
     }
     astc_decompress_job_manager()
     {
-        int thread_count = std::thread::hardware_concurrency();
-        for (int i = 0; i < thread_count; ++i)
+        const auto thread_count = cc::threading::getRecommendedParallelism();
+        for (uint32_t i = 0; i < thread_count; ++i)
         {
             _threads.emplace_back(std::thread{&astc_decompress_job_manager::run, this});
         }

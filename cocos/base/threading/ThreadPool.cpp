@@ -23,25 +23,42 @@
 ****************************************************************************/
 
 #include "ThreadPool.h"
+#include "base/threading/Parallelism.h"
+#include "platform/SystemInfo.h"
 
 namespace cc {
 
-uint8_t const ThreadPool::CPU_CORE_COUNT = std::thread::hardware_concurrency();
-uint8_t const ThreadPool::MAX_THREAD_COUNT = CPU_CORE_COUNT - 1;
+uint8_t const ThreadPool::CPU_CORE_COUNT = static_cast<uint8_t>(
+    std::min<uint32_t>(SystemInfo::getAvailableCpuCount().value_or(1), UINT8_MAX));
+uint8_t const ThreadPool::MAX_THREAD_COUNT = CPU_CORE_COUNT > 1 ? CPU_CORE_COUNT - 1 : 1;
+
+ThreadPool::~ThreadPool() { stop(); }
 
 void ThreadPool::start() {
+    std::lock_guard lock(_lifecycleMutex);
     if (_running) {
         return;
     }
 
+    const auto count = threading::getRecommendedParallelism();
     _running = true;
-
-    for (uint8_t i = 0; i < MAX_THREAD_COUNT; ++i) {
-        addThread();
+    try {
+        for (uint32_t i = 0; i < count; ++i) {
+            addThread();
+            ++_workerCount;
+        }
+    } catch (...) {
+        stopWorkers();
+        throw;
     }
 }
 
 void ThreadPool::stop() {
+    std::lock_guard lock(_lifecycleMutex);
+    stopWorkers();
+}
+
+void ThreadPool::stopWorkers() {
     if (!_running) {
         return;
     }
@@ -59,8 +76,6 @@ void ThreadPool::stop() {
 }
 
 void ThreadPool::addThread() {
-    CC_ASSERT(_workers.size() < MAX_THREAD_COUNT);
-
     auto workerLoop = [this]() {
         while (_running) {
             Task task = nullptr;
@@ -70,13 +85,20 @@ void ThreadPool::addThread() {
             } else {
                 // Double Check
                 _event.wait([this]() {
-                    return _tasks.size_approx() != 0;
+                    return !_running || _tasks.size_approx() != 0;
                 });
             }
         }
+        --_workerCount;
     };
 
     _workers.emplace_back(workerLoop);
+}
+
+void ThreadPool::enqueue(Task task) {
+    if (!_tasks.enqueue(std::move(task)))
+        throw std::bad_alloc();
+    _event.signal();
 }
 
 } // namespace cc

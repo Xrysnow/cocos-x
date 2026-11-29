@@ -189,6 +189,18 @@ ValueVector cpuClusters()
 }
 }
 
+#ifdef CC_PLATFORM_MOBILE
+std::optional<uint32_t> readPerformanceCoreCount()
+{
+    // Apple numbers performance levels from highest performance to lowest.
+    if (auto count = sysctlValue<uint32_t>("hw.perflevel0.physicalcpu"))
+        return count;
+    if (sysctlValue<uint32_t>("hw.nperflevels") == 1)
+        return sysctlValue<uint32_t>("hw.physicalcpu");
+    return std::nullopt;
+}
+#endif
+
 ValueMap readComputer(bool identifiers)
 {
     @autoreleasepool
@@ -367,4 +379,12 @@ ValueMap readUptime()
 #endif
     return result;
 }
+}
+
+std::optional<uint32_t> cc::SystemInfo::getAvailableCpuCount()
+{
+    const auto count = NSProcessInfo.processInfo.activeProcessorCount;
+    if (count == 0 || count > UINT32_MAX)
+        return std::nullopt;
+    return static_cast<uint32_t>(count);
 }

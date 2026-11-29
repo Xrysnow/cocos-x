@@ -157,6 +157,7 @@ set(COCOS_BASE_STANDALONE_HEADER
     base/threading/Semaphore.h
     base/threading/SyncEvent.h
     base/threading/ThreadPool.h
+    base/threading/Parallelism.h
     base/threading/ThreadSafeCounter.h
     base/threading/ThreadSafeLinearAllocator.h
     )
@@ -175,6 +176,7 @@ set(COCOS_BASE_STANDALONE_SRC
     base/threading/MessageQueue.cpp
     base/threading/Semaphore.cpp
     base/threading/ThreadPool.cpp
+    base/threading/Parallelism.cpp
     base/threading/ThreadSafeLinearAllocator.cpp
     )
 list(APPEND COCOS_BASE_HEADER ${COCOS_BASE_STANDALONE_HEADER})

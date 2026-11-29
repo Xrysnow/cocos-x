@@ -266,7 +266,9 @@ std::optional<std::string> readProfile()
     return readText("/sys/firmware/acpi/platform_profile");
 }
 
-void addAllowedCpus(ValueMap& result)
+} // namespace
+
+void readCpuAffinity(ValueMap& result)
 {
     // Linux affinity is per thread. Use the process leader consistently even
     // when invoked from the sampling thread.
@@ -311,7 +313,6 @@ void addAllowedCpus(ValueMap& result)
     }
     if (error == EACCES || error == EPERM)
         missing(result, "allowedCpus", "permissionDenied");
-}
 }
 
 ValueMap readBattery()
@@ -373,7 +374,7 @@ ValueMap readPowerProfile()
 ValueMap readLimits()
 {
     ValueMap result;
-    addAllowedCpus(result);
+    readCpuAffinity(result);
     readCgroupLimits(result);
     return result;
 }

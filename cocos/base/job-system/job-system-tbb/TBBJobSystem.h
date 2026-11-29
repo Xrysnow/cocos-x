@@ -26,8 +26,7 @@
 
 #include "platform/Namespace.h"
 
-#include <algorithm>
-#include <thread>
+#include "base/threading/Parallelism.h"
 #include "base/memory/Memory.h"
 #include "tbb/global_control.h"
 
@@ -48,9 +47,10 @@ public:
         CC_SAFE_DELETE(_instance);
     }
 
-    TBBJobSystem() noexcept : TBBJobSystem(std::max(2u, std::thread::hardware_concurrency() - 2u)) {}
+    TBBJobSystem() noexcept : TBBJobSystem(threading::getRecommendedParallelism()) {}
     explicit TBBJobSystem(uint32_t threadCount) noexcept;
 
+    // Configured TBB max_allowed_parallelism, including the calling thread.
     inline uint32_t threadCount() { return _threadCount; }
 
 private:

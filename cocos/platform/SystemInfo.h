@@ -34,6 +34,9 @@ public:
     static ValueMap getComputer(bool identifiers = false);
     static ValueMap getOs();
     static ValueMap getCpu();
+    // Logical CPUs allowed by the platform, or nullopt if unknown.
+    // Android uses the calling thread's affinity. Linux uses the process leader's.
+    static std::optional<uint32_t> getAvailableCpuCount();
     static ValueMap getUptime();
     static ValueMap getMemoryUsage();
     static ValueMap getDiskSpace(std::string_view path);
