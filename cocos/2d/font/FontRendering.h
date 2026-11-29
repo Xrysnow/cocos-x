@@ -23,7 +23,7 @@ struct FontCacheConfig
 {
     uint32_t maxPages{4};
     std::chrono::milliseconds glyphIdleTime{30000};
-    uint32_t workerCount{2}, maxPendingGlyphs{4096};
+    uint32_t workerCount{4}, maxPendingGlyphs{4096};
     size_t maxStagingBytes{32u << 20}, uploadBytesPerFrame{2u << 20};
 };
 struct FontCacheStats
