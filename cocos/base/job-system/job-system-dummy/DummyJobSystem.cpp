@@ -23,10 +23,23 @@
 ****************************************************************************/
 
 #include "DummyJobSystem.h"
-#include "DummyJobGraph.h"
 
 namespace cc {
+namespace {
+job_detail::Singleton<DummyJobSystem>& singleton() {
+    static job_detail::Singleton<DummyJobSystem> instance;
+    return instance;
+}
+} // namespace
 
-DummyJobSystem *DummyJobSystem::instance = nullptr;
+DummyJobSystem* DummyJobSystem::getInstance() { return singleton().get(); }
+void DummyJobSystem::destroyInstance() { singleton().destroy(); }
+
+void DummyJobSystem::parallelForRange(uint32_t begin, uint32_t end, uint32_t minChunk,
+                                      const std::function<void(uint32_t, uint32_t)>& function) {
+    job_detail::Admissions::Work work(*_admissions);
+    if (minChunk == 0) throw std::invalid_argument("Minimum job chunk must be positive");
+    if (begin < end) function(begin, end);
+}
 
 } // namespace cc

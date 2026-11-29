@@ -24,57 +24,47 @@
 
 #pragma once
 
-#include "platform/Namespace.h"
-
 #include "TFJobSystem.h"
+#include "base/job-system/JobGraphBase.h"
 #include "base/std/container/deque.h"
-#include "taskflow/taskflow.hpp"
+#include "taskflow/algorithm/for_each.hpp"
 
 namespace cc {
 
 using TFJobToken = void;
 
-class CC_DLL TFJobGraph final {
+class CC_DLL TFJobGraph final : public JobGraphBase {
 public:
-    explicit TFJobGraph(TFJobSystem *system) noexcept : _executor(&system->_executor) {}
+    explicit TFJobGraph(TFJobSystem *system) noexcept : _context(system->_context) {}
+    ~TFJobGraph();
 
     template <typename Function>
-    uint32_t createJob(Function &&func) noexcept;
-
-    template <typename Function>
-    uint32_t createForEachIndexJob(uint32_t begin, uint32_t end, uint32_t step, Function &&func) noexcept;
-
-    void makeEdge(uint32_t j1, uint32_t j2) noexcept;
-
-    void run() noexcept;
-
-    inline void waitForAll() {
-        if (_pending) {
-            _future.wait();
-            _pending = false;
-        }
+    uint32_t createJob(Function&& func) {
+        auto access = edit();
+        return store(_flow.emplace(std::forward<Function>(func)));
     }
 
+    template <typename Function>
+    uint32_t createForEachIndexJob(uint32_t begin, uint32_t end, uint32_t step, Function&& func) {
+        auto access = edit();
+        if (step == 0) throw std::invalid_argument("Job index step must be positive");
+        // Widen Taskflow's intermediate distance calculation at the uint32_t boundary.
+        return store(_flow.for_each_index(uint64_t{begin}, uint64_t{end}, uint64_t{step},
+            [fn = std::forward<Function>(func)](uint64_t index) mutable { fn(static_cast<uint32_t>(index)); }));
+    }
+
+    void makeEdge(uint32_t j1, uint32_t j2);
+
 private:
-    tf::Executor *_executor = nullptr;
+    uint32_t store(tf::Task task);
+    void submit() override;
+    void finish() override;
+    void waitUntilReady();
 
+    std::weak_ptr<TFJobSystem::Context> _context;
     tf::Taskflow _flow;
-    ccstd::deque<tf::Task> _tasks; // existing tasks cannot be invalidated
-
+    ccstd::deque<tf::Task> _tasks;
     std::future<void> _future;
-    bool _pending = false;
 };
-
-template <typename Function>
-uint32_t TFJobGraph::createJob(Function &&func) noexcept {
-    _tasks.emplace_back(_flow.emplace(func));
-    return static_cast<uint32_t>(_tasks.size() - 1u);
-}
-
-template <typename Function>
-uint32_t TFJobGraph::createForEachIndexJob(uint32_t begin, uint32_t end, uint32_t step, Function &&func) noexcept {
-    _tasks.emplace_back(_flow.for_each_index(begin, end, step, func));
-    return static_cast<uint32_t>(_tasks.size() - 1u);
-}
 
 } // namespace cc

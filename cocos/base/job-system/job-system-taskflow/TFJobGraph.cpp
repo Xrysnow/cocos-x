@@ -23,18 +23,47 @@
 ****************************************************************************/
 
 #include "TFJobGraph.h"
-#include "TFJobSystem.h"
 
 namespace cc {
 
-void TFJobGraph::makeEdge(uint32_t j1, uint32_t j2) noexcept {
-    _tasks[j1].precede(_tasks[j2]);
+TFJobGraph::~TFJobGraph() {
+    if (_future.valid()) waitUntilReady();
 }
 
-void TFJobGraph::run() noexcept {
-    if (_pending) return;
-    _future = _executor->run(_flow);
-    _pending = true;
+uint32_t TFJobGraph::store(tf::Task task) {
+    try {
+        _tasks.push_back(task);
+    } catch (...) {
+        _flow.erase(task);
+        throw;
+    }
+    return static_cast<uint32_t>(_tasks.size() - 1);
+}
+
+void TFJobGraph::makeEdge(uint32_t j1, uint32_t j2) {
+    auto access = edit();
+    _tasks.at(j1).precede(_tasks.at(j2));
+}
+
+void TFJobGraph::submit() {
+    auto context = _context.lock();
+    if (!context) throw std::logic_error("Job system is shut down");
+    job_detail::Admissions::Work work(context->admissions);
+    _future = context->executor.run(_flow);
+}
+
+void TFJobGraph::waitUntilReady() {
+    if (auto context = _context.lock()) {
+        context->wait(_future);
+    } else {
+        // The system drained its executor before releasing the context.
+        _future.wait();
+    }
+}
+
+void TFJobGraph::finish() {
+    waitUntilReady();
+    _future.get();
 }
 
 } // namespace cc

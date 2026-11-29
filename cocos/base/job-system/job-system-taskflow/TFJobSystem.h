@@ -24,38 +24,44 @@
 
 #pragma once
 
-#include "platform/Namespace.h"
-
+#include "base/job-system/JobSystemLifetime.h"
 #include "base/threading/Parallelism.h"
-#include "base/memory/Memory.h"
 #include "taskflow/taskflow.hpp"
 
 namespace cc {
 
 class CC_DLL TFJobSystem final {
 public:
-    static TFJobSystem *getInstance() {
-        if (!_instance) {
-            _instance = ccnew TFJobSystem;
-        }
-        return _instance;
-    }
+    static TFJobSystem *getInstance();
+    // Stop users of borrowed singleton pointers before destroying the instance.
+    static void destroyInstance();
 
-    static void destroyInstance() {
-        CC_SAFE_DELETE(_instance);
-    }
+    TFJobSystem() : TFJobSystem(threading::getRecommendedParallelism()) {}
+    explicit TFJobSystem(uint32_t threadCount);
+    ~TFJobSystem();
+    TFJobSystem(const TFJobSystem&) = delete;
+    TFJobSystem& operator=(const TFJobSystem&) = delete;
 
-    TFJobSystem() noexcept : TFJobSystem(threading::getRecommendedParallelism()) {}
-    explicit TFJobSystem(uint32_t threadCount) noexcept;
+    uint32_t threadCount() const { return static_cast<uint32_t>(_context->executor.num_workers()); }
 
-    inline uint32_t threadCount() { return static_cast<uint32_t>(_executor.num_workers()); }
+    // From the lifecycle owner, outside job callbacks: reject new submissions and drain.
+    void shutdown();
+    // The caller and workers dynamically claim disjoint chunks of [begin,end).
+    // Each chunk has at least minChunk elements unless the entire range is smaller.
+    // The caller participates. Chunk callbacks may overlap and complete in any order.
+    void parallelForRange(uint32_t begin, uint32_t end, uint32_t minChunk,
+                          const std::function<void(uint32_t, uint32_t)>& function);
 
 private:
     friend class TFJobGraph;
+    struct Context {
+        explicit Context(uint32_t count) : executor(count) {}
+        void wait(std::future<void>& future);
 
-    static TFJobSystem *_instance;
-
-    tf::Executor _executor;
+        job_detail::Admissions admissions;
+        tf::Executor executor;
+    };
+    std::shared_ptr<Context> _context;
 };
 
 } // namespace cc

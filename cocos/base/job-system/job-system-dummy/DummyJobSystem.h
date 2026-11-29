@@ -24,41 +24,33 @@
 
 #pragma once
 
-#include "platform/Namespace.h"
-
 #include "base/Macros.h"
-#include "base/memory/Memory.h"
+#include "base/job-system/JobSystemLifetime.h"
+#include <functional>
 
 namespace cc {
 
 using DummyJobToken = size_t;
 
-class DummyJobGraph;
-
 class CC_DLL DummyJobSystem final {
-private:
-    static DummyJobSystem *instance;
-
 public:
-    static DummyJobSystem *getInstance() {
-        if (!instance) {
-            instance = ccnew DummyJobSystem;
-        }
-        return instance;
-    }
+    static DummyJobSystem *getInstance();
+    static void destroyInstance();
 
-    static void destroyInstance() {
-        delete instance;
-        instance = nullptr;
-    }
+    DummyJobSystem() = default;
+    explicit DummyJobSystem(uint32_t /*threadCount*/) {}
+    ~DummyJobSystem() { shutdown(); }
+    DummyJobSystem(const DummyJobSystem&) = delete;
+    DummyJobSystem& operator=(const DummyJobSystem&) = delete;
 
-    DummyJobSystem() noexcept = default;
-    explicit DummyJobSystem(uint32_t /*threadCount*/) noexcept {}
-
-    inline uint32_t threadCount() const { return THREAD_COUNT; } //NOLINT
+    uint32_t threadCount() const { return 1; }
+    void shutdown() { _admissions->close(); }
+    void parallelForRange(uint32_t begin, uint32_t end, uint32_t minChunk,
+                          const std::function<void(uint32_t, uint32_t)>& function);
 
 private:
-    static constexpr uint32_t THREAD_COUNT = 1U; //always one
+    friend class DummyJobGraph;
+    std::shared_ptr<job_detail::Admissions> _admissions = std::make_shared<job_detail::Admissions>();
 };
 
 } // namespace cc

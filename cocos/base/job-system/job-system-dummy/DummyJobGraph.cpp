@@ -23,125 +23,59 @@
 ****************************************************************************/
 
 #include "DummyJobGraph.h"
-#include "base/Macros.h"
-
-#define DUMMY_GRAPH_NODE_CHUNK_SIZE 64
 
 namespace cc {
 
-namespace {
-DummyGraphNode *freeList{nullptr};
-ccstd::vector<DummyGraphNode *> allocatedChunks;
-} // namespace
-
-DummyGraphNode::~DummyGraphNode() {
-    delete _callback;
-}
-
-void DummyGraphNode::reset() {
-    _successors.clear();
-    _predecessors.clear();
-    delete _callback;
-    _callback = nullptr;
-}
-
-void DummyGraphNode::succeed(DummyGraphNode *other) {
-    CC_ASSERT_NE(this, other);
-    // Run after other
-    this->_predecessors.emplace(other);
-    other->_successors.emplace(this);
-}
-
-void DummyGraphNode::precede(DummyGraphNode *other) {
-    // Run before other
-    other->succeed(this);
-}
-
-void DummyGraphNode::allocChunk() {
-    CC_ASSERT_NULL(freeList);
-    freeList = ccnew DummyGraphNode[DUMMY_GRAPH_NODE_CHUNK_SIZE]();
-    allocatedChunks.emplace_back(freeList);
-    for (auto i = 0; i < DUMMY_GRAPH_NODE_CHUNK_SIZE - 1; i++) {
-        freeList[i]._next = &freeList[i + 1];
-    }
-    freeList[DUMMY_GRAPH_NODE_CHUNK_SIZE - 1]._next = nullptr;
-}
-
-DummyGraphNode *DummyGraphNode::alloc() {
-    if (freeList == nullptr) {
-        DummyGraphNode::allocChunk();
-    }
-    auto *p = freeList;
-    freeList = freeList->_next;
-    p->reset();
-    return p;
-}
-
-void DummyGraphNode::free(DummyGraphNode *node) {
-    node->_next = freeList;
-    freeList = node;
-}
-
-void DummyGraphNode::freeAll() {
-    for (auto *chunk : allocatedChunks) {
-        delete[] chunk;
-    }
-    allocatedChunks.clear();
-}
-
-DummyGraph::~DummyGraph() {
-    clear();
-}
-
-void DummyGraph::clear() {
-    for (auto *node : _nodes) {
-        DummyGraphNode::free(node);
-    }
-    _nodes.clear();
-}
-
 void DummyGraph::link(size_t precede, size_t after) {
-    _nodes[precede]->precede(_nodes[after]);
+    _nodes.at(after)._predecessors.push_back(&_nodes.at(precede));
 }
 
 void DummyGraph::run() {
-    for (auto *node : _nodes) {
-        if (!excuted(node)) {
-            walk(node);
-        }
-    }
-    _generation++;
+    for (auto& node : _nodes) node._state = DummyGraphNode::State::READY;
+    for (auto& node : _nodes) walk(&node);
 }
 
-void DummyGraph::walk(DummyGraphNode *node) { //NOLINT(misc-no-recursion)
-    for (DummyGraphNode *n : node->_predecessors) {
-        if (!excuted(n)) {
-            walk(n);
+void DummyGraph::walk(DummyGraphNode *node) {
+    using State = DummyGraphNode::State;
+    if (node->_state == State::DONE) return;
+    // Keep the dependency path on the heap for deep, reverse-insertion-order graphs.
+    _path.clear();
+    _path.emplace_back(node, 0);
+    node->_state = State::VISITING;
+    while (!_path.empty()) {
+        auto& [current, next] = _path.back();
+        if (next == current->_predecessors.size()) {
+            current->_callback->execute();
+            current->_state = State::DONE;
+            _path.pop_back();
+            continue;
         }
+        auto* predecessor = current->_predecessors[next++];
+        if (predecessor->_state == State::DONE) continue;
+        if (predecessor->_state == State::VISITING) throw std::logic_error("Cycle in job graph");
+        predecessor->_state = State::VISITING;
+        _path.emplace_back(predecessor, 0);
     }
-    if (!excuted(node)) {
-        node->_callback->execute();
-        node->_generation++;
-    }
-
-    for (DummyGraphNode *n : node->_successors) {
-        if (!excuted(n)) {
-            walk(n);
-        }
-    }
-}
-
-bool DummyGraph::excuted(DummyGraphNode *n) const {
-    return n->_generation != _generation;
 }
 
 void DummyJobGraph::makeEdge(uint32_t j1, uint32_t j2) {
-    _dummyGraph.link(j1, j2);
+    auto access = edit();
+    _graph.link(j1, j2);
 }
 
-void DummyJobGraph::run() noexcept {
-    _dummyGraph.run();
-    _dummyGraph.clear();
+void DummyJobGraph::submit() {
+    auto admissions = _admissions.lock();
+    if (!admissions) throw std::logic_error("Job system is shut down");
+    job_detail::Admissions::Work work(*admissions);
+    try {
+        _graph.run();
+    } catch (...) {
+        _failure = std::current_exception();
+    }
+}
+
+void DummyJobGraph::finish() {
+    if (_failure) std::rethrow_exception(std::exchange(_failure, nullptr));
 }
 
 } // namespace cc

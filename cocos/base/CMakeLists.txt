@@ -134,6 +134,8 @@ set(COCOS_BASE_STANDALONE_HEADER
     base/TypeDef.h
     base/Utils.h
     base/job-system/JobSystem.h
+    base/job-system/JobGraphBase.h
+    base/job-system/JobSystemLifetime.h
     base/memory/CallStack.h
     base/memory/Memory.h
     base/memory/MemoryHook.h
