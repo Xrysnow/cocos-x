@@ -13,5 +13,7 @@ struct FontLabelState
     GlyphTicket visible, warmup;
     std::map<int, Vec2> anchors;
     bool layoutOnly{};
+
+    bool prepareForDraw(font::FontService& service, Renderer& renderer, GlyphRenderPolicy policy);
 };
 }  // namespace cc

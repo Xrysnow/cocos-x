@@ -1759,6 +1759,13 @@ void Label::visit(Renderer* renderer, const Mat4& parentTransform, uint32_t pare
     {
         sortAllChildren();
 
+        auto visitChild = [&](Node* child) {
+            // Underline and strikethrough share a DrawNode outside the glyph batches.
+            if (child == _underlineNode && _fileState &&
+                !_fileState->prepareForDraw(*_director->getFontRendering()._service, *renderer, _glyphPolicy))
+                return;
+            child->visit(renderer, _modelViewTransform, flags);
+        };
         int i = 0;
         // draw children zOrder < 0
         for (auto size = _children.size(); i < size; ++i)
@@ -1766,7 +1773,7 @@ void Label::visit(Renderer* renderer, const Mat4& parentTransform, uint32_t pare
             auto node = _children.at(i);
 
             if (node && node->getLocalZOrder() < 0)
-                node->visit(renderer, _modelViewTransform, flags);
+                visitChild(node);
             else
                 break;
         }
@@ -1775,7 +1782,7 @@ void Label::visit(Renderer* renderer, const Mat4& parentTransform, uint32_t pare
 
         for (auto it = _children.cbegin() + i, itCend = _children.cend(); it != itCend; ++it)
         {
-            (*it)->visit(renderer, _modelViewTransform, flags);
+            visitChild(*it);
         }
     }
     else

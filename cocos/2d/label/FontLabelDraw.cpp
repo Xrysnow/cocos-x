@@ -23,17 +23,46 @@ struct GlyphBatch
     std::vector<font::GlyphAtlas::Lease> slots;
 };
 }  // namespace
+bool FontLabelState::prepareForDraw(font::FontService& service, Renderer& renderer, GlyphRenderPolicy policy)
+{
+    if (!renderer.isFrameActive())
+        return false;
+    bool uploadsPending = false;
+    std::vector<font::GlyphKey> missing;
+    for (const auto& key : keys)
+    {
+        const auto slot = service.resolve(key);
+        if (!slot)
+            missing.push_back(key);
+        else if (*slot->publication == GlyphStatus::Pending)
+            uploadsPending = true;
+    }
+    if (!missing.empty())
+    {
+        if (policy == GlyphRenderPolicy::Synchronous)
+            return service.prepare(renderer, keys) == GlyphStatus::Ready;
+        // Completed tickets can outlive their atlas entries. Retry evicted glyphs
+        // and requests that previously hit the queue limit.
+        if (visible.poll().status != GlyphStatus::Pending)
+            visible = service.submit(missing, font::Priority::Visible);
+        return false;
+    }
+    // The final glyphs can be queued for upload during this very frame.
+    if (!uploadsPending || renderer.flushTextureUploads())
+        return true;
+    // A failed upload may belong to a different label.
+    return std::all_of(keys.begin(), keys.end(), [&](const auto& key) { return service.resolve(key) != nullptr; });
+}
+
 void Label::drawFileText(Renderer* renderer, const Mat4& transform, uint32_t flags)
 {
     auto& state = *_fileState;
-    if (_lengthOfString <= 0 || !_programState || !renderer->isFrameActive())
+    if (_lengthOfString <= 0 || !_programState)
         return;
     auto& service = *_director->getFontRendering()._service;
-    if (_glyphPolicy == GlyphRenderPolicy::Synchronous &&
-        std::any_of(state.keys.begin(), state.keys.end(), [&](const auto& key) { return !service.resolve(key); }))
-        service.prepare(*renderer, state.keys);
+    if (!state.prepareForDraw(service, *renderer, _glyphPolicy))
+        return;
     std::vector<GlyphQuad> glyphs;
-    std::vector<font::GlyphKey> missing;
     const int rasterSize = font::selectRasterPpem(_rasterMode, state.ppem);
     const float factor   = float(state.ppem) / rasterSize / state.scale;
     for (int i = 0; i < _lengthOfString; ++i)
@@ -43,12 +72,7 @@ void Label::drawFileText(Renderer* renderer, const Mat4& transform, uint32_t fla
             continue;
         const auto key = state.face->key(info.utf32Char, _rasterMode, state.ppem);
         auto slot      = service.resolve(key);
-        if (!slot)
-        {
-            missing.push_back(key);
-            continue;
-        }
-        if (!slot->page)
+        if (!slot || !slot->page)
             continue;
         const auto& def     = _fontAtlas->_letterDefinitions.at(info.utf32Char);
         const auto& r       = slot->rect;
@@ -108,8 +132,6 @@ void Label::drawFileText(Renderer* renderer, const Mat4& transform, uint32_t fla
         q.tl.colors = q.tr.colors = q.bl.colors = q.br.colors = tint;
         glyphs.push_back({std::move(slot), q});
     }
-    if (!missing.empty() && state.visible.poll().status != GlyphStatus::Pending)
-        state.visible = service.submit(missing, font::Priority::Visible);
     if (glyphs.empty())
         return;
     const auto projection = _director->getMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);

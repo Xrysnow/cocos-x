@@ -13,7 +13,7 @@ bool control(char32_t cp)
 {
     return cp == U'\n' || cp == U'\r' || cp == U'\b';
 }
-std::vector<font::GlyphKey> keysFor(const FontLabelState& state, FontRasterMode mode, std::u32string_view text)
+std::vector<font::GlyphKey> keysFor(const FontLabelState& state, FontRasterMode mode, const auto& text)
 {
     std::vector<font::GlyphKey> out;
     out.reserve(text.size());
@@ -176,7 +176,7 @@ bool Label::alignFileText()
             ++it;
         }
     }
-    state.keys = keysFor(state, _rasterMode, _utf32Text);
+    state.keys = keysFor(state, _rasterMode, unique);
     if (!state.layoutOnly)
     {
         auto& service = *_director->getFontRendering()._service;
