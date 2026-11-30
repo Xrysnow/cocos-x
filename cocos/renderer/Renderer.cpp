@@ -67,7 +67,7 @@ public:
     {
         cc::IntrusivePtr<backend::BufferGFX> vb;
         cc::IntrusivePtr<backend::BufferGFX> ib;
-        bool used              = false;
+        bool usedLastFrame = true;
     };
     struct VertexBuffer
     {
@@ -101,33 +101,25 @@ public:
     {
         constexpr auto vstride = sizeof(V3F_C4B_T2F);
         constexpr auto istride = sizeof(uint16_t);
-        auto vsize       = vnum * vstride;
-        auto isize       = inum * istride;
-        size_t lastVSizeMax = 0;
         const auto key = vnum + inum;
         for (auto it = buffers.lower_bound(key); it != buffers.end(); ++it)
         {
             const auto vs = it->second.vb->getSize();
             const auto is = it->second.ib->getSize();
-            if (vs >= vsize && is >= isize && !it->second.used)
+            if (vs >= vnum * vstride && is >= inum * istride)
             {
-                it->second.used = true;
                 tbVUsed += vs;
                 tbIUsed += is;
-                auto copy = it->second;
-                usedBuffers.insert(std::pair(key, copy));
-                buffers.erase(it);
-                return copy;
+                it->second.usedLastFrame = true;
+                return usedBuffers.insert(buffers.extract(it))->second;
             }
-            lastVSizeMax = std::max(lastVSizeMax, it->second.vb->getSize());
         }
-        // when buffer increases continuously, performance can be bad,
-        // so we give redundancy here
-        if (vnum > 256 && vsize < lastVSizeMax * 1.5)
-        {
-            vsize = size_t(vnum * 1.3) * vstride;
-            isize = size_t(inum * 1.3) * istride;
-        }
+        // Round large batches to blocks so a few more sprites can reuse this allocation.
+        const auto capacity = [](size_t count) { return count <= 256 ? count : (count + 255) / 256 * 256; };
+        const auto vCapacity = capacity(vnum);
+        const auto iCapacity = capacity(inum);
+        const auto vsize = vCapacity * vstride;
+        const auto isize = iCapacity * istride;
 
         TriangleBuffer b;
         const auto device = backend::Device::getInstance();
@@ -141,8 +133,7 @@ public:
         CC_ASSERT(b.ib);
         b.vb->autorelease();
         b.ib->autorelease();
-        b.used = true;
-        usedBuffers.insert(std::pair(vnum + inum, b));
+        usedBuffers.emplace(vCapacity + iCapacity, b);
         tbVTotal += vsize;
         tbITotal += isize;
         tbVUsed  += vsize;
@@ -193,18 +184,23 @@ public:
     }
     void reuse()
     {
+        // Keep one idle frame of buffers for alternating batch sizes.
+        for (auto it = buffers.begin(); it != buffers.end();)
         {
-            for (auto&& it : buffers)
+            if (it->second.usedLastFrame)
             {
-                tbVTotal -= it.second.vb->getSize();
-                tbITotal -= it.second.ib->getSize();
+                it->second.usedLastFrame = false;
+                ++it;
             }
-            buffers.clear();
-            buffers = usedBuffers;
-            usedBuffers.clear();
+            else
+            {
+                tbVTotal -= it->second.vb->getSize();
+                tbITotal -= it->second.ib->getSize();
+                it = buffers.erase(it);
+            }
         }
-        for (auto& it : buffers)
-            it.second.used = false;
+        buffers.swap(usedBuffers);
+        buffers.merge(usedBuffers); // add back the buffers still within their idle frame
         tbVUsed = 0;
         tbIUsed = 0;
         //
