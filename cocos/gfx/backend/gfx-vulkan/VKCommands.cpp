@@ -515,8 +515,8 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
 
     attachmentDescriptions.assign(attachmentCount, {VK_STRUCTURE_TYPE_ATTACHMENT_DESCRIPTION_2});
     gpuRenderPass->clearValues.resize(attachmentCount);
-    beginAccessInfos.resize(attachmentCount);
-    endAccessInfos.resize(attachmentCount);
+    beginAccessInfos.assign(attachmentCount, CCVKAccessInfo{});
+    endAccessInfos.assign(attachmentCount, CCVKAccessInfo{});
     shadingRateReferences.resize(gpuRenderPass->subpasses.size(), {VK_STRUCTURE_TYPE_FRAGMENT_SHADING_RATE_ATTACHMENT_INFO_KHR});
 
     for (size_t i = 0U; i < colorAttachmentCount; ++i) {
@@ -535,6 +535,17 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
                                                       ? VK_IMAGE_LAYOUT_UNDEFINED
                                                       : initialLayout;
         attachmentDescriptions[i].finalLayout = finalLayout;
+        if (finalLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            // A sampled color target can be loaded again or cleared and reused
+            // after sampling. Discarding its contents does not finish prior reads.
+            auto &before = beginAccessInfos[i];
+            before.stageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+            before.accessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            before.hasWriteAccess = true;
+            auto &after = endAccessInfos[i];
+            after.stageMask = before.stageMask;
+            after.accessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+        }
     }
     if (hasDepthStencil) {
         const DepthStencilAttachment &attachment = gpuRenderPass->depthStencilAttachment;
