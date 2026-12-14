@@ -1418,20 +1418,16 @@ public:
             VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
             submitInfo.commandBufferCount = 1;
             submitInfo.pCommandBuffers = &cmdBuff->vkCommandBuffer;
+            ccstd::vector<VkPipelineStageFlags> waitStages;
             if (waitSemaphores && !waitSemaphores->empty()) {
                 // e.g. a presentable image acquired with a semaphore: the immediate submit
                 // must wait it before touching the image (UNASSIGNED-non-acquired-...)
                 submitInfo.waitSemaphoreCount = utils::toUint(waitSemaphores->size());
                 submitInfo.pWaitSemaphores = waitSemaphores->data();
-                // The wait mask is a stage-1 (32-bit) array; keep a padded second element
-                // with the same value so a validator reading each element at 64-bit
-                // granularity (stage-2 flags) cannot overread a single-element allocation
-                // and report the neighbor bytes as extra stage bits
-                // (VUIDs -parameter/00066/04090..04096/00078). Spec-conformant readers
-                // ignore elements beyond waitSemaphoreCount.
-                VkPipelineStageFlags stageMasks[2] = {VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
-                                                      VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-                submitInfo.pWaitDstStageMask = stageMasks;
+                // Keep one mask per wait alive through vkQueueSubmit, plus the
+                // same validator padding as CCVKQueue::submit.
+                waitStages.assign(waitSemaphores->size() + 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+                submitInfo.pWaitDstStageMask = waitStages.data();
             }
             //VK_CHECK_LOG(vkQueueSubmit(_queue->vkQueue, 1, &submitInfo, _fence));
             //VK_CHECK_LOG(vkWaitForFences(_device->vkDevice, 1, &_fence, VK_TRUE, DEFAULT_TIMEOUT));
