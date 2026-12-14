@@ -478,6 +478,20 @@ void Renderer::addOwnedCommand(RenderCommand* command, std::shared_ptr<void> lif
         addCommand(command);
 }
 
+void Renderer::addOwnedCallbackCommand(std::function<void()> func, std::shared_ptr<void> lifetime, float globalZOrder)
+{
+    if (!lifetime || _isRendering)
+    {
+        CCASSERT(false, "Invalid owned callback");
+        return;
+    }
+    auto* cmd = nextCallbackCommand();
+    cmd->init(globalZOrder);
+    cmd->func = std::move(func);
+    _ownedCommands.emplace(cmd, std::move(lifetime));
+    addCommand(cmd);
+}
+
 bool Renderer::queueTextureUpload(backend::TextureBackend* texture, uint32_t x, uint32_t y, uint32_t width,
                                   uint32_t height, std::vector<uint8_t> pixels, std::shared_ptr<void> lifetime,
                                   std::function<void(bool)> onEncoded)
@@ -627,7 +641,8 @@ void Renderer::processGroupCommand(GroupCommand* command)
 
 void Renderer::processRenderCommand(RenderCommand* command)
 {
-    if (const auto owned = _ownedCommands.find(command); owned != _ownedCommands.end())
+    const auto owned = _ownedCommands.find(command);
+    if (owned != _ownedCommands.end())
     {
         if (!_recordOwnedCommands)
             return;
@@ -676,10 +691,14 @@ void Renderer::processRenderCommand(RenderCommand* command)
         drawCustomCommand(command);
         break;
     case RenderCommand::Type::CALLBACK_COMMAND:
+    {
         flush();
-        static_cast<CallbackCommand*>(command)->execute();
-        _callbackCommandsPool.emplace_back(static_cast<CallbackCommand*>(command));
+        auto* callback = static_cast<CallbackCommand*>(command);
+        callback->execute();
+        if (owned == _ownedCommands.end())
+            _callbackCommandsPool.emplace_back(callback);
         break;
+    }
     default:
         assert(false);
         break;
@@ -780,6 +799,8 @@ void Renderer::discardFrame()
             else if (command->getType() == RenderCommand::Type::CALLBACK_COMMAND)
             {
                 auto* callback = static_cast<CallbackCommand*>(command);
+                if (_ownedCommands.count(command))
+                    continue; // clean() returns owned callbacks to the pool.
                 callback->reset();
                 _callbackCommandsPool.emplace_back(callback);
             }
@@ -815,6 +836,16 @@ void Renderer::clean()
 
     // Clear batch commands
     _queuedTriangleCommands.clear();
+    // Include commands skipped by an inactive frame, unvisited group or shutdown.
+    for (const auto& entry : _ownedCommands)
+    {
+        if (entry.first->getType() == RenderCommand::Type::CALLBACK_COMMAND)
+        {
+            auto* callback = static_cast<CallbackCommand*>(entry.first);
+            callback->func = nullptr;
+            _callbackCommandsPool.emplace_back(callback);
+        }
+    }
     _ownedCommands.clear();
 }
 
@@ -1216,11 +1247,14 @@ void Renderer::endRenderPass()
 
 void Renderer::clear(ClearFlag flags, const Color4F& color, float depth, unsigned int stencil, float globalOrder)
 {
-    _clearFlag = flags;
+    clearOwned(flags, color, depth, stencil, globalOrder, {});
+}
 
-    CallbackCommand* command = nextCallbackCommand();
-    command->init(globalOrder);
-    command->func = [=]() -> void {
+void Renderer::clearOwned(ClearFlag flags, const Color4F& color, float depth, unsigned int stencil, float globalOrder,
+                          std::shared_ptr<void> lifetime)
+{
+    _clearFlag = flags;
+    auto clearPass = [=]() {
         backend::RenderPassDescriptor descriptor;
 
         descriptor.flags.clear = flags;
@@ -1241,7 +1275,10 @@ void Renderer::clear(ClearFlag flags, const Color4F& color, float depth, unsigne
         _commandBuffer->beginRenderPass(_currentRT, descriptor);
         _commandBuffer->endRenderPass();
     };
-    addCommand(command);
+    if (lifetime)
+        addOwnedCallbackCommand(std::move(clearPass), std::move(lifetime), globalOrder);
+    else
+        addCallbackCommand(std::move(clearPass), globalOrder);
 }
 
 CallbackCommand* Renderer::nextCallbackCommand()

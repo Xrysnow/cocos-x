@@ -161,6 +161,12 @@ public:
     // The owner keeps the command, its draw data and any texture-region lease alive.
     void addOwnedCommand(RenderCommand* command, std::shared_ptr<void> lifetime);
 
+    // Pooled callbacks and clears recorded under the same conditions as owned draws.
+    // Their captures are released on consumption or cancellation, even for an empty batch.
+    void addOwnedCallbackCommand(std::function<void()> func, std::shared_ptr<void> lifetime, float globalZOrder = 0.0f);
+    void clearOwned(ClearFlag flags, const Color4F& color, float depth, unsigned int stencil, float globalOrder,
+                    std::shared_ptr<void> lifetime);
+
     // Pixels are tightly packed in the texture's native format. Accepted uploads
     // are encoded before the next batch of render commands. The result callback
     // runs on the engine thread and receives false if the queued upload is discarded.

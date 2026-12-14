@@ -629,23 +629,24 @@ void RenderTexture::setClearFlags(ClearFlag clearFlags)
 
 void RenderTexture::clearColorAttachment()
 {
-    auto renderer                     = _director->getRenderer();
-    auto beforeClearAttachmentCommand = renderer->nextCallbackCommand();
-    beforeClearAttachmentCommand->init(0);
-    beforeClearAttachmentCommand->func = [=]() -> void {
-        _oldRenderTarget = renderer->getRenderTarget();
-        renderer->setRenderTarget(_renderTarget);
+    // Construction may be followed by a resize or destruction before this queue runs.
+    // Keep just the attachment alive and pair the switches within this clear.
+    struct ClearTarget
+    {
+        cc::IntrusivePtr<backend::RenderTarget> target;
+        backend::RenderTarget* previous = nullptr;
     };
-    renderer->addCommand(beforeClearAttachmentCommand);
-
-    Color4F color(0.f, 0.f, 0.f, 0.f);
-    renderer->clear(ClearFlag::COLOR, color, 1, 0, _globalZOrder);
-
-    // auto renderer                    = _director->getRenderer();
-    auto afterClearAttachmentCommand = renderer->nextCallbackCommand();
-    afterClearAttachmentCommand->init(0);
-    afterClearAttachmentCommand->func = [=]() -> void { renderer->setRenderTarget(_oldRenderTarget); };
-    renderer->addCommand(afterClearAttachmentCommand);
+    auto pass = std::make_shared<ClearTarget>();
+    pass->target = _renderTarget;
+    auto* renderer = _director->getRenderer();
+    renderer->addOwnedCallbackCommand([renderer, state = pass.get()] {
+        state->previous = renderer->getRenderTarget();
+        renderer->setRenderTarget(state->target);
+    }, pass, _globalZOrder);
+    renderer->clearOwned(ClearFlag::COLOR, Color4F(0.f, 0.f, 0.f, 0.f), 1, 0, _globalZOrder, pass);
+    renderer->addOwnedCallbackCommand([renderer, state = pass.get()] {
+        renderer->setRenderTarget(state->previous);
+    }, pass, _globalZOrder);
 }
 
 NS_CC_END
