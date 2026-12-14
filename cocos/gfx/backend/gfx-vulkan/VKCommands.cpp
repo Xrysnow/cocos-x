@@ -1768,6 +1768,19 @@ void cmdFuncCCVKImageMemoryBarrier(const CCVKGPUCommandBuffer *gpuCommandBuffer,
     VkPipelineStageFlags tempDstStageMask = 0;
     VkImageMemoryBarrier vkBarrier;
     thsvsGetVulkanImageMemoryBarrier(imageBarrier, &tempSrcStageMask, &tempDstStageMask, &vkBarrier);
+    // The helper omits destination access after a read. A layout transition
+    // can itself write the image, so the following copy still needs visibility.
+    if (vkBarrier.oldLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+        if (vkBarrier.newLayout == VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL) {
+            vkBarrier.dstAccessMask |= VK_ACCESS_TRANSFER_WRITE_BIT;
+        } else if (vkBarrier.newLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL) {
+            vkBarrier.dstAccessMask |= VK_ACCESS_TRANSFER_READ_BIT;
+        }
+    } else if (vkBarrier.oldLayout == VK_IMAGE_LAYOUT_PRESENT_SRC_KHR && vkBarrier.newLayout == VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL) {
+        // An immediate screen readback consumes the acquire wait before the frame submit.
+        tempSrcStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+        vkBarrier.dstAccessMask |= VK_ACCESS_TRANSFER_READ_BIT;
+    }
     srcStageMask |= tempSrcStageMask;
     dstStageMask |= tempDstStageMask;
     vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, srcStageMask, dstStageMask, 0, 0, nullptr, 0, nullptr, 1, &vkBarrier);
