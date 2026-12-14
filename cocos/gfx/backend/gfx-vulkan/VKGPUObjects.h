@@ -314,6 +314,8 @@ struct CCVKGPUSwapchain : public CCVKGPUDeviceObject {
     // per image: has the initial UNDEFINED→(PRESENT/DEPTH_STENCIL) transition been
     // recorded after acquisition? (presentable images may not be used before acquire)
     ccstd::vector<bool> imageInitialized;
+    // Snapshot before recording the current frame's initial transition.
+    bool firstAcquireOfImage = false;
     // render-finished (present-wait) semaphore per swapchain image: image i cannot be
     // re-acquired until its previous present has completed, so signaling this semaphore
     // again for image i is always safe (VUID-vkQueueSubmit-pSignalSemaphores-00067)

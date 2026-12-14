@@ -570,14 +570,18 @@ void CCVKSwapchain::recordInitialTransition(uint32_t imageIndex) {
     tempBarrier.image = _gpuSwapchain->swapchainImages[imageIndex];
     tempBarrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     thsvsGetVulkanImageMemoryBarrier(tempBarrier, &tempSrcStageMask, &tempDstStageMask, &barriers[0]);
-    srcStageMask |= tempSrcStageMask;
-    dstStageMask |= tempDstStageMask;
+    // The first UNDEFINED -> PRESENT transition sits between the acquire
+    // semaphore wait and the per-frame PRESENT -> COLOR_ATTACHMENT barrier.
+    srcStageMask |= tempSrcStageMask | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+    dstStageMask |= tempDstStageMask | VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
 
     tempBarrier.nextAccessCount = 1;
     tempBarrier.pNextAccesses = getAccessType(AccessFlagBit::DEPTH_STENCIL_ATTACHMENT_WRITE);
     tempBarrier.image = depthStencilGPUTexture->swapchainVkImages[imageIndex];
     tempBarrier.subresourceRange.aspectMask = hasStencil ? VK_IMAGE_ASPECT_DEPTH_BIT | VK_IMAGE_ASPECT_STENCIL_BIT : VK_IMAGE_ASPECT_DEPTH_BIT;
     thsvsGetVulkanImageMemoryBarrier(tempBarrier, &tempSrcStageMask, &tempDstStageMask, &barriers[1]);
+    // A color-only clear can still load depth/stencil on the first pass.
+    barriers[1].dstAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
     srcStageMask |= tempSrcStageMask;
     dstStageMask |= tempDstStageMask;
 

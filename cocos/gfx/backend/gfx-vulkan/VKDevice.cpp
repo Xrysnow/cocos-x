@@ -707,7 +707,8 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
         queue->gpuQueue()->currentPresentSemaphores.push_back(gpuSwapchain->presentSemaphores[imageIndex]);
         queue->gpuQueue()->frameAcquirePending = true;
 
-        if (!gpuSwapchain->imageInitialized[imageIndex]) {
+        gpuSwapchain->firstAcquireOfImage = !gpuSwapchain->imageInitialized[imageIndex];
+        if (gpuSwapchain->firstAcquireOfImage) {
             gpuSwapchain->imageInitialized[imageIndex] = true;
             swapchain->recordInitialTransition(imageIndex);
         }
@@ -722,7 +723,8 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
     if (this->_options.enableBarrierDeduce && !vkSwapchains.empty()) {
         _gpuTransportHub->checkIn(
             [&](const CCVKGPUCommandBuffer *gpuCommandBuffer) {
-                vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
+                // Chain the layout transition to the acquire semaphore wait in CCVKQueue::submit.
+                vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT,
                                      0, 0, nullptr, 0, nullptr, utils::toUint(vkSwapchains.size()), vkAcquireBarriers.data());
             },
             false, false);
@@ -1085,6 +1087,19 @@ void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         totalSize += regionSize;
     }
 
+    auto *gpuTexture = static_cast<const CCVKTexture *>(srcTexture)->gpuTexture();
+    auto *queue = static_cast<CCVKQueue *>(_queue);
+    // An immediate read runs before the frame's recorded UNDEFINED -> PRESENT
+    // transition. There are no previous pixels on first acquire. Leave the
+    // semaphore for the frame submit and return a defined, empty capture.
+    if (gpuTexture->swapchain && gpuTexture->aspectMask == VK_IMAGE_ASPECT_COLOR_BIT &&
+        queue->gpuQueue()->frameAcquirePending && gpuTexture->swapchain->firstAcquireOfImage) {
+        for (uint32_t i = 0; i < count; ++i) {
+            memset(buffers[i], 0, regionOffsetSizes[i].second);
+        }
+        return;
+    }
+
     uint32_t texelSize = GFX_FORMAT_INFOS[toNumber(format)].size;
 
     // The staging pool is built from fixed CHUNK_SIZE blocks (alloc asserts size <= CHUNK_SIZE),
@@ -1113,14 +1128,13 @@ void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
     // if the source is a presentable swapchain image of the current frame, the out-of-band
     // readback submit must wait the frame's acquire semaphore before touching it
     // (UNASSIGNED-non-acquired-swapchain-image-used)
-    auto *queue = static_cast<CCVKQueue *>(_queue);
     const auto &acquireSemaphores = queue->gpuQueue()->lastSignaledSemaphores;
     const auto *waitSemaphores =
         (queue->gpuQueue()->frameAcquirePending && !acquireSemaphores.empty()) ? &acquireSemaphores : nullptr;
 
     _gpuTransportHub->checkIn(
         [&](CCVKGPUCommandBuffer *cmdBuffer) {
-            cmdFuncCCVKCopyTextureToBuffers(this, static_cast<const CCVKTexture *>(srcTexture)->gpuTexture(), stagingBuffer, regions, count, cmdBuffer);
+            cmdFuncCCVKCopyTextureToBuffers(this, gpuTexture, stagingBuffer, regions, count, cmdBuffer);
         },
         true, false, waitSemaphores);
 
