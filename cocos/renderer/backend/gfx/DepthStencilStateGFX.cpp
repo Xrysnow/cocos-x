@@ -18,7 +18,7 @@ void DepthStencilStateGFX::apply(
     s.depthFunc  = UtilsGFX::toComareFunction(_depthStencilInfo.depthCompareFunction);
 
     // stencil test
-    if (bitmask::any(dsFlags, DepthStencilFlags::DEPTH_TEST))
+    if (bitmask::any(dsFlags, DepthStencilFlags::STENCIL_TEST))
     {
         s.stencilTestFront = 1;
         s.stencilTestBack  = 1;

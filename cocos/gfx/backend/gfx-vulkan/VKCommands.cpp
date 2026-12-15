@@ -563,6 +563,12 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
             (attachment.stencilLoadOp != gfx::LoadOp::LOAD);
         attachmentDescriptions[depthIndex].initialLayout = depthContentsDiscarded ? VK_IMAGE_LAYOUT_UNDEFINED : initialLayout;
         attachmentDescriptions[depthIndex].finalLayout = finalLayout;
+        if (finalLayout == VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL) {
+            beginAccessInfos[depthIndex].stageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+            auto &after = endAccessInfos[depthIndex];
+            after.stageMask = VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT;
+            after.accessMask = VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT | VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+        }
     }
     if (hasDepthResolve) {
         const DepthStencilAttachment &attachment = gpuRenderPass->depthStencilResolveAttachment;
@@ -819,18 +825,33 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
         }
 
         // wait for resources to become available (begin accesses)
-        auto beginDependencyCheck = [](VkSubpassDependency2 &dependency, uint32_t attachment, const AttachmentStatistics::SubpassRef &ref) {
+        auto beginDependencyCheck = [colorAttachmentCount](VkSubpassDependency2 &dependency, uint32_t attachment, const AttachmentStatistics::SubpassRef &ref) {
             const VkAttachmentDescription2 &desc = attachmentDescriptions[attachment];
             const CCVKAccessInfo &info = beginAccessInfos[attachment];
-            if (desc.initialLayout != ref.layout || info.hasWriteAccess || desc.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) {
-                VkPipelineStageFlagBits dstStage{ref.hasDepth() ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
-                VkAccessFlagBits dstAccessRead{ref.hasDepth() ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT : VK_ACCESS_COLOR_ATTACHMENT_READ_BIT};
-                VkAccessFlagBits dstAccessWrite{ref.hasDepth() ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT};
+            const bool depthStencil = attachment >= colorAttachmentCount;
+            if (depthStencil || desc.initialLayout != ref.layout || info.hasWriteAccess || desc.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR) {
+                VkPipelineStageFlagBits dstStage{depthStencil ? VK_PIPELINE_STAGE_EARLY_FRAGMENT_TESTS_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
+                VkAccessFlagBits dstAccessRead{depthStencil ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_READ_BIT : VK_ACCESS_COLOR_ATTACHMENT_READ_BIT};
+                VkAccessFlagBits dstAccessWrite{depthStencil ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT};
                 dependency.srcStageMask |= info.stageMask;
                 dependency.dstStageMask |= dstStage;
                 dependency.srcAccessMask |= info.hasWriteAccess ? info.accessMask : 0;
                 dependency.dstAccessMask |= dstAccessRead;
-                if (desc.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR || desc.initialLayout != ref.layout) dependency.dstAccessMask |= dstAccessWrite;
+                if (depthStencil || desc.loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR || desc.initialLayout != ref.layout) dependency.dstAccessMask |= dstAccessWrite;
+                if (depthStencil) {
+                    // Reuse must follow the prior store even when the initial
+                    // layout is UNDEFINED and the old contents are discarded.
+                    dependency.srcStageMask |= VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT;
+                    dependency.srcAccessMask |= VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT;
+                    if (hasFlag(ref.usage, AttachmentStatistics::SubpassUsage::INPUT)) {
+                        dependency.dstStageMask |= VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT;
+                        dependency.dstAccessMask |= VK_ACCESS_INPUT_ATTACHMENT_READ_BIT;
+                    }
+                    if (hasFlag(ref.usage, AttachmentStatistics::SubpassUsage::DEPTH_RESOLVE)) {
+                        dependency.dstStageMask |= VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT;
+                        dependency.dstAccessMask |= VK_ACCESS_COLOR_ATTACHMENT_READ_BIT | VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+                    }
+                }
                 return true;
             }
             return false;
@@ -856,7 +877,7 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
         auto endDependencyCheck = [](VkSubpassDependency2 &dependency, uint32_t attachment, const AttachmentStatistics::SubpassRef &ref) {
             const VkAttachmentDescription2 &desc = attachmentDescriptions[attachment];
             const CCVKAccessInfo &info = endAccessInfos[attachment];
-            if (desc.initialLayout != ref.layout || info.hasWriteAccess || desc.storeOp == VK_ATTACHMENT_STORE_OP_STORE) {
+            if (desc.finalLayout != ref.layout || info.hasWriteAccess || desc.storeOp == VK_ATTACHMENT_STORE_OP_STORE) {
                 VkPipelineStageFlagBits srcStage{ref.hasDepth() ? VK_PIPELINE_STAGE_LATE_FRAGMENT_TESTS_BIT : VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT};
                 VkAccessFlagBits srcAccess{ref.hasDepth() ? VK_ACCESS_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT : VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT};
                 dependency.srcStageMask |= srcStage;

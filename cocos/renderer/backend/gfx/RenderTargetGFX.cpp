@@ -246,14 +246,15 @@ gfx::RenderPass* RenderTargetGFX::getRenderPass(
         auto& dsa = info.depthStencilAttachment;
         // should be D24S8
         dsa.format = gfx::Format::DEPTH_STENCIL;
-        if (!gfx::hasAllFlags(clearFlags, gfx::ClearFlagBit::DEPTH_STENCIL))
+        if (!gfx::hasFlag(clearFlags, gfx::ClearFlagBit::DEPTH))
+            dsa.depthLoadOp = gfx::LoadOp::LOAD;
+        if (!gfx::hasFlag(clearFlags, gfx::ClearFlagBit::STENCIL))
+            dsa.stencilLoadOp = gfx::LoadOp::LOAD;
+        // A full offscreen clear must end in the same layout a subsequent LOAD expects.
+        if (!isDefault || !gfx::hasAllFlags(clearFlags, gfx::ClearFlagBit::DEPTH_STENCIL))
         {
-            if (!gfx::hasFlag(clearFlags, gfx::ClearFlagBit::DEPTH))
-                dsa.depthLoadOp = gfx::LoadOp::LOAD;
-            if (!gfx::hasFlag(clearFlags, gfx::ClearFlagBit::STENCIL))
-                dsa.stencilLoadOp = gfx::LoadOp::LOAD;
             gfx::GeneralBarrierInfo binfo;
-            binfo.nextAccesses = isDefault ?   
+            binfo.nextAccesses = isDefault ?
                 gfx::AccessFlagBit::DEPTH_STENCIL_ATTACHMENT_WRITE :
                 gfx::AccessFlagBit::FRAGMENT_SHADER_READ_TEXTURE;
             binfo.prevAccesses = binfo.nextAccesses;

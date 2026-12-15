@@ -349,7 +349,7 @@ bool CCMTLPipelineState::setMTLFunctionsAndFormats(MTLRenderPipelineDescriptor *
     descriptor.vertexFunction = ccMTLShader->getVertMTLFunction();
     descriptor.fragmentFunction = ccMTLShader->getFragmentMTLFunction();
 
-    mtlPixelFormat = mu::toMTLPixelFormat(depthStencilFormat);
+    mtlPixelFormat = depthStencilFormat == Format::UNKNOWN ? MTLPixelFormatInvalid : mu::toMTLPixelFormat(depthStencilFormat);
     if (mtlPixelFormat != MTLPixelFormatInvalid) {
         descriptor.depthAttachmentPixelFormat = mtlPixelFormat;
 
