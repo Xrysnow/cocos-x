@@ -26,15 +26,85 @@ THE SOFTWARE.
 #import <Cocoa/Cocoa.h>
 #import <Metal/Metal.h>
 #include <algorithm>
+#include <cerrno>
+#include <mach/mach_time.h>
+#include <sys/event.h>
+#include <unistd.h>
 #include <thread>
 
 #include "platform/Application.h"
+#include "platform/desktop/RenderViewImpl-desktop.h"
 #include "platform/FileUtils.h"
 #include "math/Math.h"
 #include "base/Director.h"
 #include "base/ccUtils.h"
 
 NS_CC_BEGIN
+
+namespace
+{
+class FrameTimer
+{
+public:
+    FrameTimer() { mach_timebase_info(&_timebase); }
+    ~FrameTimer()
+    {
+        if (_queue >= 0)
+            close(_queue);
+    }
+
+    void finish(uint64_t start, std::chrono::nanoseconds interval, bool visible)
+    {
+        // Preserve the existing yield-only range for uncapped workloads.
+        if (interval <= std::chrono::milliseconds(1))
+        {
+            _deadline = 0;
+            std::this_thread::yield();
+            return;
+        }
+
+        // Accumulate deadlines, not wake-up delays. Rebase on a rate change,
+        // a hidden surface or a late wake-up instead of issuing catch-up frames.
+        const auto ticks = uint64_t(__uint128_t(interval.count()) * _timebase.denom / _timebase.numer);
+        if (!_deadline || !visible || interval != _interval || start > _deadline + ticks / 4)
+            _deadline = start;
+        _interval = interval;
+        _deadline += ticks;
+        if (mach_absolute_time() >= _deadline)
+        {
+            _deadline = 0;
+            std::this_thread::yield();
+            return;
+        }
+
+        if (visible && _queue >= 0)
+        {
+            struct kevent change, event;
+            EV_SET(&change, 1, EVFILT_TIMER, EV_ADD | EV_ONESHOT,
+                   NOTE_ABSOLUTE | NOTE_MACHTIME | NOTE_CRITICAL, _deadline, nullptr);
+            int result;
+            do
+            {
+                result = kevent(_queue, &change, 1, &event, 1, nullptr);
+            } while (result < 0 && errno == EINTR);
+            if (result == 1 && !(event.flags & EV_ERROR))
+                return;
+
+            // A failed timer must not remove the frame limit.
+            close(_queue);
+            _queue = -1;
+        }
+        while (mach_wait_until(_deadline) == KERN_ABORTED) {}
+        _deadline = 0;
+    }
+
+private:
+    int _queue = kqueue();
+    mach_timebase_info_data_t _timebase{};
+    uint64_t _deadline = 0;
+    std::chrono::nanoseconds _interval{};
+};
+} // namespace
 
 Application* Application::sm_pSharedApplication = nullptr;
 
@@ -58,29 +128,21 @@ int Application::run()
         return 1;
     }
 
-    std::chrono::steady_clock::time_point lastTime{};
-
-    constexpr std::chrono::nanoseconds _1ms{1000000};
-
+    FrameTimer timer;
     auto director = Director::getInstance();
     auto renderView   = director->getRenderView();
 
     // Retain renderView to avoid renderView being released in the while loop
     renderView->retain();
+    auto* desktopView = static_cast<RenderViewImpl*>(renderView);
 
     while (!renderView->windowShouldClose())
     {
-        lastTime = std::chrono::steady_clock::now();
-
+        const auto start = mach_absolute_time();
         director->mainLoop();
         renderView->pollEvents();
-
-        auto interval = std::chrono::steady_clock::now() - lastTime;
-        auto waitDuration = _animationInterval - interval - _1ms;
-        if (waitDuration.count() > 0)
-            std::this_thread::sleep_for(waitDuration);
-        else
-            std::this_thread::yield();
+        if (!renderView->windowShouldClose())
+            timer.finish(start, _animationInterval, desktopView->isRenderSurfaceAvailable());
     }
 
     /* Only work on Desktop
