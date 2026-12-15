@@ -103,7 +103,7 @@ public:
     CCVKGPUFencePool *gpuFencePool();
     CCVKGPURecycleBin *gpuRecycleBin();
     CCVKGPUStagingBufferPool *gpuStagingBufferPool();
-    void waitAllFences();
+    bool waitAllFences();
 
     SampleCount getMaxSampleCount(Format format, TextureUsage usage, TextureFlags flags) const override;
 protected:

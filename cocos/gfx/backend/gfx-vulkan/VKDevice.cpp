@@ -464,11 +464,15 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     barrier.subresourceRange.aspectMask = VK_IMAGE_ASPECT_COLOR_BIT;
     barrier.subresourceRange.levelCount = VK_REMAINING_MIP_LEVELS;
     barrier.subresourceRange.layerCount = VK_REMAINING_ARRAY_LAYERS;
-    gpuTransportHub()->checkIn(
+    const auto transition = gpuTransportHub()->checkIn(
         [&barrier](const CCVKGPUCommandBuffer *gpuCommandBuffer) {
             cmdFuncCCVKImageMemoryBarrier(gpuCommandBuffer, barrier);
         },
         true);
+    if (transition.result != VK_SUCCESS) {
+        destroy();
+        return false;
+    }
 
     _gpuDevice->defaultBuffer = cc::IntrusivePtr{ccnew CCVKGPUBuffer()};
     _gpuDevice->defaultBuffer->usage = BufferUsage::UNIFORM | BufferUsage::STORAGE;
@@ -641,6 +645,13 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
     if (_onAcquire) _onAcquire->execute();
 
     auto *queue = static_cast<CCVKQueue *>(_queue);
+    // Normally present drains the slot. Also cover a skipped frame or a
+    // failed slot wait before resetting its acquire semaphores and command pool.
+    if (gpuFencePool()->hasPendingImmediate() && !waitAllFences()) {
+        for (uint32_t i = 0; i < count; ++i)
+            static_cast<CCVKSwapchain *>(swapchains[i])->setAcquireResult(_gpuDevice->deviceLost ? VK_ERROR_DEVICE_LOST : VK_NOT_READY);
+        return;
+    }
     // Only a previous acquire that never reached submit leaves stale image transitions.
     // Before the first acquire (and between completed frames), early transport commands
     // are legitimate scene/texture/static-vertex uploads and must reach the next submit.
@@ -696,6 +707,7 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
             swapchain->setAcquireResult(result);
         }
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
+            if (result == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             CC_LOG_ERROR("Vulkan drawable acquire failed: %d", result);
             continue;
         }
@@ -778,6 +790,7 @@ void CCVKDevice::present() {
         for (uint32_t i = 0; i < acquiredSwapchains.size(); ++i) {
             // A global device/surface failure wins over an unspecified per-chain result.
             const VkResult chainResult = (result == VK_SUCCESS || result == VK_SUBOPTIMAL_KHR) ? results[i] : result;
+            if (chainResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             acquiredSwapchains[i]->setPresentResult(chainResult);
             if (chainResult != VK_SUCCESS && chainResult != VK_SUBOPTIMAL_KHR)
                 CC_LOG_ERROR("Vulkan present failed: %d", chainResult);
@@ -790,6 +803,7 @@ void CCVKDevice::present() {
     if (fenceCount) {
         fenceResult = vkWaitForFences(_gpuDevice->vkDevice, fenceCount, gpuFencePool()->data(), VK_TRUE, UINT64_MAX);
         if (fenceResult != VK_SUCCESS) {
+            if (fenceResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             CC_LOG_ERROR("Vulkan present fence wait failed: %d", fenceResult);
             for (auto *swapchain : acquiredSwapchains) swapchain->setPresentResult(fenceResult);
         }
@@ -852,6 +866,7 @@ void CCVKDevice::pollGpuCompletions(bool wait) {
         const auto *fences = pool->data();
         const bool complete = std::all_of(fences, fences + pool->size(), [this](VkFence fence) {
             const auto status = vkGetFenceStatus(_gpuDevice->vkDevice, fence);
+            if (status == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             return status == VK_SUCCESS || status == VK_ERROR_DEVICE_LOST;
         });
         if (!complete) continue;
@@ -865,29 +880,92 @@ CCVKGPUSemaphorePool *CCVKDevice::gpuSemaphorePool() const { return _gpuSemaphor
 CCVKGPURecycleBin *CCVKDevice::gpuRecycleBin() { return _gpuRecycleBins[_gpuDevice->curBackBufferIndex].get(); }
 CCVKGPUStagingBufferPool *CCVKDevice::gpuStagingBufferPool() { return _gpuStagingBufferPools[_gpuDevice->curBackBufferIndex].get(); }
 
-void CCVKDevice::waitAllFences() {
+bool CCVKDevice::waitAllFences() {
     static ccstd::vector<VkFence> fences;
     fences.clear();
 
     for (auto &fencePool : _gpuFencePools) {
-        fences.insert(fences.end(), fencePool->data(), fencePool->data() + fencePool->size());
+        if (fencePool->size())
+            fences.insert(fences.end(), fencePool->data(), fencePool->data() + fencePool->size());
     }
+    if (fences.empty()) return !_gpuDevice || !_gpuDevice->deviceLost;
 
-    if (!fences.empty()) {
-        auto waitResult = vkWaitForFences(_gpuDevice->vkDevice, utils::toUint(fences.size()), fences.data(), VK_TRUE, UINT64_MAX);
-        if (waitResult != VK_SUCCESS) CC_LOG_ERROR("Vulkan waitAllFences failed: %d", waitResult);
-        if (waitResult != VK_SUCCESS && waitResult != VK_ERROR_DEVICE_LOST)
+    auto waitResult = vkWaitForFences(_gpuDevice->vkDevice, utils::toUint(fences.size()), fences.data(), VK_TRUE, UINT64_MAX);
+    const bool waited = waitResult == VK_SUCCESS;
+    if (!waited) {
+        CC_LOG_ERROR("Vulkan waitAllFences failed: %d", waitResult);
+        // Idle can establish safe reclamation, but must not turn this failed
+        // operation into a successful readback.
+        if (waitResult != VK_ERROR_DEVICE_LOST)
             waitResult = vkDeviceWaitIdle(_gpuDevice->vkDevice);
-        if (waitResult != VK_SUCCESS && waitResult != VK_ERROR_DEVICE_LOST) return;
-
-        for (const auto &slot : _gpuCompletions)
-            for (const auto &completion : slot) completion->store(true, std::memory_order_release);
-        _gpuCompletions.clear();
-        if (waitResult == VK_ERROR_DEVICE_LOST) return;
-        for (auto &fencePool : _gpuFencePools) {
-            fencePool->reset();
-        }
+        if (waitResult != VK_SUCCESS && waitResult != VK_ERROR_DEVICE_LOST) return false;
     }
+
+    for (const auto &slot : _gpuCompletions)
+        for (const auto &completion : slot) completion->store(true, std::memory_order_release);
+    _gpuCompletions.clear();
+    if (waitResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
+    if (_gpuDevice->deviceLost) return false;
+    for (auto &fencePool : _gpuFencePools) {
+        if (!fencePool->reset()) return false;
+    }
+    return waited;
+}
+
+CCVKGPUTransportHub::Submission CCVKGPUTransportHub::submitImmediate(const ccstd::vector<VkSemaphore> *waitSemaphores) {
+    if (!_fence) {
+        VkFenceCreateInfo info{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VkFence fence = VK_NULL_HANDLE;
+        const auto result = vkCreateFence(_device->vkDevice, &info, nullptr, &fence);
+        if (result != VK_SUCCESS) {
+            CC_LOG_ERROR("Vulkan immediate fence creation failed: %d", result);
+            return {result, false};
+        }
+        _fence = fence;
+    }
+
+    VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+    submitInfo.commandBufferCount = 1;
+    submitInfo.pCommandBuffers = &_immCmdBuff.vkCommandBuffer;
+    ccstd::vector<VkPipelineStageFlags> waitStages;
+    if (waitSemaphores && !waitSemaphores->empty()) {
+        submitInfo.waitSemaphoreCount = utils::toUint(waitSemaphores->size());
+        submitInfo.pWaitSemaphores = waitSemaphores->data();
+        // Keep one mask per wait alive through submit, plus CCVKQueue's validator padding.
+        waitStages.assign(waitSemaphores->size() + 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
+        submitInfo.pWaitDstStageMask = waitStages.data();
+    }
+
+    const auto submitResult = vkQueueSubmit(_queue->vkQueue, 1, &submitInfo, _fence);
+    if (submitResult != VK_SUCCESS) {
+        CC_LOG_ERROR("Vulkan immediate submission failed: %d", submitResult);
+        if (submitResult == VK_ERROR_DEVICE_LOST) {
+            // Unlike a rejected allocation, device loss gives no guarantee that
+            // the queue was untouched. Drain for lifetime only, never retry its waits.
+            const auto idleResult = vkDeviceWaitIdle(_device->vkDevice);
+            if (idleResult != VK_SUCCESS && idleResult != VK_ERROR_DEVICE_LOST)
+                CC_LOG_ERROR("Vulkan device drain after immediate submission failed: %d", idleResult);
+            return {submitResult, true};
+        }
+        return {submitResult, false};
+    }
+
+    const auto waitResult = vkWaitForFences(_device->vkDevice, 1, &_fence, VK_TRUE, DEFAULT_TIMEOUT);
+    if (waitResult != VK_SUCCESS) {
+        CC_LOG_ERROR("Vulkan immediate fence wait failed: %d", waitResult);
+        if (waitResult != VK_ERROR_DEVICE_LOST)
+            CCVKDevice::getInstance()->gpuFencePool()->deferImmediate(_fence);
+        return {waitResult, true};
+    }
+
+    const auto resetResult = vkResetFences(_device->vkDevice, 1, &_fence);
+    if (resetResult != VK_SUCCESS) {
+        // Execution is complete, but this fence cannot be submitted again.
+        CC_LOG_ERROR("Vulkan immediate fence reset failed: %d", resetResult);
+        vkDestroyFence(_device->vkDevice, _fence, nullptr);
+        _fence = VK_NULL_HANDLE;
+    }
+    return {resetResult, true};
 }
 
 void CCVKDevice::initDeviceFeature() {
@@ -1090,7 +1168,7 @@ static void swizzleBGRA8ToRGBA8(uint8_t *data, uint32_t sizeInBytes) {
 
 bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     CC_PROFILE(CCVKDeviceCopyTextureToBuffers);
-    if (!srcTexture || !count || !buffers || !regions) return false;
+    if (!srcTexture || !count || !buffers || !regions || _gpuDevice->deviceLost) return false;
     auto *gpuTexture = static_cast<const CCVKTexture *>(srcTexture)->gpuTexture();
     if (!gpuTexture || gpuTexture->samples != SampleCount::X1 ||
         gpuTexture->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT) return false;
@@ -1150,6 +1228,9 @@ bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         return true;
     }
 
+    // Drain earlier draws and any unconfirmed immediate copy before reusing its staging memory.
+    if (!waitAllFences()) return false;
+
     // The immediate submission and the host copy finish before the next readback.
     // Grow lazily, keeping at most one staging chunk. Large captures stay transient.
     auto stagingBuffer = _gpuDevice->readbackBuffer;
@@ -1170,27 +1251,31 @@ bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         if (cacheable) _gpuDevice->readbackBuffer = stagingBuffer;
     }
 
-    // make sure the src texture is up-to-date
-    waitAllFences();
-
-    // if the source is a presentable swapchain image of the current frame, the out-of-band
-    // readback submit must wait the frame's acquire semaphore before touching it
-    // (UNASSIGNED-non-acquired-swapchain-image-used)
+    // Keep the acquire waits on rejection. After submission the queue owns
+    // them, even if the host times out before the copy completes.
     const auto &acquireSemaphores = queue->gpuQueue()->lastSignaledSemaphores;
     const auto *waitSemaphores =
         (queue->gpuQueue()->frameAcquirePending && !acquireSemaphores.empty()) ? &acquireSemaphores : nullptr;
 
-    _gpuTransportHub->checkIn(
+    ThsvsAccessType restingAccess = THSVS_ACCESS_NONE;
+    const auto submission = _gpuTransportHub->checkIn(
         [&](CCVKGPUCommandBuffer *cmdBuffer) {
-            cmdFuncCCVKCopyTextureToBuffers(this, gpuTexture, stagingBuffer, regions, count, cmdBuffer);
+            restingAccess = cmdFuncCCVKCopyTextureToBuffers(gpuTexture, stagingBuffer, regions, count, cmdBuffer);
         },
         true, false, waitSemaphores);
 
-    if (waitSemaphores) {
-        // checkIn(immediate) waits the fence, so the acquire semaphores have been consumed
-        // here: the frame's own submit must not wait them again (waiting an unsignaled,
-        // never-resignaled binary semaphore would hang the queue indefinitely)
-        queue->gpuQueue()->lastSignaledSemaphores.clear();
+    if (!submission.submitted) return false;
+    if (waitSemaphores) queue->gpuQueue()->lastSignaledSemaphores.clear();
+    if (_gpuDevice->deviceLost) return false;
+
+    // Publish the recorded layout only once the commands are on the queue.
+    gpuTexture->transferAccess = restingAccess == THSVS_ACCESS_NONE ? THSVS_ACCESS_TRANSFER_READ : THSVS_ACCESS_NONE;
+    gpuTexture->currentAccessTypes.assign(1, restingAccess == THSVS_ACCESS_NONE ? THSVS_ACCESS_TRANSFER_READ : restingAccess);
+    _gpuBarrierManager->checkIn(gpuTexture);
+    if (submission.result != VK_SUCCESS) {
+        if (gpuFencePool()->hasPendingImmediate())
+            gpuFencePool()->retainReadback(gpuTexture, stagingBuffer);
+        return false;
     }
 
     // Give the bytes back in the channel order the engine's readback consumers expect:

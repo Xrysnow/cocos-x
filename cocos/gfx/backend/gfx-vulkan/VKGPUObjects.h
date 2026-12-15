@@ -514,6 +514,9 @@ public:
     IntrusivePtr<CCVKGPUTextureView> defaultTextureView;
     IntrusivePtr<CCVKGPUBuffer> defaultBuffer;
 
+    // Lost devices may complete work for reclamation, never for pixel delivery.
+    bool deviceLost = false;
+
     // Synchronous readbacks share a single mapped buffer on the device thread.
     IntrusivePtr<CCVKGPUBufferView> readbackBuffer;
 
@@ -650,11 +653,37 @@ public:
         return fence;
     }
 
-    void reset() {
+    // Keep an unconfirmed submission in the frame slot owning its command pool.
+    // A spare (already reset) fence can replace the transport hub's fence.
+    void deferImmediate(VkFence &fence) {
+        if (_count == _fences.size()) _fences.push_back(VK_NULL_HANDLE);
+        std::swap(_fences[_count++], fence);
+        _pendingImmediate = true;
+    }
+
+    bool hasPendingImmediate() const { return _pendingImmediate; }
+
+    void retainReadback(CCVKGPUTexture *source, CCVKGPUBufferView *staging) {
+        // A subsequent readback must first drain every slot via waitAllFences.
+        CC_ASSERT(!_readbackSource && !_readbackStaging);
+        _readbackSource = source;
+        _readbackStaging = staging;
+    }
+
+    bool reset() {
         if (_count) {
-            VK_CHECK(vkResetFences(_device->vkDevice, _count, _fences.data()));
+            const auto result = vkResetFences(_device->vkDevice, _count, _fences.data());
+            if (result != VK_SUCCESS) {
+                if (result == VK_ERROR_DEVICE_LOST) _device->deviceLost = true;
+                CC_LOG_ERROR("Vulkan frame fence reset failed: %d", result);
+                return false;
+            }
             _count = 0;
+            _pendingImmediate = false;
+            _readbackSource = nullptr;
+            _readbackStaging = nullptr;
         }
+        return true;
     }
 
     VkFence *data() {
@@ -669,6 +698,9 @@ private:
     CCVKGPUDevice *_device = nullptr;
     uint32_t _count = 0U;
     ccstd::vector<VkFence> _fences;
+    bool _pendingImmediate = false;
+    IntrusivePtr<CCVKGPUTexture> _readbackSource;
+    IntrusivePtr<CCVKGPUBufferView> _readbackStaging;
 };
 
 /**
@@ -1392,9 +1424,6 @@ public:
 
         _immCmdBuff.level = VK_COMMAND_BUFFER_LEVEL_PRIMARY;
         _immCmdBuff.queueFamilyIndex = _queue->queueFamilyIndex;
-
-        VkFenceCreateInfo createInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VK_CHECK(vkCreateFence(_device->vkDevice, &createInfo, nullptr, &_fence));
     }
 
     ~CCVKGPUTransportHub() {
@@ -1410,9 +1439,16 @@ public:
         return !cmdBuff->vkCommandBuffer;
     }
 
+    struct Submission {
+        VkResult result;
+        // Also true for loss during submit, when queue ownership is uncertain
+        // and the binary waits must not be submitted a second time.
+        bool submitted;
+    };
+
     template <typename TFunc>
-    void checkIn(const TFunc &record, bool immediateSubmission = false, bool late = false,
-                 const ccstd::vector<VkSemaphore> *waitSemaphores = nullptr) {
+    Submission checkIn(const TFunc &record, bool immediateSubmission = false, bool late = false,
+                       const ccstd::vector<VkSemaphore> *waitSemaphores = nullptr) {
         CCVKGPUCommandBufferPool *commandBufferPool = _device->getCommandBufferPool();
 
         if (immediateSubmission) {
@@ -1422,45 +1458,27 @@ public:
             // Flushing them here (the shared-buffer behavior) submits that transition
             // without its semaphore wait (UNASSIGNED-non-acquired-swapchain-image-used).
             // A dedicated buffer keeps frame records intact.
+            if (_device->deviceLost) return {VK_ERROR_DEVICE_LOST, false};
             CCVKGPUCommandBuffer *cmdBuff = &_immCmdBuff;
             commandBufferPool->request(cmdBuff);
             VkCommandBufferBeginInfo beginInfo{VK_STRUCTURE_TYPE_COMMAND_BUFFER_BEGIN_INFO};
             beginInfo.flags = VK_COMMAND_BUFFER_USAGE_ONE_TIME_SUBMIT_BIT;
-            VK_CHECK(vkBeginCommandBuffer(cmdBuff->vkCommandBuffer, &beginInfo));
-
-            record(cmdBuff);
-
-            VK_CHECK(vkEndCommandBuffer(cmdBuff->vkCommandBuffer));
-            VkSubmitInfo submitInfo{VK_STRUCTURE_TYPE_SUBMIT_INFO};
-            submitInfo.commandBufferCount = 1;
-            submitInfo.pCommandBuffers = &cmdBuff->vkCommandBuffer;
-            ccstd::vector<VkPipelineStageFlags> waitStages;
-            if (waitSemaphores && !waitSemaphores->empty()) {
-                // e.g. a presentable image acquired with a semaphore: the immediate submit
-                // must wait it before touching the image (UNASSIGNED-non-acquired-...)
-                submitInfo.waitSemaphoreCount = utils::toUint(waitSemaphores->size());
-                submitInfo.pWaitSemaphores = waitSemaphores->data();
-                // Keep one mask per wait alive through vkQueueSubmit, plus the
-                // same validator padding as CCVKQueue::submit.
-                waitStages.assign(waitSemaphores->size() + 1, VK_PIPELINE_STAGE_COLOR_ATTACHMENT_OUTPUT_BIT);
-                submitInfo.pWaitDstStageMask = waitStages.data();
+            auto result = vkBeginCommandBuffer(cmdBuff->vkCommandBuffer, &beginInfo);
+            if (result == VK_SUCCESS) {
+                record(cmdBuff);
+                result = vkEndCommandBuffer(cmdBuff->vkCommandBuffer);
             }
-            //VK_CHECK_LOG(vkQueueSubmit(_queue->vkQueue, 1, &submitInfo, _fence));
-            //VK_CHECK_LOG(vkWaitForFences(_device->vkDevice, 1, &_fence, VK_TRUE, DEFAULT_TIMEOUT));
-            do {
-                VkResult err = vkQueueSubmit(_queue->vkQueue, 1, &submitInfo, _fence);
-                if (err)
-                {
-                    CC_LOG_ERROR("%s: %s returned Vulkan error: %d", __FUNCTION__, "vkQueueSubmit(_queue->vkQueue, 1, &submitInfo, _fence)", err);
-                }
-                else
-                {
-                    VK_CHECK_LOG(vkWaitForFences(_device->vkDevice, 1, &_fence, VK_TRUE, DEFAULT_TIMEOUT));
-                }
-            } while (0);
-            vkResetFences(_device->vkDevice, 1, &_fence);
+            Submission submission{result, false};
+            if (result == VK_SUCCESS) {
+                submission = submitImmediate(waitSemaphores);
+            } else {
+                CC_LOG_ERROR("Vulkan immediate recording failed: %d", result);
+            }
+            if (submission.result == VK_ERROR_DEVICE_LOST) _device->deviceLost = true;
+            // yield retires the handle to the slot's used list. Only resetting
+            // that slot's pool can make it available for recording again.
             commandBufferPool->yield(cmdBuff);
-            return;
+            return submission;
         }
 
         CCVKGPUCommandBuffer *cmdBuff = late ? &_lateCmdBuff : &_earlyCmdBuff;
@@ -1473,6 +1491,7 @@ public:
         }
 
         record(cmdBuff);
+        return {VK_SUCCESS, false};
     }
 
     VkCommandBuffer packageForFlight(bool late) {
@@ -1499,8 +1518,9 @@ public:
     }
 
 private:
-    CCVKGPUDevice *_device = nullptr;
+    Submission submitImmediate(const ccstd::vector<VkSemaphore> *waitSemaphores);
 
+    CCVKGPUDevice *_device = nullptr;
     CCVKGPUQueue *_queue = nullptr;
     CCVKGPUCommandBuffer _earlyCmdBuff;
     CCVKGPUCommandBuffer _lateCmdBuff;

@@ -147,12 +147,10 @@ static ThsvsAccessType getInitialAccessType(const CCVKGPUTexture *gpuTexture) {
 // records that transfer layout, and the lazy barrier-manager transition back to
 // SHADER_READ_ONLY makes validation report VUID-vkCmdDraw-None-09600
 // (expects TRANSFER_DST_OPTIMAL instead of SHADER_READ_ONLY_OPTIMAL).
-// Returns true when the transition was recorded and the bookkeeping was updated
-// (currentAccessTypes = resting, transferAccess = NONE so no lazy barrier is inserted
-// for the same transfer again); false when the texture has no resting layout
-// (pure-transfer usage) or is a swapchain image (vkImage is not owned here).
-static bool bufferTextureToRestingLayout(CCVKGPUTexture *gpuTexture,
-                                         ThsvsAccessType prevAccess, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
+// Return the recorded destination access. The caller publishes it only
+// when the command will actually execute. Pure transfers have no resting layout.
+static ThsvsAccessType bufferTextureToRestingLayout(CCVKGPUTexture *gpuTexture,
+                                                    ThsvsAccessType prevAccess, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
     VkImage image = VK_NULL_HANDLE;
     ThsvsAccessType restingAccess = getInitialAccessType(gpuTexture);
     if (gpuTexture->swapchain) {
@@ -166,7 +164,7 @@ static bool bufferTextureToRestingLayout(CCVKGPUTexture *gpuTexture,
     } else {
         image = gpuTexture->vkImage;
     }
-    if (image == VK_NULL_HANDLE || restingAccess == THSVS_ACCESS_NONE) return false;
+    if (image == VK_NULL_HANDLE || restingAccess == THSVS_ACCESS_NONE) return THSVS_ACCESS_NONE;
 
     ThsvsImageBarrier barrier{};
     barrier.image = image;
@@ -188,9 +186,7 @@ static bool bufferTextureToRestingLayout(CCVKGPUTexture *gpuTexture,
     vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, srcStages, dstStages,
                          0, 0, nullptr, 0, nullptr, 1, &vkBarrier);
 
-    gpuTexture->currentAccessTypes.assign(1, restingAccess);
-    gpuTexture->transferAccess = THSVS_ACCESS_NONE;
-    return true;
+    return restingAccess;
 }
 
 void cmdFuncCCVKCreateTexture(CCVKDevice *device, CCVKGPUTexture *gpuTexture) {
@@ -294,13 +290,14 @@ void cmdFuncCCVKCreateTexture(CCVKDevice *device, CCVKGPUTexture *gpuTexture) {
             VkPipelineStageFlags dstStages = 0;
             VkImageMemoryBarrier barrier{};
             thsvsGetVulkanImageMemoryBarrier(tempBarrier, &srcStages, &dstStages, &barrier);
-            device->gpuTransportHub()->checkIn(
+            const auto transition = device->gpuTransportHub()->checkIn(
                 [=](const CCVKGPUCommandBuffer *gpuCommandBuffer) {
                     vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, srcStages, dstStages,
                                          0, 0, nullptr, 0, nullptr, 1, &barrier);
                 },
                 true); // immediate submit, right after creation
-            gpuTexture->currentAccessTypes.assign(1, initialAccess);
+            if (transition.submitted && transition.result != VK_ERROR_DEVICE_LOST)
+                gpuTexture->currentAccessTypes.assign(1, initialAccess);
         }
     }
 }
@@ -1704,16 +1701,20 @@ void cmdFuncCCVKCopyBuffersToTexture(CCVKDevice *device, const uint8_t *const *b
     // layout right away so descriptor writes / draws of the next frame see the persistent
     // layout (VUID-vkCmdDraw-None-09600 expects TRANSFER_DST_OPTIMAL instead of
     // SHADER_READ_ONLY_OPTIMAL when the image was only lazily transitioned back).
-    if (!bufferTextureToRestingLayout(gpuTexture, THSVS_ACCESS_TRANSFER_WRITE, gpuCommandBuffer)) {
+    const auto restingAccess = bufferTextureToRestingLayout(gpuTexture, THSVS_ACCESS_TRANSFER_WRITE, gpuCommandBuffer);
+    if (restingAccess != THSVS_ACCESS_NONE) {
+        curTypes.assign(1, restingAccess);
+        gpuTexture->transferAccess = THSVS_ACCESS_NONE;
+    } else {
         curTypes.assign({THSVS_ACCESS_TRANSFER_WRITE});
         gpuTexture->transferAccess = THSVS_ACCESS_TRANSFER_WRITE;
     }
     device->gpuBarrierManager()->checkIn(gpuTexture);
 }
 
-void cmdFuncCCVKCopyTextureToBuffers(CCVKDevice *device, CCVKGPUTexture *srcTexture, CCVKGPUBufferView *destBuffer,
-                                     const BufferTextureCopy *regions, uint32_t count, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
-    ccstd::vector<ThsvsAccessType> &curTypes = srcTexture->currentAccessTypes;
+ThsvsAccessType cmdFuncCCVKCopyTextureToBuffers(CCVKGPUTexture *srcTexture, CCVKGPUBufferView *destBuffer,
+                                                const BufferTextureCopy *regions, uint32_t count, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
+    const auto &curTypes = srcTexture->currentAccessTypes;
 
     // a swapchain texture owns its images in swapchainVkImages (vkImage is null)
     const VkImage srcImage = srcTexture->swapchain
@@ -1779,11 +1780,7 @@ void cmdFuncCCVKCopyTextureToBuffers(CCVKDevice *device, CCVKGPUTexture *srcText
     // Mirror of the upload tail: after the readback the image must not remain in
     // TRANSFER_SRC for the rest of the frame/submission (descriptor-write-time layout
     // tracking; VUID-vkCmdDraw-None-09600).
-    if (!bufferTextureToRestingLayout(srcTexture, THSVS_ACCESS_TRANSFER_READ, gpuCommandBuffer)) {
-        curTypes.assign({THSVS_ACCESS_TRANSFER_READ});
-        srcTexture->transferAccess = THSVS_ACCESS_TRANSFER_READ;
-    }
-    device->gpuBarrierManager()->checkIn(srcTexture);
+    return bufferTextureToRestingLayout(srcTexture, THSVS_ACCESS_TRANSFER_READ, gpuCommandBuffer);
 }
 
 void cmdFuncCCVKDestroyQueryPool(CCVKGPUDevice *gpuDevice, CCVKGPUQueryPool *gpuQueryPool) {
