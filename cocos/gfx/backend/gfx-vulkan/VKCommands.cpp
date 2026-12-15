@@ -390,6 +390,9 @@ void cmdFuncCCVKCreateBuffer(CCVKDevice *device, CCVKGPUBuffer *gpuBuffer) {
         bufferInfo.usage |= VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
         allocInfo.flags = VMA_ALLOCATION_CREATE_MAPPED_BIT;
         allocInfo.usage = VMA_MEMORY_USAGE_CPU_ONLY;
+        // Keep HOST_VISIBLE | HOST_COHERENT even when no cached memory type exists.
+        // Uploads retain their original write-oriented allocation policy.
+        if (gpuBuffer->isReadback) allocInfo.preferredFlags |= VK_MEMORY_PROPERTY_HOST_CACHED_BIT;
     } else if (gpuBuffer->memUsage == MemoryUsage::DEVICE) {
         bufferInfo.usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT;
         allocInfo.usage = VMA_MEMORY_USAGE_GPU_ONLY;
@@ -401,9 +404,16 @@ void cmdFuncCCVKCreateBuffer(CCVKDevice *device, CCVKGPUBuffer *gpuBuffer) {
         bufferInfo.usage |= VK_BUFFER_USAGE_TRANSFER_DST_BIT | VK_BUFFER_USAGE_TRANSFER_SRC_BIT;
     }
 
-    VmaAllocationInfo res;
-    VK_CHECK(vmaCreateBuffer(device->gpuDevice()->memoryAllocator, &bufferInfo, &allocInfo,
-                             &gpuBuffer->vkBuffer, &gpuBuffer->vmaAllocation, &res));
+    VmaAllocationInfo res{};
+    const VkResult result = vmaCreateBuffer(device->gpuDevice()->memoryAllocator, &bufferInfo, &allocInfo,
+                                            &gpuBuffer->vkBuffer, &gpuBuffer->vmaAllocation, &res);
+    if (result != VK_SUCCESS) {
+        CC_LOG_ERROR("vmaCreateBuffer returned Vulkan error: %d", result);
+#if CC_DEBUG > 0
+        if (!gpuBuffer->isReadback) CC_ABORT();
+#endif
+        return;
+    }
 
     gpuBuffer->mappedData = reinterpret_cast<uint8_t *>(res.pMappedData);
 

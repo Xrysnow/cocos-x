@@ -23,6 +23,7 @@
 ****************************************************************************/
 
 #include "VKDevice.h"
+#include <bit>
 #include "VKBuffer.h"
 #include "VKCommandBuffer.h"
 #include "VKCommands.h"
@@ -534,6 +535,7 @@ void CCVKDevice::doDestroy() {
     SPIRVUtils::getInstance()->destroy();
 
     if (_gpuDevice) {
+        _gpuDevice->readbackBuffer = nullptr;
         _gpuDevice->defaultBuffer = nullptr;
         _gpuDevice->defaultTexture = nullptr;
         _gpuDevice->defaultTextureView = nullptr;
@@ -1148,26 +1150,24 @@ bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         return true;
     }
 
-    uint32_t texelSize = GFX_FORMAT_INFOS[toNumber(format)].size;
+    // The immediate submission and the host copy finish before the next readback.
+    // Grow lazily, keeping at most one staging chunk. Large captures stay transient.
+    auto stagingBuffer = _gpuDevice->readbackBuffer;
+    if (!stagingBuffer || stagingBuffer->range < totalSize) {
+        const bool cacheable = totalSize <= CCVKGPUStagingBufferPool::CHUNK_SIZE;
+        const uint32_t capacity = cacheable ? std::bit_ceil(totalSize) : totalSize;
+        auto buffer = cc::IntrusivePtr{ccnew CCVKGPUBuffer};
+        buffer->size = capacity;
+        buffer->usage = BufferUsage::TRANSFER_DST;
+        buffer->memUsage = MemoryUsage::HOST;
+        buffer->isReadback = true;
+        buffer->init();
+        if (!buffer->mappedData) return false;
 
-    // The staging pool is built from fixed CHUNK_SIZE blocks (alloc asserts size <= CHUNK_SIZE),
-    // so readbacks larger than one block (4K/QHD+ full-screen captures, big render-target
-    // snapshots) must bypass it with a one-off host-visible buffer. The immediate submit below
-    // waits its fence, hence the buffer can be released at function exit (recycle bin frees the
-    // Vulkan handles after the frame's device wait).
-    IntrusivePtr<CCVKGPUBufferView> stagingBuffer;
-    if (totalSize > CCVKGPUStagingBufferPool::CHUNK_SIZE) {
-        auto readbackBuffer = cc::IntrusivePtr{ccnew CCVKGPUBuffer};
-        readbackBuffer->size = totalSize;
-        readbackBuffer->usage = BufferUsage::TRANSFER_SRC | BufferUsage::TRANSFER_DST;
-        readbackBuffer->memUsage = MemoryUsage::HOST;
-        readbackBuffer->init();
-        auto bufferView = cc::IntrusivePtr{ccnew CCVKGPUBufferView};
-        bufferView->gpuBuffer = std::move(readbackBuffer);
-        bufferView->range = totalSize;
-        stagingBuffer = std::move(bufferView);
-    } else {
-        stagingBuffer = gpuStagingBufferPool()->alloc(totalSize, texelSize);
+        stagingBuffer = cc::IntrusivePtr{ccnew CCVKGPUBufferView};
+        stagingBuffer->gpuBuffer = std::move(buffer);
+        stagingBuffer->range = capacity;
+        if (cacheable) _gpuDevice->readbackBuffer = stagingBuffer;
     }
 
     // make sure the src texture is up-to-date

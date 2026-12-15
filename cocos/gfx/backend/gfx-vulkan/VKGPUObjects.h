@@ -234,6 +234,7 @@ struct CCVKGPUBuffer : public CCVKGPUDeviceObject {
     uint32_t count = 0U;
     void *buffer = nullptr;
 
+    bool isReadback = false;
     bool isDrawIndirectByIndex = false;
     ccstd::vector<VkDrawIndirectCommand> indirectCmds;
     ccstd::vector<VkDrawIndexedIndirectCommand> indexedIndirectCmds;
@@ -512,6 +513,9 @@ public:
     IntrusivePtr<CCVKGPUTexture> defaultTexture;
     IntrusivePtr<CCVKGPUTextureView> defaultTextureView;
     IntrusivePtr<CCVKGPUBuffer> defaultBuffer;
+
+    // Synchronous readbacks share a single mapped buffer on the device thread.
+    IntrusivePtr<CCVKGPUBufferView> readbackBuffer;
 
     CCVKGPUGeneralBarrier defaultColorBarrier;
     CCVKGPUGeneralBarrier defaultDepthStencilBarrier;
