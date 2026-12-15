@@ -938,6 +938,19 @@ void CCVKDevice::initFormatFeature() {
         if (properties.optimalTilingFeatures & formatFeature) {
             _formatFeatures[i] |= FormatFeature::SAMPLED_TEXTURE;
         }
+        // Query the exact combination used by ordinary RGBA8 Texture2D images once
+        // per device. Keep sampling available even if adding TRANSFER_SRC would fail.
+        if (i == toNumber(Format::RGBA8)) {
+            constexpr auto usage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+            VkImageFormatProperties limits{};
+            const auto maxDimension = _gpuContext->physicalDeviceProperties.limits.maxImageDimension2D;
+            if (vkGetPhysicalDeviceImageFormatProperties(_gpuContext->physicalDevice, format, VK_IMAGE_TYPE_2D,
+                                                         VK_IMAGE_TILING_OPTIMAL, usage, 0, &limits) == VK_SUCCESS &&
+                (limits.sampleCounts & VK_SAMPLE_COUNT_1_BIT) &&
+                limits.maxExtent.width >= maxDimension && limits.maxExtent.height >= maxDimension) {
+                _formatFeatures[i] |= FormatFeature::SAMPLED_TEXTURE_READBACK;
+            }
+        }
         // linear filter support
         formatFeature = VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
         if (properties.optimalTilingFeatures & formatFeature) {
@@ -1073,8 +1086,27 @@ static void swizzleBGRA8ToRGBA8(uint8_t *data, uint32_t sizeInBytes) {
     }
 }
 
-void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     CC_PROFILE(CCVKDeviceCopyTextureToBuffers);
+    if (!srcTexture || !count || !buffers || !regions) return false;
+    auto *gpuTexture = static_cast<const CCVKTexture *>(srcTexture)->gpuTexture();
+    if (!gpuTexture || gpuTexture->samples != SampleCount::X1 ||
+        gpuTexture->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT) return false;
+
+    // Check the native source, not the proxy's creation request. Swapchain
+    // transfer support is negotiated with the surface. Imported images only
+    // have the usages explicitly guaranteed by their owner.
+    if (gpuTexture->swapchain) {
+        const auto *swapchain = gpuTexture->swapchain;
+        if (!(swapchain->createInfo.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) ||
+            swapchain->curImageIndex >= gpuTexture->swapchainVkImages.size()) return false;
+    } else {
+        const bool imported = hasAnyFlags(gpuTexture->flags, TextureFlagBit::EXTERNAL_NORMAL | TextureFlagBit::EXTERNAL_OES);
+        const auto flags = imported ? TextureFlagBit::NONE : gpuTexture->flags;
+        if (!gpuTexture->vkImage || !(mapVkImageUsageFlags(gpuTexture->usage, flags) & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
+            return false;
+    }
+
     uint32_t totalSize = 0U;
     Format format = srcTexture->getFormat();
     ccstd::vector<std::pair<uint32_t, uint32_t>> regionOffsetSizes(count);
@@ -1082,12 +1114,28 @@ void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         const BufferTextureCopy &region = regions[i];
         uint32_t w = region.buffStride > 0 ? region.buffStride : region.texExtent.width;
         uint32_t h = region.buffTexHeight > 0 ? region.buffTexHeight : region.texExtent.height;
-        uint32_t regionSize = formatSize(format, w, h, region.texExtent.depth);
+        const auto &offset = region.texOffset;
+        const auto &extent = region.texExtent;
+        const auto &subres = region.texSubres;
+        if (!buffers[i] || !extent.width || !extent.height || !extent.depth ||
+            offset.x < 0 || offset.y < 0 || offset.z < 0 ||
+            subres.mipLevel >= gpuTexture->mipLevels || subres.layerCount != 1 ||
+            subres.baseArrayLayer >= gpuTexture->arrayLayers || w < extent.width || h < extent.height ||
+            region.buffOffset != 0) return false;
+        const auto fits = [&](uint32_t start, uint32_t length, uint32_t dimension) {
+            const uint32_t limit = std::max(1U, dimension >> subres.mipLevel);
+            return start < limit && length <= limit - start;
+        };
+        if (!fits(offset.x, extent.width, gpuTexture->width) || !fits(offset.y, extent.height, gpuTexture->height) ||
+            !fits(offset.z, extent.depth, gpuTexture->depth)) return false;
+        const auto &info = GFX_FORMAT_INFOS[toNumber(format)];
+        if (!info.isCompressed && (!info.size || w > UINT32_MAX / info.size / h / extent.depth)) return false;
+        uint32_t regionSize = formatSize(format, w, h, extent.depth);
+        if (!regionSize || regionSize > UINT32_MAX - totalSize) return false;
         regionOffsetSizes[i] = {totalSize, regionSize};
         totalSize += regionSize;
     }
 
-    auto *gpuTexture = static_cast<const CCVKTexture *>(srcTexture)->gpuTexture();
     auto *queue = static_cast<CCVKQueue *>(_queue);
     // An immediate read runs before the frame's recorded UNDEFINED -> PRESENT
     // transition. There are no previous pixels on first acquire. Leave the
@@ -1097,7 +1145,7 @@ void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         for (uint32_t i = 0; i < count; ++i) {
             memset(buffers[i], 0, regionOffsetSizes[i].second);
         }
-        return;
+        return true;
     }
 
     uint32_t texelSize = GFX_FORMAT_INFOS[toNumber(format)].size;
@@ -1158,6 +1206,7 @@ void CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
             swizzleBGRA8ToRGBA8(buffers[i], regionSize);
         }
     }
+    return true;
 }
 
 void CCVKDevice::getQueryPoolResults(QueryPool *queryPool) {

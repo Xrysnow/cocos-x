@@ -158,14 +158,11 @@ public:
      */
     virtual void clearStencil(int stencilValue);
 
-    /* Creates a new Image from with the texture's data.
-     * Caller is responsible for releasing it by calling delete.
-     *
-     * @param flipImage Whether or not to flip image.
-     * @return An image.
+    /** Reads a snapshot of the completed render target. The callback receives null on failure.
+     * @param flipImage If true, reverse the pixel rows. Defaults to the native readback order.
      * @js NA
      */
-    void newImage(std::function<void(cc::IntrusivePtr<Image>)> imageCallback, bool flipImage = true);
+    void newImage(std::function<void(cc::IntrusivePtr<Image>)> imageCallback, bool flipImage = false);
 
     /** Saves the texture into a file using JPEG format. The file will be saved in the Documents folder.
      * Returns true if the operation is successful.

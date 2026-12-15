@@ -165,7 +165,8 @@ PipelineState *EmptyDevice::createPipelineState() {
 void EmptyDevice::copyBuffersToTexture(const uint8_t *const *buffers, Texture *dst, const BufferTextureCopy *regions, uint32_t count) {
 }
 
-void EmptyDevice::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *region, uint32_t count) {
+bool EmptyDevice::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *region, uint32_t count) {
+    return false;
 }
 
 void EmptyDevice::getQueryPoolResults(QueryPool *queryPool) {

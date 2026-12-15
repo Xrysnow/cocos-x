@@ -477,31 +477,25 @@ void RenderTexture::onSaveToFile(std::string filename, bool isRGBA, bool forceNo
 /* get buffer as Image */
 void RenderTexture::newImage(std::function<void(cc::IntrusivePtr<Image>)> imageCallback, bool flipImage)
 {
-    CCASSERT(_pixelFormat == backend::PixelFormat::RGBA8, "only RGBA8888 can be saved as image");
-
-    if ((nullptr == _texture2D))
+    if (!imageCallback)
+        return;
+    if (!_texture2D || _pixelFormat != backend::PixelFormat::RGBA8)
     {
+        imageCallback(nullptr);
         return;
     }
 
-    const Vec2& s = _texture2D->getContentSizeInPixels();
-
-    // to get the image size to save
-    //        if the saving image domain exceeds the buffer texture domain,
-    //        it should be cut
-    int savedBufferWidth       = (int)s.width;
-    int savedBufferHeight      = (int)s.height;
-    bool hasPremultipliedAlpha = _texture2D->hasPremultipliedAlpha();
-
+    const bool hasPremultipliedAlpha = _texture2D->hasPremultipliedAlpha();
     _director->getRenderer()->readPixels(_renderTarget, [=](const backend::PixelBufferDescriptor& pbd) {
+        cc::IntrusivePtr<Image> image;
         if (pbd)
         {
-            auto image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(), pbd._data.getSize(),
-                                                    pbd._width, pbd._height, 8, hasPremultipliedAlpha);
-            imageCallback(image);
+            image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(), pbd._data.getSize(),
+                                               pbd._width, pbd._height, 8, hasPremultipliedAlpha);
+            if (image && flipImage)
+                backend::flipPixelRows(image->getData(), pbd._width * 4, pbd._height);
         }
-        else
-            imageCallback(nullptr);
+        imageCallback(std::move(image));
     });
 }
 

@@ -389,8 +389,9 @@ void CommandBufferAgent::copyBuffersToTexture(const uint8_t *const *buffers, Tex
     doBufferTextureCopy(buffers, texture, regions, count, _messageQueue, _actor);
 }
 
-void DeviceAgent::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
-    ENQUEUE_MESSAGE_5(
+bool DeviceAgent::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+    bool copied = false;
+    ENQUEUE_MESSAGE_6(
         _mainMessageQueue,
         DeviceCopyTextureToBuffers,
         actor, getActor(),
@@ -398,11 +399,13 @@ void DeviceAgent::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buff
         buffers, buffers,
         regions, regions,
         count, count,
+        result, &copied,
         {
-            actor->copyTextureToBuffers(src, buffers, regions, count);
+            *result = actor->copyTextureToBuffers(src, buffers, regions, count);
         });
 
     _mainMessageQueue->kickAndWait();
+    return copied;
 }
 
 void DeviceAgent::flushCommands(CommandBuffer *const *cmdBuffs, uint32_t count) {

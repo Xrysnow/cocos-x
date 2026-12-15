@@ -101,10 +101,11 @@ public:
     virtual BufferBarrier *getBufferBarrier(const BufferBarrierInfo &info);
 
     virtual void copyBuffersToTexture(const uint8_t *const *buffers, Texture *dst, const BufferTextureCopy *regions, uint32_t count) = 0;
-    virtual void copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *region, uint32_t count) = 0;
+    // Synchronous readback. A rejected request leaves the destination bytes invalid.
+    virtual bool copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *region, uint32_t count) = 0;
     virtual void getQueryPoolResults(QueryPool *queryPool) = 0;
 
-    inline void copyTextureToBuffers(Texture *src, BufferSrcList &buffers, const BufferTextureCopyList &regions);
+    inline bool copyTextureToBuffers(Texture *src, BufferSrcList &buffers, const BufferTextureCopyList &regions);
     inline void copyBuffersToTexture(const BufferDataList &buffers, Texture *dst, const BufferTextureCopyList &regions);
     inline void flushCommands(const ccstd::vector<CommandBuffer *> &cmdBuffs);
     inline void acquire(const ccstd::vector<Swapchain *> &swapchains);
@@ -327,8 +328,9 @@ void Device::copyBuffersToTexture(const BufferDataList &buffers, Texture *dst, c
     copyBuffersToTexture(buffers.data(), dst, regions.data(), utils::toUint(regions.size()));
 }
 
-void Device::copyTextureToBuffers(Texture *src, BufferSrcList &buffers, const BufferTextureCopyList &regions) {
-    copyTextureToBuffers(src, buffers.data(), regions.data(), utils::toUint(regions.size()));
+bool Device::copyTextureToBuffers(Texture *src, BufferSrcList &buffers, const BufferTextureCopyList &regions) {
+    if (!src || buffers.size() != regions.size() || regions.empty()) return false;
+    return copyTextureToBuffers(src, buffers.data(), regions.data(), utils::toUint(regions.size()));
 }
 
 void Device::flushCommands(const ccstd::vector<CommandBuffer *> &cmdBuffs) {

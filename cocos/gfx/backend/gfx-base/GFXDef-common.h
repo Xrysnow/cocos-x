@@ -517,6 +517,7 @@ enum class FormatFeatureBit : uint32_t {
     STORAGE_TEXTURE = 0x8,   // Allow storage reads & writes in shaders
     VERTEX_ATTRIBUTE = 0x10, // Allow usages as vertex input attributes
     SHADING_RATE = 0x20,     // Allow usages as shading rate
+    SAMPLED_TEXTURE_READBACK = 0x40, // Single-sample 2D, sampled with both transfer usages
 };
 using FormatFeature = FormatFeatureBit;
 CC_ENUM_BITWISE_OPERATORS(FormatFeatureBit);

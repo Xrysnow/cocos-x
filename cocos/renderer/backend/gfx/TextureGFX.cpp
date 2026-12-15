@@ -6,6 +6,8 @@
 #include "base/Director.h"
 #include "platform/PlatformConfig.h"
 #include "UtilsGFX.h"
+#include "renderer/backend/PixelBufferDescriptor.h"
+#include <memory>
 #include <cstring>
 
 using namespace cc;
@@ -154,6 +156,9 @@ void Texture2DGFX::updateTextureDescriptor(const TextureDescriptor& descriptor, 
     else
     {
         _info.usage = gfx::TextureUsageBit::TRANSFER_DST | gfx::TextureUsageBit::SAMPLED;
+        if (_info.format == gfx::Format::RGBA8 &&
+            gfx::hasFlag(gfx::Device::getInstance()->getFormatFeatures(_info.format), gfx::FormatFeature::SAMPLED_TEXTURE_READBACK))
+            _info.usage |= gfx::TextureUsageBit::TRANSFER_SRC;
     }
     // Update data here because `updateData()` may not be invoked later.
     if (descriptor.textureUsage == TextureUsage::RENDER_TARGET)
@@ -263,20 +268,30 @@ void Texture2DGFX::getBytes(
 {
     if (!callback)
         return;
-    // NOTE: 'copyTextureToBuffers' will wait if backend is multithreaded
-    const auto device = gfx::Device::getInstance();
-    const auto size   = gfx::formatSize(_texture->getFormat(), width, height, 1);
-    auto buffer       = new uint8_t[size];
+    if (!_texture || !width || !height || x >= _texture->getWidth() || y >= _texture->getHeight() ||
+        width > _texture->getWidth() - x || height > _texture->getHeight() - y ||
+        _texture->getFormat() != gfx::Format::RGBA8 || width > INT32_MAX / 4 / height)
+    {
+        callback(nullptr, 0, 0);
+        return;
+    }
+
+    const auto rowBytes = width * 4;
+    std::unique_ptr<uint8_t[]> buffer(new (std::nothrow) uint8_t[rowBytes * height]);
     gfx::BufferTextureCopy copy;
-    copy.texOffset.x           = x;
-    copy.texOffset.y           = y;
-    copy.texExtent.width       = width;
-    copy.texExtent.height      = height;
-    gfx::BufferSrcList buffers = {buffer};
-    device->copyTextureToBuffers(_texture, buffers, {copy});
-    if (callback)
-        callback(buffer, width, height);
-    delete[] buffer;
+    copy.texOffset.x           = static_cast<int32_t>(x);
+    copy.texOffset.y           = static_cast<int32_t>(y);
+    copy.texExtent.width       = static_cast<uint32_t>(width);
+    copy.texExtent.height      = static_cast<uint32_t>(height);
+    gfx::BufferSrcList buffers = {buffer.get()};
+    if (!buffer || !gfx::Device::getInstance()->copyTextureToBuffers(_texture, buffers, {copy}))
+    {
+        callback(nullptr, 0, 0);
+        return;
+    }
+    if (flipImage)
+        flipPixelRows(buffer.get(), rowBytes, height);
+    callback(buffer.get(), width, height);
 }
 
 TextureCubeGFX::TextureCubeGFX(const TextureDescriptor& descriptor)
@@ -447,7 +462,8 @@ uint32_t TextureGFX::getData(uint8_t* buffer)
         gfx::BufferTextureCopy region;
         region.texExtent.width  = _info.width;
         region.texExtent.height = _info.height;
-        gfx::Device::getInstance()->copyTextureToBuffers(_texture, buffers, {region});
+        if (!gfx::Device::getInstance()->copyTextureToBuffers(_texture, buffers, {region}))
+            return 0;
     }
     return size;
 }
@@ -473,12 +489,19 @@ uint32_t TextureGFX::getData(std::vector<uint8_t>& buffer, int32_t x, int32_t y,
 
 uint32_t TextureGFX::getData(std::vector<uint8_t>& buffer, const cc::gfx::BufferTextureCopy& region)
 {
+    // This overload sizes its output for a tightly packed two-dimensional region.
+    if (region.buffOffset || region.buffStride || region.buffTexHeight || region.texExtent.depth != 1 ||
+        region.texOffset.x < 0 || region.texOffset.y < 0 ||
+        region.texExtent.width > _texture->getWidth() || region.texExtent.height > _texture->getHeight() ||
+        region.texSubres.layerCount > _info.layerCount)
+        return 0;
     const auto size = getDataSize(region);
+    if (!size)
+        return 0;
     if (buffer.size() < size)
         buffer.resize(size);
     gfx::BufferSrcList buffers{buffer.data()};
-    gfx::Device::getInstance()->copyTextureToBuffers(_texture, buffers, {region});
-    return size;
+    return gfx::Device::getInstance()->copyTextureToBuffers(_texture, buffers, {region}) ? size : 0;
 }
 
 void TextureGFX::updateTextureDescriptor(const TextureDescriptor& descriptor, int index)

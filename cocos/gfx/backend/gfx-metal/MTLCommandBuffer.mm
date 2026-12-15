@@ -98,7 +98,6 @@ void CCMTLCommandBuffer::drainUnsubmitted() {
 void CCMTLCommandBuffer::doDestroy() {
     drainUnsubmitted();
     if (_gpuCommandBufferObj && _mtlDevice) _mtlDevice->waitForIdle();
-    CC_SAFE_DELETE(_texCopySemaphore);
 
     if(_inFlightSem) {
         _inFlightSem->syncAll();
@@ -1082,10 +1081,18 @@ void CCMTLCommandBuffer::pipelineBarrier(const GeneralBarrier *barrier, const Bu
     // Metal tracks non-heap resources automatically, which means no need to add a barrier in the same encoder.
 }
 
-void CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+bool CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+    if (!src || !buffers || !regions || !count) return false;
     auto *ccMTLTexture = static_cast<CCMTLTexture *>(src);
     Format convertedFormat = ccMTLTexture->getConvertedFormat();
     id<MTLTexture> mtlTexture = ccMTLTexture->getMTLTexture();
+    if (!mtlTexture || mtlTexture.framebufferOnly || mtlTexture.sampleCount != 1) return false;
+    const uint32_t alignment = mu::getBlockSize(convertedFormat);
+    if (!alignment) return false;
+    for (size_t i = 0; i < count; ++i) {
+        const auto &extent = regions[i].texExtent;
+        if (!buffers[i] || !extent.width || !extent.height || !extent.depth) return false;
+    }
 
     if ([mtlTexture storageMode] == MTLStorageModeShared) {
         for (size_t i = 0; i < count; ++i) {
@@ -1117,37 +1124,36 @@ void CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buff
             const Offset &origin = regions[i].texOffset;
             const Extent &extent = regions[i].texExtent;
 
-            id<MTLBlitCommandEncoder> encoder = [mtlCommandBuffer blitCommandEncoder];
             CCMTLGPUBuffer stagingBuffer;
             stagingBuffer.instanceSize = bytesPerImage;
-            _mtlDevice->gpuStagingBufferPool()->alloc(&stagingBuffer);
+            _mtlDevice->gpuStagingBufferPool()->alloc(&stagingBuffer, alignment);
+            if (!stagingBuffer.mtlBuffer) return false;
+            id<MTLBlitCommandEncoder> encoder = [mtlCommandBuffer blitCommandEncoder];
+            if (!encoder) return false;
+            // mappedData already includes the offset of this allocation in the shared block.
             [encoder copyFromTexture:mtlTexture
                              sourceSlice:regions[i].texSubres.baseArrayLayer
                              sourceLevel:regions[i].texSubres.mipLevel
                             sourceOrigin:MTLOriginMake(origin.x, origin.y, origin.z)
                               sourceSize:MTLSizeMake(extent.width, extent.height, extent.depth)
                                 toBuffer:stagingBuffer.mtlBuffer
-                       destinationOffset:0
+                       destinationOffset:stagingBuffer.startOffset
                   destinationBytesPerRow:bytesPerRow
                 destinationBytesPerImage:bytesPerImage];
             [encoder endEncoding];
             stagingAddrs[i] = {stagingBuffer.mappedData, bytesPerImage};
         }
-        if (!_texCopySemaphore) {
-            _texCopySemaphore = ccnew CCMTLSemaphore(0);
-        }
-
-        [mtlCommandBuffer addCompletedHandler:^(id<MTLCommandBuffer> commandBuffer) {
-            for (size_t i = 0; i < count; ++i) {
-                memcpy(buffers[i], stagingAddrs[i].first, stagingAddrs[i].second);
-            }
-            _texCopySemaphore->signal();
-        }];
         [mtlCommandBuffer commit];
+        [mtlCommandBuffer waitUntilCompleted];
+        const bool completed = mtlCommandBuffer.status == MTLCommandBufferStatusCompleted;
         [mtlCommandBuffer release];
         _gpuCommandBufferObj->mtlCommandBuffer = nil;
-        _texCopySemaphore->wait();
+        if (!completed) return false;
+        for (size_t i = 0; i < count; ++i) {
+            memcpy(buffers[i], stagingAddrs[i].first, stagingAddrs[i].second);
+        }
     }
+    return true;
 }
 
 void CCMTLCommandBuffer::beginQuery(QueryPool *queryPool, uint32_t id) {

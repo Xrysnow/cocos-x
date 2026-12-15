@@ -318,12 +318,12 @@ void DeviceValidator::copyBuffersToTexture(const uint8_t *const *buffers, Textur
     _actor->copyBuffersToTexture(buffers, textureValidator->getActor(), regions, count);
 }
 
-void DeviceValidator::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+bool DeviceValidator::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     auto *textureValidator = static_cast<TextureValidator *>(src);
 
     /////////// execute ///////////
 
-    _actor->copyTextureToBuffers(textureValidator->getActor(), buffers, regions, count);
+    return _actor->copyTextureToBuffers(textureValidator->getActor(), buffers, regions, count);
 }
 
 void DeviceValidator::flushCommands(CommandBuffer *const *cmdBuffs, uint32_t count) {

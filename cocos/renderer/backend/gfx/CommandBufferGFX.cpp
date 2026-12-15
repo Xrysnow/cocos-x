@@ -733,7 +733,13 @@ void CommandBufferGFX::readPixels(RenderTarget* rt, std::function<void(const Pix
     pbd._width                 = copy.texExtent.width;
     pbd._height                = copy.texExtent.height;
     gfx::BufferSrcList buffers = {pbd._data.data()};
-    cc::gfx::Device::getInstance()->copyTextureToBuffers(tex, buffers, {copy});
+    const bool copied = gfx::Device::getInstance()->copyTextureToBuffers(tex, buffers, {copy});
+    if (!copied)
+    {
+        if (callback)
+            callback(PixelBufferDescriptor{});
+        return;
+    }
     if (callback)
         callback(pbd);
 }
