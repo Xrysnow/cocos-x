@@ -47,7 +47,6 @@ CommandBufferGFX::~CommandBufferGFX()
     // NOTE: _renderPipeline belongs to Renderer
     _pstates.clear();
     _inputAssemblers.clear();
-    _usedInputAssemblers.clear();
     XXH32_freeState(_pstateInfoHash);
 }
 
@@ -531,7 +530,7 @@ void CommandBufferGFX::drawElements(
     gfx::DrawInfo dinfo;
     dinfo.indexCount = count;
     dinfo.firstIndex = offset / _indexBuffer->getHandler()->getStride();
-    prepareDrawing(true, dinfo);
+    prepareDrawing(true, dinfo, indexType);
     cleanResources();
 }
 
@@ -569,16 +568,16 @@ void CommandBufferGFX::endFrame()
     _usedProgramStates.clear();
     collectGpuCompletions();
 
-    _inputAssemblers     = _usedInputAssemblers;
-    _usedInputAssemblers = {};
-    // remove unused buffer of IAs
-    for (auto it = _inputAssemblerBuffers.begin(); it != _inputAssemblerBuffers.end();)
+    // Keep this frame's assemblers through the next command flush.
+    for (auto it = _inputAssemblers.begin(); it != _inputAssemblers.end();)
     {
-        // remove unused buffer records
-        if (_inputAssemblers.find(it->first) == _inputAssemblers.end())
-            it = _inputAssemblerBuffers.erase(it);
+        if (!it->second.used)
+            it = _inputAssemblers.erase(it);
         else
+        {
+            it->second.used = false;
             ++it;
+        }
     }
 
     _currentFBO = _defaultRT->getFramebuffer();
@@ -755,17 +754,17 @@ void CommandBufferGFX::readPixels(RenderTarget* rt, std::function<void(const Pix
         callback(pbd);
 }
 
-void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawInfo)
+void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawInfo, IndexFormat indexType)
 {
     // Keep each recorded state's resources through the gfx agent's command flush.
     // Take the share before uniform callbacks can replace the submitting owner's state.
     _usedProgramStates.try_emplace(_programState, _programState);
     _pstateinfo.inputState.attributes = getAttributesFromProgramState(_programState);
-    _inputAssemblerHash[0]            = _programState->getVertexLayout();
+    const void* layout = _programState->getVertexLayout();
     if (_pstateinfo.inputState.attributes.empty())
     {
         _pstateinfo.inputState.attributes = _renderPipeline->getProgram()->getHandler()->getAttributes();
-        _inputAssemblerHash[0]            = _renderPipeline->getProgram()->getHandler();
+        layout = _renderPipeline->getProgram()->getHandler();
     }
     _pstateinfo.dynamicStates =
         // gfx::DynamicStateFlagBit::VIEWPORT |
@@ -797,7 +796,7 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
 
     XXH32_reset(_pstateInfoHash, 0);
     // for _pstateinfo.inputState.attributes
-    XXH32_update(_pstateInfoHash, _inputAssemblerHash.data(), sizeof(void*));
+    XXH32_update(_pstateInfoHash, &layout, sizeof(layout));
     // merge continous members
     XXH32_update(_pstateInfoHash, &_pstateinfo.shader, sizeof(void*) * 3);
     XXH32_update(
@@ -827,34 +826,36 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
         _cb->bindPipelineState(pstate);
     }
 
-    _inputAssemblerHash[1] = _vertexBuffer->getHandler();
-    if (useIndex)
-        _inputAssemblerHash[2] = _indexBuffer->getHandler();
-    const auto iaKey = XXH32(_inputAssemblerHash.data(), sizeof(void*) * (useIndex ? 3 : 2), 0) +
-                       XXH32(&drawInfo, sizeof(drawInfo), 0);
-    if (const auto it = _inputAssemblers.find(iaKey); it != _inputAssemblers.end())
-    {
-        // NOTE: no need to use setDrawInfo() since it's only used by CB->draw(IA)
-        _cb->bindInputAssembler(it->second);
-        _usedInputAssemblers.insert(iaKey, it->second);
-    }
-    else
+    // draw(DrawInfo) supplies the range independently of the input assembler.
+    // Use the hash only to narrow the search, including when a layout address is reused.
+    auto* vertex = _vertexBuffer->getHandler();
+    auto* index  = useIndex ? _indexBuffer->getHandler() : nullptr;
+    const void* bindings[] = {layout, vertex, index};
+    const auto iaKey = XXH32(bindings, sizeof(bindings), static_cast<uint32_t>(indexType));
+    const auto& attributes = _pstateinfo.inputState.attributes;
+    const auto [first, last] = _inputAssemblers.equal_range(iaKey);
+    auto it = std::find_if(first, last, [&](const auto& entry) {
+        const auto& cached = entry.second;
+        if (cached.vertex.get() != vertex || cached.index.get() != index || cached.indexType != indexType)
+            return false;
+        const auto& bound = cached.assembler->getAttributes();
+        return std::equal(bound.begin(), bound.end(), attributes.begin(), attributes.end(),
+                          [](const gfx::Attribute& a, const gfx::Attribute& b) {
+            return a.name == b.name && a.format == b.format && a.isNormalized == b.isNormalized &&
+                   a.stream == b.stream && a.isInstanced == b.isInstanced && a.location == b.location;
+        });
+    });
+    if (it == last)
     {
         gfx::InputAssemblerInfo info;
-        info.attributes = _pstateinfo.inputState.attributes;
-        info.vertexBuffers.push_back(_vertexBuffer->getHandler());
-        _inputAssemblerBuffers[iaKey] = {_vertexBuffer->getHandler()};
-        if (useIndex)
-        {
-            info.indexBuffer = _indexBuffer->getHandler();
-            _inputAssemblerBuffers[iaKey].pushBack(_indexBuffer->getHandler());
-        }
-        const auto inputAssembler = gfx::Device::getInstance()->createInputAssembler(info);
-        _inputAssemblers.insert(iaKey, inputAssembler);
-        _usedInputAssemblers.insert(iaKey, inputAssembler);
-        _cb->bindInputAssembler(inputAssembler);
+        info.attributes = attributes;
+        info.vertexBuffers.push_back(vertex);
+        info.indexBuffer = index;
+        auto* assembler = gfx::Device::getInstance()->createInputAssembler(info);
+        it = _inputAssemblers.emplace(iaKey, CachedInputAssembler{vertex, index, assembler, indexType, true});
     }
-    // draw(IA) == draw(IA->getDrawInfo()), so we use draw(DrawInfo) and skip IA->setDrawInfo(DrawInfo)
+    it->second.used = true;
+    _cb->bindInputAssembler(it->second.assembler);
     _cb->draw(drawInfo);
 }
 

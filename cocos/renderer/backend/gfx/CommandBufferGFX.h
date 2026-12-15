@@ -96,7 +96,7 @@ private:
         unsigned int h = 0;
     };
 
-    void prepareDrawing(bool useIndex, const cc::gfx::DrawInfo& drawInfo);
+    void prepareDrawing(bool useIndex, const cc::gfx::DrawInfo& drawInfo, IndexFormat indexType = IndexFormat::U_SHORT);
     cc::gfx::AttributeList getAttributesFromProgramState(ProgramState* state);
     static cc::gfx::AttributeList generateAttributeList(ProgramState* state);
     void setUniforms(ProgramGFX* program);
@@ -127,10 +127,16 @@ private:
     cc::gfx::PipelineStateInfo _pstateinfo;
     XXH32_state_s* _pstateInfoHash = nullptr;
 
-    cc::RefMap<uint32_t, cc::gfx::InputAssembler*> _inputAssemblers;
-    cc::RefMap<uint32_t, cc::gfx::InputAssembler*> _usedInputAssemblers;
-    std::unordered_map<uint32_t, cc::RefVector<cc::gfx::Buffer*>> _inputAssemblerBuffers;
-    std::array<const void*, 3> _inputAssemblerHash = {};
+    struct CachedInputAssembler
+    {
+        // InputAssembler borrows its buffers. Release it before the buffers.
+        cc::IntrusivePtr<gfx::Buffer> vertex;
+        cc::IntrusivePtr<gfx::Buffer> index;
+        cc::IntrusivePtr<gfx::InputAssembler> assembler;
+        IndexFormat indexType;
+        bool used;
+    };
+    std::unordered_multimap<uint32_t, CachedInputAssembler> _inputAssemblers;
 
     cc::IntrusivePtr<BufferGFX> _vertexBuffer;
     cc::IntrusivePtr<BufferGFX> _indexBuffer;
