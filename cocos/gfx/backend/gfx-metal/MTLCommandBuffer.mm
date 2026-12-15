@@ -45,6 +45,9 @@
 #import "TargetConditionals.h"
 #import "profiler/Profiler.h"
 #import "base/Log.h"
+#if TARGET_OS_OSX && defined(__ARM_NEON)
+    #include <arm_neon.h>
+#endif
 
 namespace cc {
 namespace gfx {
@@ -1081,6 +1084,26 @@ void CCMTLCommandBuffer::pipelineBarrier(const GeneralBarrier *barrier, const Bu
     // Metal tracks non-heap resources automatically, which means no need to add a barrier in the same encoder.
 }
 
+static void copyDrawableRGBA8(uint8_t *dst, const uint8_t *src, size_t size) {
+    size_t j = 0;
+#if TARGET_OS_OSX && defined(__ARM_NEON)
+    // Deinterleave 16 BGRA pixels, then interleave them in RGBA order.
+    for (; j + 64 <= size; j += 64) {
+        auto pixel = vld4q_u8(src + j);
+        const auto blue = pixel.val[0];
+        pixel.val[0] = pixel.val[2];
+        pixel.val[2] = blue;
+        vst4q_u8(dst + j, pixel);
+    }
+#endif
+    for (; j < size; j += 4) {
+        dst[j] = src[j + 2];
+        dst[j + 1] = src[j + 1];
+        dst[j + 2] = src[j];
+        dst[j + 3] = src[j + 3];
+    }
+}
+
 bool CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     if (!src || !buffers || !regions || !count) return false;
     auto *ccMTLTexture = static_cast<CCMTLTexture *>(src);
@@ -1163,12 +1186,7 @@ bool CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buff
             const auto [data, size] = stagingAddrs[i];
             if (drawable) {
                 // PixelBufferDescriptor and Image expect RGBA8, the drawable is BGRA8.
-                for (size_t j = 0; j < size; j += 4) {
-                    buffers[i][j] = data[j + 2];
-                    buffers[i][j + 1] = data[j + 1];
-                    buffers[i][j + 2] = data[j];
-                    buffers[i][j + 3] = data[j + 3];
-                }
+                copyDrawableRGBA8(buffers[i], data, size);
             } else {
                 memcpy(buffers[i], data, size);
             }
