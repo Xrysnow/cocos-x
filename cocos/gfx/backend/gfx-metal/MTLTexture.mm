@@ -142,6 +142,7 @@ void CCMTLTexture::doInit(const SwapchainTextureInfo &info) {
     if (info.format == Format::DEPTH_STENCIL) {
         createMTLTexture();
     } else {
+        _convertedFormat = mu::convertGFXPixelFormat(info.format);
         _mtlTexture = [static_cast<CCMTLSwapchain *>(_swapchain)->currentDrawable() texture];
     }
 }

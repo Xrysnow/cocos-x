@@ -1087,14 +1087,21 @@ bool CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buff
     Format convertedFormat = ccMTLTexture->getConvertedFormat();
     id<MTLTexture> mtlTexture = ccMTLTexture->getMTLTexture();
     if (!mtlTexture || mtlTexture.framebufferOnly || mtlTexture.sampleCount != 1) return false;
+    const bool drawable = ccMTLTexture->swapChain() && convertedFormat == Format::BGRA8;
     const uint32_t alignment = mu::getBlockSize(convertedFormat);
     if (!alignment) return false;
     for (size_t i = 0; i < count; ++i) {
         const auto &extent = regions[i].texExtent;
         if (!buffers[i] || !extent.width || !extent.height || !extent.depth) return false;
+        if (drawable) {
+            const auto &origin = regions[i].texOffset;
+            if (origin.x < 0 || origin.y < 0 ||
+                uint64_t(origin.x) + extent.width > mtlTexture.width || uint64_t(origin.y) + extent.height > mtlTexture.height ||
+                origin.z || extent.depth != 1 || regions[i].texSubres.mipLevel || regions[i].texSubres.baseArrayLayer) return false;
+        }
     }
 
-    if ([mtlTexture storageMode] == MTLStorageModeShared) {
+    if (!drawable && [mtlTexture storageMode] == MTLStorageModeShared) {
         for (size_t i = 0; i < count; ++i) {
             uint32_t width = regions[i].texExtent.width;
             uint32_t height = regions[i].texExtent.height;
@@ -1148,9 +1155,23 @@ bool CCMTLCommandBuffer::copyTextureToBuffers(Texture *src, uint8_t *const *buff
         const bool completed = mtlCommandBuffer.status == MTLCommandBufferStatusCompleted;
         [mtlCommandBuffer release];
         _gpuCommandBufferObj->mtlCommandBuffer = nil;
+        // The synchronous blit consumed this frame's drawing commands. Keep a submission
+        // for endFrame so the queue still tracks and presents the acquired drawable.
+        if (drawable) getMTLCommandBuffer();
         if (!completed) return false;
         for (size_t i = 0; i < count; ++i) {
-            memcpy(buffers[i], stagingAddrs[i].first, stagingAddrs[i].second);
+            const auto [data, size] = stagingAddrs[i];
+            if (drawable) {
+                // PixelBufferDescriptor and Image expect RGBA8, the drawable is BGRA8.
+                for (size_t j = 0; j < size; j += 4) {
+                    buffers[i][j] = data[j + 2];
+                    buffers[i][j + 1] = data[j + 1];
+                    buffers[i][j + 2] = data[j];
+                    buffers[i][j + 3] = data[j + 3];
+                }
+            } else {
+                memcpy(buffers[i], data, size);
+            }
         }
     }
     return true;

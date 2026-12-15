@@ -712,6 +712,17 @@ void CommandBufferGFX::readPixels(RenderTarget* rt, std::function<void(const Pix
     if (rt->isDefaultRenderTarget() && _defaultRT)
     {
         tex = _defaultRT->getInfo().colorTextures[0];
+        if (gfx::Device::getInstance()->getGfxAPI() == gfx::API::METAL)
+        {
+            if (!_frameStarted || _currentPass)
+            {
+                if (callback)
+                    callback(PixelBufferDescriptor{});
+                return;
+            }
+            // Replay the recorded draws before Metal encodes the blit from this frame's drawable.
+            gfx::Device::getInstance()->flushCommands({_cb});
+        }
         // read from screen
         copy.texOffset.x      = _viewPort.left;
         copy.texOffset.y      = _viewPort.top;

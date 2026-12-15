@@ -105,14 +105,9 @@ void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback)
     auto renderer        = director->getRenderer();
     auto eventDispatcher = director->getEventDispatcher();
 
-    // !!!Metal: needs setFrameBufferOnly before draw
-#if defined(CC_USE_METAL)
-    s_captureScreenListener =
-        eventDispatcher->addCustomEventListener(Director::EVENT_BEFORE_DRAW, [=](EventCustom* /*event*/) {
-#else
+    // The Metal swapchain already provides readable drawables. Capture after drawing, before present.
     s_captureScreenListener =
         eventDispatcher->addCustomEventListener(Director::EVENT_AFTER_DRAW, [=](EventCustom* /*event*/) {
-#endif
             eventDispatcher->removeEventListener(s_captureScreenListener);
             s_captureScreenListener = nullptr;
             // !!!GL: AFTER_DRAW and BEFORE_END_FRAME
@@ -212,6 +207,12 @@ void captureScreen(std::function<void(bool, std::string_view)> afterCap, std::st
     }
 
     captureScreen([_afterCap = std::move(afterCap), _outfile = std::move(outfile)](cc::IntrusivePtr<Image> image) mutable {
+        if (!image)
+        {
+            if (_afterCap)
+                _afterCap(false, _outfile);
+            return;
+        }
         AsyncTaskPool::getInstance()->enqueue(
             AsyncTaskPool::TaskType::TASK_IO,
             [_afterCap = std::move(_afterCap), image = std::move(image), _outfile = std::move(_outfile)]() mutable {
