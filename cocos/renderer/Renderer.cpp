@@ -51,6 +51,7 @@
 #include "renderer/backend/RenderTarget.h"
 #include "gfx-base/GFXDef-common.h"
 #include "renderer/backend/gfx/DeviceGFX.h"
+#include "renderer/backend/gfx/ProgramGFX.h"
 #include "renderer/backend/gfx/CommandBufferGFX.h"
 #include "renderer/backend/gfx/UtilsGFX.h"
 #include "backend/gfx/BufferGFX.h"
@@ -993,6 +994,31 @@ void Renderer::setViewPort(int x, int y, unsigned int w, unsigned int h)
     _viewport.h = h;
 }
 
+static bool canShareQuadBuffers(const std::vector<TrianglesCommand*>& commands, int batches)
+{
+    // Small queues already upload only a few buffers. Keep the fast path
+    // within one render pass and the address range of a uint16_t index.
+    constexpr int minBatches = 64;
+    if (batches < minBatches || commands.size() > Renderer::VBO_SIZE / 4 ||
+        gfx::Device::getInstance()->getGfxAPI() != gfx::API::VULKAN)
+        return false;
+
+    for (auto* cmd : commands)
+    {
+        if (cmd->isSkipBatching() || cmd->getVertexCount() != 4 || cmd->getIndexCount() != 6)
+            return false;
+        // A uniform callback may modify geometry belonging to a later draw.
+        const auto* state = cmd->getPipelineDescriptor().programState;
+        if (!state || !state->getCallbackUniforms().empty() ||
+            !static_cast<backend::ProgramGFX*>(state->getProgram())->canRebaseVertexIndices())
+            return false;
+        const auto* indices = cmd->getIndices();
+        if (std::any_of(indices, indices + 6, [](uint16_t index) { return index >= 4; }))
+            return false;
+    }
+    return true;
+}
+
 void Renderer::drawBatchedTriangles()
 {
     if (_queuedTriangleCommands.empty())
@@ -1062,12 +1088,11 @@ void Renderer::drawBatchedTriangles()
     /************** 2: Draw *************/
     beginRenderPass();
 
-    for (int i = 0; i < batchesTotal; ++i)
+    const auto upload = [](const std::vector<TrianglesCommand*>& commands)
     {
-        const auto& tb = _triBatchesToDraw[i];
         size_t vTotal  = 0;
         size_t iTotal  = 0;
-        for (auto& c : tb.cmds)
+        for (auto* c : commands)
         {
             vTotal += c->getVertexCount();
             iTotal += c->getIndexCount();
@@ -1076,7 +1101,7 @@ void Renderer::drawBatchedTriangles()
         const auto ibuffer = GlobalTriangleBufferPool.nextIndexData(iTotal);
         size_t vCurrent    = 0;
         size_t iCurrent    = 0;
-        for (auto& c : tb.cmds)
+        for (auto* c : commands)
         {
             const auto vcount = c->getVertexCount();
             const auto icount = c->getIndexCount();
@@ -1096,18 +1121,30 @@ void Renderer::drawBatchedTriangles()
         auto b = GlobalTriangleBufferPool.nextBuffer(vTotal, iTotal);
         b.vb->updateData(vbuffer, sizeof(V3F_C4B_T2F) * vTotal);
         b.ib->updateData(ibuffer, sizeof(uint16_t) * iTotal);
-        CC_ASSERT(iTotal == tb.indicesToDraw);
+        return b;
+    };
 
-        // beginRenderPass(tb.cmd);
+    // Share only the upload. Each material keeps its own draw and state in
+    // submission order. drawElements takes a byte offset into the index buffer.
+    const bool shared = canShareQuadBuffers(_queuedTriangleCommands, batchesTotal);
+    TriangleBufferPool::TriangleBuffer b;
+    if (shared)
+        b = upload(_queuedTriangleCommands);
+    size_t offset = 0;
+    for (int i = 0; i < batchesTotal; ++i)
+    {
+        const auto& tb = _triBatchesToDraw[i];
+        if (!shared)
+            b = upload(tb.cmds);
         _commandBuffer->setVertexBuffer(b.vb);
         _commandBuffer->setIndexBuffer(b.ib);
         auto& pipelineDescriptor = tb.cmd->getPipelineDescriptor();
-        _commandBuffer->updatePipelineState(_currentRT, tb.cmd->getPipelineDescriptor());
+        _commandBuffer->updatePipelineState(_currentRT, pipelineDescriptor);
         _commandBuffer->setProgramState(pipelineDescriptor.programState);
         _commandBuffer->drawElements(backend::PrimitiveType::TRIANGLE, backend::IndexFormat::U_SHORT, tb.indicesToDraw,
-                                     0);
-
-        //_commandBuffer->endRenderPass();
+                                     offset);
+        if (shared)
+            offset += tb.indicesToDraw * sizeof(uint16_t);
 
         _drawnBatches++;
         _drawnVertices += tb.indicesToDraw;

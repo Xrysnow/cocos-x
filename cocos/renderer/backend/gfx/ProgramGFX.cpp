@@ -9,6 +9,7 @@
 #include "glslang/glslang/Public/ShaderLang.h"
 #include "glslang/SPIRV/GlslangToSpv.h"
 #include "glslang/Include/Types.h"
+#include "glslang/MachineIndependent/localintermediate.h"
 #include "spirv_cross/spirv_msl.hpp"
 #include "TextureGFX.h"
 #include <regex>
@@ -54,6 +55,7 @@ ProgramGFX::ProgramGFX(const cc::gfx::ShaderInfo& shaderInfo) : Program("", "")
         defaultPipelineLayout = program->defaultPipelineLayout;
         CC_SAFE_ADD_REF(defaultPipelineLayout);
         _info                  = program->_info;
+        _canRebaseVertexIndices = program->_canRebaseVertexIndices;
         modules                = program->modules;
         totalUniformSize       = program->totalUniformSize;
         uniformLayoutBindings  = program->uniformLayoutBindings;
@@ -112,6 +114,10 @@ ProgramGFX::ProgramGFX(const cc::gfx::ShaderInfo& shaderInfo) : Program("", "")
     }
     // note: 'computeShaderInfo' can only get active resources
     computeShaderInfo(glslangProgram, _info, blockInfoEx);
+    // Rebasing changes the shader-visible vertex number. Check the parsed shader
+    // so aliases introduced by the preprocessor are covered as well.
+    if (const auto* vertex = glslangProgram->getIntermediate(EShLangVertex))
+        _canRebaseVertexIndices = !vertex->inIoAccessed("gl_VertexIndex") && !vertex->inIoAccessed("gl_VertexID");
 
     if (!shaderInfo.attributes.empty())
     {

@@ -48,6 +48,7 @@ public:
 
     const cc::gfx::ShaderInfo& getShaderInfo() const { return _info; }
     size_t getHash() const { return hash; }
+    bool canRebaseVertexIndices() const { return _canRebaseVertexIndices; }
 
     UniformLocation getUniformLocation(std::string_view uniform) const override;
     UniformLocation getUniformLocation(backend::Uniform name) const override;
@@ -124,6 +125,7 @@ protected:
     cc::gfx::Shader* _program = nullptr;
     cc::gfx::ShaderInfo _info;
     size_t hash = 0;
+    bool _canRebaseVertexIndices = false;
     cc::Vector<ShaderModuleGFX*> modules;
     size_t totalUniformSize = 0;
     cc::gfx::DescriptorSetLayoutBindingList uniformLayoutBindings;
