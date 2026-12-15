@@ -252,6 +252,16 @@ struct CCVKGPUBuffer : public CCVKGPUDeviceObject {
     ccstd::vector<ThsvsAccessType> renderAccessTypes; // gathered from descriptor sets
     ThsvsAccessType transferAccess = THSVS_ACCESS_NONE;
 
+#if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
+    struct TransferWriteRange {
+        VkDeviceSize begin;
+        VkDeviceSize end;
+    };
+
+    // Sorted, merged ranges written by the early transport command buffers.
+    ccstd::vector<TransferWriteRange> uniformTransferWrites;
+#endif
+
     VkDeviceSize getStartOffset(uint32_t curBackBufferIndex) const {
         return instanceSize * curBackBufferIndex;
     }

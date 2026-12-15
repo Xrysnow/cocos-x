@@ -1342,9 +1342,54 @@ void flushMappedBuffer(CCVKDevice *device, const CCVKGPUBuffer *buffer, VkDevice
     if (result != VK_SUCCESS) CC_LOG_ERROR("Vulkan mapped buffer flush failed: %d", result);
 }
 
-void bufferUpload(const CCVKGPUBufferView &stagingBuffer, CCVKGPUBuffer &gpuBuffer, VkBufferCopy region, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
 #if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
-    if (gpuBuffer.transferAccess) {
+bool recordUniformTransferWrite(CCVKGPUBuffer &gpuBuffer, VkBufferCopy region) {
+    const auto writeBegin = region.dstOffset;
+    const auto writeEnd = writeBegin + region.size;
+    auto &writes = gpuBuffer.uniformTransferWrites;
+    auto first = std::lower_bound(writes.begin(), writes.end(), writeBegin,
+                                  [](const auto &range, VkDeviceSize begin) { return range.end < begin; });
+    auto next = first;
+    CCVKGPUBuffer::TransferWriteRange merged{writeBegin, writeEnd};
+    bool overlaps = false;
+    for (; next != writes.end() && next->begin <= merged.end; ++next) {
+        overlaps |= next->begin < writeEnd && writeBegin < next->end;
+        merged.begin = std::min(merged.begin, next->begin);
+        merged.end = std::max(merged.end, next->end);
+    }
+
+    if (first == next) {
+        writes.insert(first, merged);
+    } else {
+        *first = merged;
+        writes.erase(first + 1, next);
+    }
+    return overlaps;
+}
+
+void uniformTransferWriteBarrier(const CCVKGPUBuffer &gpuBuffer, VkBufferCopy region, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
+    VkBufferMemoryBarrier barrier{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    barrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    barrier.buffer = gpuBuffer.vkBuffer;
+    barrier.offset = region.dstOffset;
+    barrier.size = region.size;
+    vkCmdPipelineBarrier(gpuCommandBuffer->vkCommandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         0, 0, nullptr, 1, &barrier, 0, nullptr);
+}
+#endif
+
+void bufferUpload(const CCVKGPUBufferView &stagingBuffer, CCVKGPUBuffer &gpuBuffer, VkBufferCopy region,
+                  const CCVKGPUCommandBuffer *gpuCommandBuffer, [[maybe_unused]] bool earlyTransport) {
+#if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
+    const bool uniform = hasFlag(gpuBuffer.usage, BufferUsageBit::UNIFORM);
+    if (uniform) {
+        if (!earlyTransport || recordUniformTransferWrite(gpuBuffer, region)) {
+            uniformTransferWriteBarrier(gpuBuffer, region, gpuCommandBuffer);
+        }
+    } else if (gpuBuffer.transferAccess) {
         // guard against WAW hazard
         VkMemoryBarrier vkBarrier{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
         vkBarrier.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
@@ -1356,7 +1401,14 @@ void bufferUpload(const CCVKGPUBufferView &stagingBuffer, CCVKGPUBuffer &gpuBuff
     }
 #endif
     vkCmdCopyBuffer(gpuCommandBuffer->vkCommandBuffer, stagingBuffer.gpuBuffer->vkBuffer, gpuBuffer.vkBuffer, 1, &region);
-};
+#if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
+    // Explicit command buffers can be recorded in a different order from submission.
+    // Synchronize subsequent transfer writes without adding them to the early transport history.
+    if (uniform && !earlyTransport) {
+        uniformTransferWriteBarrier(gpuBuffer, region, gpuCommandBuffer);
+    }
+#endif
+}
 } // namespace
 
 void cmdFuncCCVKUpdateBuffer(CCVKDevice *device, CCVKGPUBuffer *gpuBuffer, const void *buffer, uint32_t size, const CCVKGPUCommandBuffer *cmdBuffer, uint32_t offset) {
@@ -1432,12 +1484,12 @@ void cmdFuncCCVKUpdateBuffer(CCVKDevice *device, CCVKGPUBuffer *gpuBuffer, const
         chunkOffset += chunkSizeToUpload;
 
         if (cmdBuffer) {
-            bufferUpload(*stagingBuffer, *gpuBuffer, region, cmdBuffer);
+            bufferUpload(*stagingBuffer, *gpuBuffer, region, cmdBuffer, false);
         } else {
             device->gpuTransportHub()->checkIn(
                 // capture by ref is safe here since the transport function will be executed immediately in the same thread
                 [&stagingBuffer, &gpuBuffer, region](CCVKGPUCommandBuffer *gpuCommandBuffer) {
-                    bufferUpload(*stagingBuffer, *gpuBuffer, region, gpuCommandBuffer);
+                    bufferUpload(*stagingBuffer, *gpuBuffer, region, gpuCommandBuffer, true);
                 });
         }
     }
@@ -1905,6 +1957,12 @@ void CCVKGPUBufferHub::flush(CCVKGPUTransportHub *transportHub) {
                 region.srcOffset = buffer.first->getStartOffset(buffer.second.srcIndex);
                 region.dstOffset = buffer.first->getStartOffset(_device->curBackBufferIndex);
                 region.size = buffer.second.size;
+#if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
+                if (hasFlag(buffer.first->usage, BufferUsageBit::UNIFORM) &&
+                    recordUniformTransferWrite(*buffer.first, region)) {
+                    uniformTransferWriteBarrier(*buffer.first, region, gpuCommandBuffer);
+                }
+#endif
                 vkCmdCopyBuffer(gpuCommandBuffer->vkCommandBuffer, buffer.first->vkBuffer, buffer.first->vkBuffer, 1, &region);
             }
         });
