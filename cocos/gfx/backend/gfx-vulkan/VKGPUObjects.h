@@ -348,10 +348,10 @@ struct CCVKGPUQueue {
     ccstd::vector<uint32_t> possibleQueueFamilyIndices;
     ccstd::vector<VkSemaphore> lastSignaledSemaphores;
     ccstd::vector<VkSemaphore> currentPresentSemaphores; // render-finished sems of the frames being acquired
-    // true between acquire() (with images acquired) and the frame's submit(): the acquire
-    // semaphores in lastSignaledSemaphores are still pending and must be waited by any
-    // out-of-band submit that touches the acquired images (e.g. readback copies)
+    // True until a successful frame submit. An immediate read may already
+    // have consumed the acquire waits while the images are still ours.
     bool frameAcquirePending = false;
+    VkResult frameSubmitResult = VK_NOT_READY;
     ccstd::vector<VkPipelineStageFlags> submitStageMasks;
     ccstd::vector<VkCommandBuffer> commandBuffers;
 };
@@ -639,18 +639,31 @@ public:
         _count = 0;
     }
 
-    VkFence alloc() {
-        if (_count < _fences.size()) {
-            return _fences[_count++];
+    // Only accepted submissions belong to the slot's wait set. On rejection
+    // the unused, unsignaled fence remains available for the next attempt.
+    VkResult submit(VkQueue queue, const VkSubmitInfo &info) {
+        if (_count == _fences.size()) {
+            VkFence fence = VK_NULL_HANDLE;
+            VkFenceCreateInfo createInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+            const auto result = vkCreateFence(_device->vkDevice, &createInfo, nullptr, &fence);
+            if (result != VK_SUCCESS) {
+                if (result == VK_ERROR_DEVICE_LOST) _device->deviceLost = true;
+                return result;
+            }
+            _fences.push_back(fence);
         }
-
-        VkFence fence = VK_NULL_HANDLE;
-        VkFenceCreateInfo createInfo{VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
-        VK_CHECK(vkCreateFence(_device->vkDevice, &createInfo, nullptr, &fence));
-        _fences.push_back(fence);
-        _count++;
-
-        return fence;
+        const auto result = vkQueueSubmit(queue, 1, &info, _fences[_count]);
+        if (result == VK_SUCCESS) {
+            ++_count;
+        } else if (result != VK_ERROR_OUT_OF_HOST_MEMORY && result != VK_ERROR_OUT_OF_DEVICE_MEMORY) {
+            // Ownership is ambiguous. Never resubmit these binary waits or
+            // wait for a fence which might not have been submitted.
+            _device->deviceLost = true;
+            const auto idle = vkDeviceWaitIdle(_device->vkDevice);
+            if (idle != VK_SUCCESS && idle != VK_ERROR_DEVICE_LOST)
+                CC_LOG_ERROR("Vulkan queue drain after submit failure failed: %d", idle);
+        }
+        return result;
     }
 
     // Keep an unconfirmed submission in the frame slot owning its command pool.

@@ -636,9 +636,9 @@ void CCVKSwapchain::destroySwapchain(CCVKGPUDevice *gpuDevice, bool defer) {
             _gpuSwapchain->presentSemaphores.clear();
         }
         _gpuSwapchain->vkSwapchain = VK_NULL_HANDLE;
-        // reset index only after device not ready
+        // Frame slots belong to the device. Another window may already
+        // have acquired an image using the current slot's semaphore pool.
         _gpuSwapchain->curImageIndex = 0;
-        gpuDevice->curBackBufferIndex = 0;
     }
 }
 

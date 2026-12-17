@@ -639,42 +639,65 @@ VkImageMemoryBarrier presentBarrier{
     0, // NOLINT(modernize-use-nullptr) platform dependent type
     {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1},
 };
+
+// Dropping a recorded barrier neither consumes a binary semaphore nor returns
+// the image to WSI. A previous immediate read may already own all the waits.
+bool discardAcquiredImages(CCVKDevice *device, CCVKGPUQueue *queue) {
+    auto &waits = queue->lastSignaledSemaphores;
+    if (!waits.empty()) {
+        queue->submitStageMasks.assign(waits.size() + 1, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT);
+        VkSubmitInfo drain{VK_STRUCTURE_TYPE_SUBMIT_INFO};
+        drain.waitSemaphoreCount = utils::toUint(waits.size());
+        drain.pWaitSemaphores = waits.data();
+        drain.pWaitDstStageMask = queue->submitStageMasks.data();
+        const auto result = device->gpuFencePool()->submit(queue->vkQueue, drain);
+        if (result != VK_SUCCESS) {
+            CC_LOG_ERROR("Vulkan abandoned frame drain failed: %d", result);
+            return false;
+        }
+        waits.clear(); // Even a failed host wait must not submit these waits again.
+        if (!device->waitAllFences()) return false;
+    }
+
+    // A rejected frame has already packaged both streams. Any newer
+    // transport work belongs to the next frame and must not be discarded.
+    if (queue->frameSubmitResult == VK_NOT_READY) {
+        device->gpuTransportHub()->discard(false);
+        device->gpuTransportHub()->discard(true);
+    }
+    // Only retire the still-live chains from this acquire. A window may
+    // already have been resized or detached between the two attempts.
+    for (size_t i = 0; i < gpuSwapchains.size(); ++i) {
+        auto *chain = gpuSwapchains[i];
+        if (device->gpuDevice()->swapchains.count(chain) && chain->vkSwapchain == vkSwapchains[i])
+            acquiredSwapchains[i]->setPresentResult(VK_ERROR_OUT_OF_DATE_KHR);
+    }
+    return true;
+}
 } // namespace
 
 void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
-    if (_onAcquire) _onAcquire->execute();
-
     auto *queue = static_cast<CCVKQueue *>(_queue);
-    // Normally present drains the slot. Also cover a skipped frame or a
-    // failed slot wait before resetting its acquire semaphores and command pool.
-    if (gpuFencePool()->hasPendingImmediate() && !waitAllFences()) {
+    auto *gpuQueue = queue->gpuQueue();
+    // Normally present drains this slot. Retry an unconfirmed slot wait
+    // before any command pool, staging memory or semaphore can be reused.
+    if (_gpuDevice->deviceLost || (gpuFencePool()->size() && !waitAllFences()) ||
+        (gpuQueue->frameAcquirePending && !discardAcquiredImages(this, gpuQueue))) {
         for (uint32_t i = 0; i < count; ++i)
             static_cast<CCVKSwapchain *>(swapchains[i])->setAcquireResult(_gpuDevice->deviceLost ? VK_ERROR_DEVICE_LOST : VK_NOT_READY);
         return;
     }
-    // Only a previous acquire that never reached submit leaves stale image transitions.
-    // Before the first acquire (and between completed frames), early transport commands
-    // are legitimate scene/texture/static-vertex uploads and must reach the next submit.
-    const bool abandonedAcquire = queue->gpuQueue()->frameAcquirePending;
-    const bool staleEarly = abandonedAcquire && !_gpuTransportHub->empty(false);
-    const bool staleLate = abandonedAcquire && !_gpuTransportHub->empty(true);
-    if (staleEarly) _gpuTransportHub->discard(false);
-    if (staleLate) _gpuTransportHub->discard(true);
-    if (staleEarly || staleLate) {
-        for (CCVKGPUSwapchain *swapchainGPU : _gpuDevice->swapchains) {
-            std::fill(swapchainGPU->imageInitialized.begin(), swapchainGPU->imageInitialized.end(), false);
-        }
-    }
-
-    queue->gpuQueue()->lastSignaledSemaphores.clear();
-    queue->gpuQueue()->currentPresentSemaphores.clear();
+    gpuQueue->frameSubmitResult = VK_NOT_READY;
+    gpuQueue->lastSignaledSemaphores.clear();
+    gpuQueue->currentPresentSemaphores.clear();
     vkSwapchainIndices.clear();
     gpuSwapchains.clear();
     vkSwapchains.clear();
     acquiredSwapchains.clear();
     vkAcquireBarriers.clear();
     vkPresentBarriers.clear();
-    queue->gpuQueue()->frameAcquirePending = false;
+    gpuQueue->frameAcquirePending = false;
+    if (_onAcquire) _onAcquire->execute();
     _gpuDescriptorSetHub->flush();
     gpuSemaphorePool()->reset();
 
@@ -707,8 +730,13 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
             swapchain->setAcquireResult(result);
         }
         if (result != VK_SUCCESS && result != VK_SUBOPTIMAL_KHR) {
-            if (result == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             CC_LOG_ERROR("Vulkan drawable acquire failed: %d", result);
+            if (result == VK_ERROR_DEVICE_LOST) {
+                _gpuDevice->deviceLost = true;
+                for (uint32_t j = 0; j < count; ++j)
+                    static_cast<CCVKSwapchain *>(swapchains[j])->setAcquireResult(result);
+                return;
+            }
             continue;
         }
 
@@ -717,9 +745,9 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
         gpuSwapchains.push_back(gpuSwapchain);
         acquiredSwapchains.push_back(swapchain);
         vkSwapchainIndices.push_back(imageIndex);
-        queue->gpuQueue()->lastSignaledSemaphores.push_back(acquireSemaphore);
-        queue->gpuQueue()->currentPresentSemaphores.push_back(gpuSwapchain->presentSemaphores[imageIndex]);
-        queue->gpuQueue()->frameAcquirePending = true;
+        gpuQueue->lastSignaledSemaphores.push_back(acquireSemaphore);
+        gpuQueue->currentPresentSemaphores.push_back(gpuSwapchain->presentSemaphores[imageIndex]);
+        gpuQueue->frameAcquirePending = true;
 
         gpuSwapchain->firstAcquireOfImage = !gpuSwapchain->imageInitialized[imageIndex];
         if (gpuSwapchain->firstAcquireOfImage) {
@@ -754,7 +782,6 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
 
 void CCVKDevice::present() {
     CC_PROFILE(CCVKDevicePresent);
-    ++_gpuDevice->frameIndex;
     auto *queue = static_cast<CCVKQueue *>(_queue);
     _numDrawCalls = queue->_numDrawCalls;
     _numInstances = queue->_numInstances;
@@ -763,6 +790,14 @@ void CCVKDevice::present() {
     queue->_numInstances = 0;
     queue->_numTriangles = 0;
 
+    // Only a successful frame submission signals the render-finished
+    // semaphores. Keep the acquire records for cleanup at the next acquire.
+    if (_gpuDevice->deviceLost || queue->gpuQueue()->frameSubmitResult != VK_SUCCESS) {
+        for (auto *swapchain : acquiredSwapchains)
+            swapchain->setPresentResult(_gpuDevice->deviceLost ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DATE_KHR);
+        return;
+    }
+    ++_gpuDevice->frameIndex;
     if (!_gpuTransportHub->empty(false)) _gpuTransportHub->packageForFlight(false);
     if (!_gpuTransportHub->empty(true)) _gpuTransportHub->packageForFlight(true);
 
@@ -805,7 +840,10 @@ void CCVKDevice::present() {
         if (fenceResult != VK_SUCCESS) {
             if (fenceResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
             CC_LOG_ERROR("Vulkan present fence wait failed: %d", fenceResult);
-            for (auto *swapchain : acquiredSwapchains) swapchain->setPresentResult(fenceResult);
+            // This wait belongs to the next slot, not the images just presented.
+            if (_gpuDevice->deviceLost) {
+                for (auto *swapchain : acquiredSwapchains) swapchain->setPresentResult(fenceResult);
+            }
         }
     }
     acquiredSwapchains.clear();
@@ -848,6 +886,11 @@ void CCVKDevice::frameSync() {
 }
 
 void CCVKDevice::markGpuCompletion(const GpuCompletion &completion) {
+    if (static_cast<CCVKQueue *>(_queue)->gpuQueue()->frameSubmitResult != VK_SUCCESS) {
+        // Lifetime only. No accepted frame submission owns these resources.
+        completion->store(true, std::memory_order_release);
+        return;
+    }
     CC_ASSERT(gpuFencePool()->size());
     _gpuCompletions.resize(_gpuFencePools.size());
     _gpuCompletions[_gpuDevice->curBackBufferIndex].push_back(completion);
@@ -1169,6 +1212,10 @@ static void swizzleBGRA8ToRGBA8(uint8_t *data, uint32_t sizeInBytes) {
 bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     CC_PROFILE(CCVKDeviceCopyTextureToBuffers);
     if (!srcTexture || !count || !buffers || !regions || _gpuDevice->deviceLost) return false;
+    // After rejection neither stale pixels nor a first-acquire zero fill
+    // may be published as that frame's result. A new acquire resets this.
+    auto *queue = static_cast<CCVKQueue *>(_queue);
+    if (queue->gpuQueue()->frameSubmitResult < VK_SUCCESS) return false;
     auto *gpuTexture = static_cast<const CCVKTexture *>(srcTexture)->gpuTexture();
     if (!gpuTexture || gpuTexture->samples != SampleCount::X1 ||
         gpuTexture->aspectMask != VK_IMAGE_ASPECT_COLOR_BIT) return false;
@@ -1216,7 +1263,6 @@ bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
         totalSize += regionSize;
     }
 
-    auto *queue = static_cast<CCVKQueue *>(_queue);
     // An immediate read runs before the frame's recorded UNDEFINED -> PRESENT
     // transition. There are no previous pixels on first acquire. Leave the
     // semaphore for the frame submit and return a defined, empty capture.

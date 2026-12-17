@@ -52,6 +52,10 @@ void CCVKQueue::doDestroy() {
 
 void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     CCVKDevice *device = CCVKDevice::getInstance();
+    if (device->gpuDevice()->deviceLost) {
+        _gpuQueue->frameSubmitResult = VK_ERROR_DEVICE_LOST;
+        return;
+    }
     _gpuQueue->commandBuffers.clear();
 
 #if BARRIER_DEDUCTION_LEVEL >= BARRIER_DEDUCTION_LEVEL_BASIC
@@ -91,7 +95,7 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     submitInfo.pWaitSemaphores = _gpuQueue->lastSignaledSemaphores.data();
     submitInfo.pWaitDstStageMask = _gpuQueue->submitStageMasks.data();
     submitInfo.commandBufferCount = utils::toUint(_gpuQueue->commandBuffers.size());
-    submitInfo.pCommandBuffers = &_gpuQueue->commandBuffers[0];
+    submitInfo.pCommandBuffers = _gpuQueue->commandBuffers.data();
     // signal the per-image render-finished semaphores chosen by acquire(): each one is
     // keyed to the acquired swapchain image and can only be reused after that image's
     // previous present completed (VUID-vkQueueSubmit-pSignalSemaphores-00067).
@@ -103,8 +107,11 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
         submitInfo.pSignalSemaphores = _gpuQueue->currentPresentSemaphores.data();
     }
 
-    VkFence vkFence = device->gpuFencePool()->alloc();
-    VK_CHECK(vkQueueSubmit(_gpuQueue->vkQueue, 1, &submitInfo, vkFence));
+    _gpuQueue->frameSubmitResult = device->gpuFencePool()->submit(_gpuQueue->vkQueue, submitInfo);
+    if (_gpuQueue->frameSubmitResult != VK_SUCCESS) {
+        CC_LOG_ERROR("Vulkan frame submission failed: %d", _gpuQueue->frameSubmitResult);
+        return;
+    }
 
     _gpuQueue->lastSignaledSemaphores = _gpuQueue->currentPresentSemaphores;
     _gpuQueue->frameAcquirePending = false; // acquire semaphores have been consumed by this submit
