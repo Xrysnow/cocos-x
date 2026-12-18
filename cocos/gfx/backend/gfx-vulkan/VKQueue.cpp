@@ -54,6 +54,7 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     CCVKDevice *device = CCVKDevice::getInstance();
     if (device->gpuDevice()->deviceLost) {
         _gpuQueue->frameSubmitResult = VK_ERROR_DEVICE_LOST;
+        device->screenCaptureSubmitted(false);
         return;
     }
     _gpuQueue->commandBuffers.clear();
@@ -108,6 +109,7 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     }
 
     _gpuQueue->frameSubmitResult = device->gpuFencePool()->submit(_gpuQueue->vkQueue, submitInfo);
+    device->screenCaptureSubmitted(_gpuQueue->frameSubmitResult == VK_SUCCESS);
     if (_gpuQueue->frameSubmitResult != VK_SUCCESS) {
         CC_LOG_ERROR("Vulkan frame submission failed: %d", _gpuQueue->frameSubmitResult);
         return;

@@ -24,7 +24,9 @@
 
 #pragma once
 
+#include <atomic>
 #include <cstring>
+#include <functional>
 #include <memory>
 #include "VKStd.h"
 #include "gfx-base/GFXDevice.h"
@@ -33,6 +35,7 @@ namespace cc {
 namespace gfx {
 
 class CCVKTexture;
+class CCVKScreenCapture;
 
 class CCVKGPUDevice;
 class CCVKGPUContext;
@@ -105,6 +108,13 @@ public:
     CCVKGPUStagingBufferPool *gpuStagingBufferPool();
     bool waitAllFences();
 
+    // The consumer runs on a serial worker. The mapped bytes are valid only
+    // for the call, and belong to this device until the worker returns.
+    using ScreenCapture = std::function<void(const uint8_t *, uint32_t, uint32_t, bool, const std::atomic_bool &)>;
+    void recordScreenCapture(const Viewport &area, uint32_t generation, ScreenCapture consume);
+    void screenCaptureSubmitted(bool accepted);
+    void drainScreenCaptures();
+
     SampleCount getMaxSampleCount(Format format, TextureUsage usage, TextureFlags flags) const override;
 protected:
     static CCVKDevice *instance;
@@ -144,6 +154,7 @@ protected:
     void initExtensionCapability();
 
     std::unique_ptr<CCVKGPUDevice> _gpuDevice;
+    std::unique_ptr<CCVKScreenCapture> _screenCapture;
     std::unique_ptr<CCVKGPUContext> _gpuContext;
 
     ccstd::vector<std::unique_ptr<CCVKGPUFencePool>> _gpuFencePools;

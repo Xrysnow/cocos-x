@@ -50,6 +50,10 @@ THE SOFTWARE.
 #include "renderer/RenderState.h"
 #include "renderer/backend/Types.h"
 #include "renderer/backend/PixelBufferDescriptor.h"
+#include "base/Log.h"
+#ifdef CC_USE_VULKAN
+#include "renderer/backend/gfx/CommandBufferGFX.h"
+#endif
 
 #include "platform/StdC.h"
 #include "platform/Image.h"
@@ -93,7 +97,8 @@ inline int decBound(int sourceLen)
  * Capture screen interface
  */
 static EventListenerCustom* s_captureScreenListener;
-void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback)
+static bool s_fileCapture;
+static void captureAfterDraw(std::function<void(Renderer*)> capture, bool fileOnly = false)
 {
     if (s_captureScreenListener)
     {
@@ -105,23 +110,58 @@ void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback)
     auto renderer        = director->getRenderer();
     auto eventDispatcher = director->getEventDispatcher();
 
-    // The Metal swapchain already provides readable drawables. Capture after drawing, before present.
     s_captureScreenListener =
-        eventDispatcher->addCustomEventListener(Director::EVENT_AFTER_DRAW, [=](EventCustom* /*event*/) {
+        eventDispatcher->addCustomEventListener(Director::EVENT_AFTER_DRAW, [=, capture = std::move(capture)](EventCustom*) {
             eventDispatcher->removeEventListener(s_captureScreenListener);
             s_captureScreenListener = nullptr;
-            // !!!GL: AFTER_DRAW and BEFORE_END_FRAME
-            renderer->readPixels(renderer->getDefaultRenderTarget(), [=](const backend::PixelBufferDescriptor& pbd) {
-                if (pbd)
-                {
-                    auto image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(),
-                                                            pbd._data.getSize(), pbd._width, pbd._height, 8, false);
-                    imageCallback(image);
-                }
-                else
-                    imageCallback(nullptr);
-            });
+            s_fileCapture = false;
+            capture(renderer);
         });
+    s_fileCapture = fileOnly && s_captureScreenListener;
+}
+
+static void removeCaptureListener()
+{
+    if (s_captureScreenListener)
+    {
+        Director::getInstance()->getEventDispatcher()->removeEventListener(s_captureScreenListener);
+        s_captureScreenListener = nullptr;
+        s_fileCapture = false;
+    }
+}
+
+void discardFileCapture()
+{
+    if (s_fileCapture)
+        removeCaptureListener();
+}
+
+void resetScreenCapture()
+{
+    removeCaptureListener();
+#ifdef CC_USE_VULKAN
+    if (auto* renderer = Director::getInstance()->getRenderer())
+    {
+        if (auto* buffer = static_cast<backend::CommandBufferGFX*>(renderer->getCommandBuffer()))
+            buffer->drainScreenCaptures();
+    }
+#endif
+}
+
+void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback)
+{
+    captureAfterDraw([imageCallback = std::move(imageCallback)](Renderer* renderer) {
+        renderer->readPixels(renderer->getDefaultRenderTarget(), [=](const backend::PixelBufferDescriptor& pbd) {
+            if (pbd)
+            {
+                auto image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(),
+                                                        pbd._data.getSize(), pbd._width, pbd._height, 8, false);
+                imageCallback(image);
+            }
+            else
+                imageCallback(nullptr);
+        });
+    });
 }
 
 static std::unordered_map<Node*, EventListenerCustom*> s_captureNodeListener;
@@ -188,23 +228,52 @@ void captureNode(Node* startNode, std::function<void(cc::IntrusivePtr<Image>)> i
     s_captureNodeListener[startNode] = listener;
 }
 
+static std::string screenCapturePath(std::string_view filename)
+{
+    try
+    {
+        if (FileUtils::getInstance()->isAbsolutePath(filename))
+            return std::string(filename);
+        const auto writablePath = FileUtils::getInstance()->getWritablePath();
+        if (detail::ensureNativeDirectory(writablePath))
+            return writablePath + std::string(filename);
+    }
+    catch (const std::bad_alloc&)
+    {
+        CC_LOG_ERROR("Could not allocate the screenshot path.");
+    }
+    return {};
+}
+
 // [DEPRECATED]
 void captureScreen(std::function<void(bool, std::string_view)> afterCap, std::string_view filename)
 {
-    std::string outfile;
-    if (FileUtils::getInstance()->isAbsolutePath(filename))
-        outfile = filename;
-    else
+    auto outfile = screenCapturePath(filename);
+    if (outfile.empty())
     {
-        const auto writablePath = FileUtils::getInstance()->getWritablePath();
-        if (!detail::ensureNativeDirectory(writablePath))
-        {
-            if (afterCap)
-                afterCap(false, "");
-            return;
-        }
-        outfile = writablePath + std::string(filename);
+        if (afterCap)
+            afterCap(false, "");
+        return;
     }
+
+#ifdef CC_USE_VULKAN
+    auto* device = gfx::Device::getInstance();
+    if (!afterCap && device && device->getGfxAPI() == gfx::API::VULKAN)
+    {
+        try
+        {
+            captureAfterDraw([path = std::move(outfile)](Renderer* renderer) mutable {
+                auto* buffer = static_cast<backend::CommandBufferGFX*>(renderer->getCommandBuffer());
+                buffer->captureScreenToFile(std::move(path));
+            }, true);
+        }
+        catch (const std::bad_alloc&)
+        {
+            CC_LOG_ERROR("Could not allocate the screenshot request.");
+        }
+        return;
+    }
+#endif
 
     captureScreen([_afterCap = std::move(afterCap), _outfile = std::move(outfile)](cc::IntrusivePtr<Image> image) mutable {
         if (!image)

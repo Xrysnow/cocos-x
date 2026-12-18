@@ -99,6 +99,11 @@ CC_DLL void captureNode(Node* startNode, std::function<void(cc::IntrusivePtr<Ima
  */
 CC_DLL void captureScreen(std::function<void(bool, std::string_view)> afterCap, std::string_view filename);
 
+// A skipped draw must not save a later frame under this frame's name.
+void discardFileCapture();
+// Director reset must finish file captures before FileUtils is destroyed.
+void resetScreenCapture();
+
 /** Find children by name, it will return all child that has the same name.
  * It supports c++ 11 regular expression. It is  a helper function of `Node::enumerateChildren()`.
  * You can refer to `Node::enumerateChildren()` for detail information.

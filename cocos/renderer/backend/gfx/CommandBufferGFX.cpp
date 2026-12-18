@@ -16,6 +16,13 @@
 #include "TextureGFX.h"
 #include "renderer/backend/RenderTarget.h"
 #include <algorithm>
+#ifdef CC_USE_VULKAN
+#include "base/Log.h"
+#include "base/threading/MessageQueue.h"
+#include "platform/Image.h"
+#include <cstdlib>
+#include <utility>
+#endif
 
 using namespace cc;
 
@@ -546,6 +553,67 @@ void CommandBufferGFX::endRenderPass()
     _programState = nullptr;
 }
 
+#ifdef CC_USE_VULKAN
+namespace
+{
+// Image owns the packed buffer. Keep the mapped readback alive only until
+// this worker callback returns, without making an intermediate RGBA copy.
+class ScreenImage final : public Image
+{
+public:
+    void save(const uint8_t* src, uint32_t width, uint32_t height, bool bgra,
+              const std::atomic_bool& deviceLost, const std::string& path)
+    {
+        _width = width;
+        _height = height;
+        _pixelFormat = PixelFormat::RGB8;
+        _dataLen = size_t(width) * height * 3;
+        _data = static_cast<uint8_t*>(std::malloc(_dataLen));
+        if (!_data)
+        {
+            CC_LOG_ERROR("Could not allocate screenshot pixels for %s", path.c_str());
+            return;
+        }
+        auto* dst = _data;
+        for (size_t i = 0, n = size_t(width) * height; i < n; ++i, src += 4, dst += 3)
+        {
+            dst[0] = src[bgra ? 2 : 0];
+            dst[1] = src[1];
+            dst[2] = src[bgra ? 0 : 2];
+        }
+        if (!deviceLost && !saveToFile(path))
+            CC_LOG_ERROR("Could not save screenshot to %s", path.c_str());
+    }
+};
+} // namespace
+
+void CommandBufferGFX::captureScreenToFile(std::string path)
+{
+    if (!_frameStarted || _currentPass || swapchains.empty() || path.empty())
+    {
+        CC_LOG_ERROR("No active frame or file for screen capture.");
+        return;
+    }
+    _screenCapturePath = std::move(path);
+}
+
+void CommandBufferGFX::drainScreenCaptures()
+{
+    _screenCapturePath.clear();
+    auto* vk = gfx::CCVKDevice::getInstance();
+    if (!vk)
+        return;
+    if (auto* agent = gfx::DeviceAgent::getInstance())
+    {
+        auto* messages = agent->getMessageQueue();
+        ENQUEUE_MESSAGE_1(messages, DrainScreenCaptures, device, vk, { device->drainScreenCaptures(); });
+        messages->kickAndWait();
+    }
+    else
+        vk->drainScreenCaptures();
+}
+#endif
+
 void CommandBufferGFX::endFrame()
 {
     if (!_frameStarted)
@@ -555,6 +623,36 @@ void CommandBufferGFX::endFrame()
     _cb->end();
     auto* device = gfx::Device::getInstance();
     device->flushCommands({_cb});
+#ifdef CC_USE_VULKAN
+    // Queue the copy after drawing and before the same frame's queue submission.
+    if (!_screenCapturePath.empty())
+    {
+        auto path = std::exchange(_screenCapturePath, std::string{});
+        try
+        {
+            gfx::CCVKDevice::ScreenCapture save =
+                [path = std::move(path)](const uint8_t* src, uint32_t w, uint32_t h, bool bgra,
+                                         const std::atomic_bool& lost) {
+                    ScreenImage image;
+                    image.save(src, w, h, bgra, lost, path);
+                };
+            auto* vk = gfx::CCVKDevice::getInstance();
+            const auto generation = swapchains.front()->getGeneration();
+            if (auto* agent = gfx::DeviceAgent::getInstance())
+            {
+                ENQUEUE_MESSAGE_4(agent->getMessageQueue(), RecordScreenCapture,
+                                  device, vk, area, _viewPort, version, generation, consume, std::move(save),
+                                  { device->recordScreenCapture(area, version, std::move(consume)); });
+            }
+            else
+                vk->recordScreenCapture(_viewPort, generation, std::move(save));
+        }
+        catch (const std::bad_alloc&)
+        {
+            CC_LOG_ERROR("Could not enqueue the screenshot request.");
+        }
+    }
+#endif
     device->getQueue()->submit({_cb});
     if (!_recordedResources.lifetimes.empty() || !_recordedResources.textures.empty())
     {

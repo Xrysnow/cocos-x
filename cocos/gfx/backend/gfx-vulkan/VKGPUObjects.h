@@ -35,6 +35,7 @@
 #define TBB_USE_EXCEPTIONS 0 // no-rtti for now
 #include "tbb/concurrent_unordered_map.h"
 #endif
+#include <atomic>
 #include <cstring>
 #include <memory>
 #include <mutex>
@@ -515,7 +516,7 @@ public:
     IntrusivePtr<CCVKGPUBuffer> defaultBuffer;
 
     // Lost devices may complete work for reclamation, never for pixel delivery.
-    bool deviceLost = false;
+    std::atomic_bool deviceLost{false};
 
     // Synchronous readbacks share a single mapped buffer on the device thread.
     IntrusivePtr<CCVKGPUBufferView> readbackBuffer;

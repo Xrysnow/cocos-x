@@ -350,6 +350,7 @@ void Director::drawScene()
     {
         // Window events and existing logical updates continue without an output
         // drawable. Do not dispatch an unpaired draw event or retain queued commands.
+        utils::discardFileCapture();
         _renderer->discardFrame();
         if (_fontRendering) _fontRendering->_service->finishFrame();
         return;
@@ -1093,6 +1094,8 @@ void Director::reset()
 
     // cleanup scheduler
     getScheduler()->unscheduleAll();
+
+    utils::resetScreenCapture();
 
     // Remove all events
     if (_eventDispatcher)

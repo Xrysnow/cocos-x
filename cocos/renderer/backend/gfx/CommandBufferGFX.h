@@ -87,6 +87,11 @@ public:
 
     void readPixels(RenderTarget* rt, std::function<void(const PixelBufferDescriptor&)> callback) override;
 
+#ifdef CC_USE_VULKAN
+    void captureScreenToFile(std::string path);
+    void drainScreenCaptures();
+#endif
+
 private:
     struct Viewport
     {
@@ -113,6 +118,9 @@ private:
     std::vector<SubmissionResources> _inFlightResources;
 
     std::vector<cc::gfx::Swapchain*> swapchains;
+#ifdef CC_USE_VULKAN
+    std::string _screenCapturePath;
+#endif
 
     cc::gfx::CommandBuffer* _cb = nullptr;
     cc::IntrusivePtr<RenderTargetGFX> _defaultRT;

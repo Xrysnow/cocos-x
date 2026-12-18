@@ -38,6 +38,7 @@
 #include "VKQueryPool.h"
 #include "VKQueue.h"
 #include "VKRenderPass.h"
+#include "VKScreenCapture.h"
 #include "VKShader.h"
 #include "VKSwapchain.h"
 #include "VKTexture.h"
@@ -533,9 +534,12 @@ void CCVKDevice::doDestroy() {
     if (_gpuDevice && _gpuDevice->vkDevice != VK_NULL_HANDLE) {
         // Present operations may outlive the last submitted frame's fence.
         const auto idleResult = vkDeviceWaitIdle(_gpuDevice->vkDevice);
+        if (idleResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
         if (idleResult != VK_SUCCESS) CC_LOG_ERROR("Vulkan teardown idle failed: %d", idleResult);
     }
 
+    // Join the reader while its device and VMA allocations are still valid.
+    _screenCapture.reset();
     SPIRVUtils::getInstance()->destroy();
 
     if (_gpuDevice) {
@@ -687,6 +691,10 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
             static_cast<CCVKSwapchain *>(swapchains[i])->setAcquireResult(_gpuDevice->deviceLost ? VK_ERROR_DEVICE_LOST : VK_NOT_READY);
         return;
     }
+    if (_screenCapture) {
+        if (gpuQueue->frameAcquirePending) _screenCapture->submitted(false);
+        _screenCapture->reap();
+    }
     gpuQueue->frameSubmitResult = VK_NOT_READY;
     gpuQueue->lastSignaledSemaphores.clear();
     gpuQueue->currentPresentSemaphores.clear();
@@ -780,6 +788,32 @@ void CCVKDevice::acquire(Swapchain *const *swapchains, uint32_t count) {
     }
 }
 
+void CCVKDevice::recordScreenCapture(const Viewport &area, uint32_t generation, ScreenCapture consume) {
+    if (!consume || _gpuDevice->deviceLost || gpuSwapchains.size() != 1 ||
+        gpuSwapchains.front()->vkSwapchain != vkSwapchains.front() ||
+        acquiredSwapchains.front()->getGeneration() != generation) {
+        CC_LOG_ERROR("Vulkan screen capture has no matching acquired image");
+        return;
+    }
+    try {
+        if (!_screenCapture) _screenCapture = std::make_unique<CCVKScreenCapture>(_gpuDevice.get());
+        _screenCapture->record(_gpuTransportHub.get(), *gpuSwapchains.front(), area, std::move(consume));
+    } catch (const std::exception &error) {
+        if (_screenCapture) _screenCapture->submitted(false);
+        CC_LOG_ERROR("Could not prepare Vulkan screen capture: %s", error.what());
+    }
+}
+
+void CCVKDevice::screenCaptureSubmitted(bool accepted) {
+    if (_screenCapture) _screenCapture->submitted(accepted);
+}
+
+void CCVKDevice::drainScreenCaptures() {
+    if (!_screenCapture) return;
+    waitAllFences();
+    _screenCapture->drain();
+}
+
 void CCVKDevice::present() {
     CC_PROFILE(CCVKDevicePresent);
     auto *queue = static_cast<CCVKQueue *>(_queue);
@@ -839,6 +873,7 @@ void CCVKDevice::present() {
         fenceResult = vkWaitForFences(_gpuDevice->vkDevice, fenceCount, gpuFencePool()->data(), VK_TRUE, UINT64_MAX);
         if (fenceResult != VK_SUCCESS) {
             if (fenceResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
+            if (_screenCapture) _screenCapture->cancelWait(false);
             CC_LOG_ERROR("Vulkan present fence wait failed: %d", fenceResult);
             // This wait belongs to the next slot, not the images just presented.
             if (_gpuDevice->deviceLost) {
@@ -857,6 +892,7 @@ void CCVKDevice::present() {
     }
 
     // Resolve this slot before resetting the fences used as completion evidence.
+    if (_screenCapture) _screenCapture->resolve(false);
     if (_gpuDevice->curBackBufferIndex < _gpuCompletions.size()) {
         auto &completed = _gpuCompletions[_gpuDevice->curBackBufferIndex];
         for (const auto &completion : completed) completion->store(true, std::memory_order_release);
@@ -936,6 +972,7 @@ bool CCVKDevice::waitAllFences() {
     auto waitResult = vkWaitForFences(_gpuDevice->vkDevice, utils::toUint(fences.size()), fences.data(), VK_TRUE, UINT64_MAX);
     const bool waited = waitResult == VK_SUCCESS;
     if (!waited) {
+        if (_screenCapture) _screenCapture->cancelWait(true);
         CC_LOG_ERROR("Vulkan waitAllFences failed: %d", waitResult);
         // Idle can establish safe reclamation, but must not turn this failed
         // operation into a successful readback.
@@ -948,6 +985,7 @@ bool CCVKDevice::waitAllFences() {
         for (const auto &completion : slot) completion->store(true, std::memory_order_release);
     _gpuCompletions.clear();
     if (waitResult == VK_ERROR_DEVICE_LOST) _gpuDevice->deviceLost = true;
+    if (_screenCapture) _screenCapture->resolve(true);
     if (_gpuDevice->deviceLost) return false;
     for (auto &fencePool : _gpuFencePools) {
         if (!fencePool->reset()) return false;
