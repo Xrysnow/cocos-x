@@ -18,7 +18,7 @@ void CCVKScreenCapture::record(CCVKGPUTransportHub *hub, const CCVKGPUSwapchain 
     const auto &info = chain.createInfo;
     const bool bgra = info.imageFormat == VK_FORMAT_B8G8R8A8_UNORM || info.imageFormat == VK_FORMAT_B8G8R8A8_SRGB;
     const bool rgba = info.imageFormat == VK_FORMAT_R8G8B8A8_UNORM || info.imageFormat == VK_FORMAT_R8G8B8A8_SRGB;
-    if (!_recording.empty() || _device->deviceLost || chain.curImageIndex >= chain.swapchainImages.size() ||
+    if (_device->deviceLost || chain.curImageIndex >= chain.swapchainImages.size() ||
         (!bgra && !rgba) || !(info.imageUsage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
         CC_LOG_ERROR("Vulkan screen capture unavailable for this drawable");
         return;
@@ -32,6 +32,52 @@ void CCVKScreenCapture::record(CCVKGPUTransportHub *hub, const CCVKGPUSwapchain 
         return;
     }
 
+    auto *copy = prepare(w, h, bgra, std::move(consume));
+    if (!copy) return;
+    auto buffer = copy->buffer;
+    try {
+        // Append after the normal transition to PRESENT. The frame's render-finished
+        // semaphore also covers the copy and the return to PRESENT.
+        hub->checkIn([&](const CCVKGPUCommandBuffer *cmd) {
+            const auto cb = cmd->vkCommandBuffer;
+            VkImageMemoryBarrier swap{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
+            swap.srcQueueFamilyIndex = swap.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            swap.image = chain.swapchainImages[chain.curImageIndex];
+            swap.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+            swap.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
+            swap.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            swap.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
+            swap.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 0, 0, nullptr, 0, nullptr, 1, &swap);
+            VkBufferImageCopy region{};
+            region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+            region.imageOffset = {area.left, area.top, 0};
+            region.imageExtent = {w, h, 1};
+            vkCmdCopyImageToBuffer(cb, swap.image, swap.newLayout, buffer, 1, &region);
+
+            std::swap(swap.oldLayout, swap.newLayout);
+            swap.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+            swap.dstAccessMask = 0;
+            VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+            host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+            host.buffer = buffer;
+            host.size = VkDeviceSize(w) * h * 4;
+            host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+            host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+            vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                                 VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
+                                 0, 0, nullptr, 1, &host, 1, &swap);
+        }, false, true);
+    } catch (...) {
+        // Keep any earlier offscreen copies recorded into this same frame.
+        _recording.pop_back();
+        throw;
+    }
+}
+
+CCVKScreenCapture::Copy *CCVKScreenCapture::prepare(uint32_t w, uint32_t h, bool bgra,
+                                                    CCVKDevice::ScreenCapture consume) {
     // Reserve both the storage and the list node before recording. Later
     // transfers between queues must not allocate after the GPU accepts work.
     if (!_worker.joinable()) {
@@ -59,51 +105,77 @@ void CCVKScreenCapture::record(CCVKGPUTransportHub *hub, const CCVKGPUSwapchain 
     const auto result = vmaCreateBuffer(copy.allocator, &bufferInfo, &allocInfo, &buffer, &copy.allocation, &mapped);
     if (result != VK_SUCCESS) {
         if (result == VK_ERROR_DEVICE_LOST) _device->deviceLost = true;
-        _recording.clear();
+        _recording.pop_back();
         CC_LOG_ERROR("Vulkan screen capture buffer allocation failed: %d", result);
-        return;
+        return nullptr;
     }
     copy.buffer = buffer;
     copy.mapped = static_cast<const uint8_t *>(mapped.pMappedData);
     if (!copy.mapped) {
-        _recording.clear();
+        _recording.pop_back();
         CC_LOG_ERROR("Vulkan screen capture buffer is not mapped");
+        return nullptr;
+    }
+    return &copy;
+}
+
+// Run on the primary graphics command stream, exactly where the renderer
+// ordered this request. No extra submit, frame fence or present transition.
+void CCVKScreenCapture::recordTarget(VkCommandBuffer cmd, const CCVKGPUTexture &texture,
+                                     CCVKDevice::ScreenCapture consume) {
+    const auto w = texture.width;
+    const auto h = texture.height;
+    const auto &access = texture.currentAccessTypes;
+    if (!cmd || !w || !h || w > INT_MAX / 4 / h || _device->deviceLost || !texture.vkImage ||
+        texture.swapchain || texture.samples != SampleCount::X1 || texture.format != Format::RGBA8 ||
+        texture.mipLevels != 1 || texture.arrayLayers != 1 || access.empty() ||
+        !hasAllFlags(texture.usage, TextureUsageBit::TRANSFER_SRC)) {
+        CC_LOG_ERROR("Offscreen save: invalid source");
         return;
     }
 
-    // Append after the normal transition to PRESENT. The frame's render-finished
-    // semaphore also covers the copy and the return to PRESENT.
-    hub->checkIn([&](const CCVKGPUCommandBuffer *cmd) {
-        const auto cb = cmd->vkCommandBuffer;
-        VkImageMemoryBarrier swap{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-        swap.srcQueueFamilyIndex = swap.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        swap.image = chain.swapchainImages[chain.curImageIndex];
-        swap.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
-        swap.srcAccessMask = VK_ACCESS_COLOR_ATTACHMENT_WRITE_BIT;
-        swap.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        swap.oldLayout = VK_IMAGE_LAYOUT_PRESENT_SRC_KHR;
-        swap.newLayout = VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL;
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             0, 0, nullptr, 0, nullptr, 1, &swap);
-        VkBufferImageCopy region{};
-        region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
-        region.imageOffset = {area.left, area.top, 0};
-        region.imageExtent = {w, h, 1};
-        vkCmdCopyImageToBuffer(cb, swap.image, swap.newLayout, buffer, 1, &region);
+    const auto transfer = THSVS_ACCESS_TRANSFER_READ;
+    ThsvsImageBarrier begin{};
+    begin.image = texture.vkImage;
+    begin.srcQueueFamilyIndex = begin.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    begin.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
+    begin.prevAccessCount = static_cast<uint32_t>(access.size());
+    begin.pPrevAccesses = access.data();
+    begin.nextAccessCount = 1;
+    begin.pNextAccesses = &transfer;
+    VkImageMemoryBarrier barrier{};
+    VkPipelineStageFlags from{}, to{};
+    thsvsGetVulkanImageMemoryBarrier(begin, &from, &to, &barrier);
+    if (barrier.oldLayout == VK_IMAGE_LAYOUT_UNDEFINED) {
+        CC_LOG_ERROR("Offscreen save: missing attachment layout");
+        return;
+    }
+    // Allocate everything before touching the command buffer. A later request
+    // failing to allocate must leave earlier recorded buffers alive.
+    auto *copy = prepare(w, h, false, std::move(consume));
+    if (!copy) return;
+    barrier.srcAccessMask = VK_ACCESS_MEMORY_WRITE_BIT;
+    barrier.dstAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         0, 0, nullptr, 0, nullptr, 1, &barrier);
+    VkBufferImageCopy region{};
+    region.imageSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    region.imageExtent = {w, h, 1};
+    vkCmdCopyImageToBuffer(cmd, texture.vkImage, barrier.newLayout, copy->buffer, 1, &region);
 
-        std::swap(swap.oldLayout, swap.newLayout);
-        swap.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
-        swap.dstAccessMask = 0;
-        VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
-        host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-        host.buffer = buffer;
-        host.size = bufferInfo.size;
-        host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
-        host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TRANSFER_BIT,
-                             VK_PIPELINE_STAGE_HOST_BIT | VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT,
-                             0, 0, nullptr, 1, &host, 1, &swap);
-    }, false, true);
+    // Restore the exact tracked layout for a later draw, LOAD or second save.
+    std::swap(barrier.oldLayout, barrier.newLayout);
+    barrier.srcAccessMask = VK_ACCESS_TRANSFER_READ_BIT;
+    barrier.dstAccessMask = VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT;
+    VkBufferMemoryBarrier host{VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER};
+    host.srcQueueFamilyIndex = host.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
+    host.buffer = copy->buffer;
+    host.size = VkDeviceSize(w) * h * 4;
+    host.srcAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT;
+    host.dstAccessMask = VK_ACCESS_HOST_READ_BIT;
+    vkCmdPipelineBarrier(cmd, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                         VK_PIPELINE_STAGE_ALL_COMMANDS_BIT | VK_PIPELINE_STAGE_HOST_BIT,
+                         0, 0, nullptr, 1, &host, 1, &barrier);
 }
 
 void CCVKScreenCapture::submitted(bool accepted) {
@@ -116,7 +188,10 @@ void CCVKScreenCapture::submitted(bool accepted) {
 void CCVKScreenCapture::cancelWait(bool all) {
     // A timeout cancels delivery, but the GPU may still be writing the buffer.
     for (auto &copy : _pending) {
-        if (all || copy.slot == _device->curBackBufferIndex) copy.cancelled = true;
+        if (all || copy.slot == _device->curBackBufferIndex) {
+            copy.cancelled = true;
+            copy.consume = {}; // Report cancellation without waiting for the buffer to retire.
+        }
     }
 }
 

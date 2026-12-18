@@ -54,6 +54,7 @@ THE SOFTWARE.
 #include "renderer/Renderer.h"
 #include "renderer/RenderState.h"
 #include "2d/Camera.h"
+#include "2d/RenderTexture.h"
 #include "base/UserDefault.h"
 #include "base/ccUtils.h"
 #include "base/ccFPSImages.h"
@@ -323,6 +324,7 @@ void Director::drawScene()
     // Tick before clearing the render target.
     if (!_paused)
     {
+        RenderTexture::processFileSaves(false);
         _gamepads->publish();
         _eventDispatcher->dispatchEvent(_eventBeforeUpdate);
         _scheduler->update(_deltaTime);
@@ -1096,6 +1098,7 @@ void Director::reset()
     getScheduler()->unscheduleAll();
 
     utils::resetScreenCapture();
+    RenderTexture::processFileSaves(true);
 
     // Remove all events
     if (_eventDispatcher)

@@ -122,6 +122,22 @@ int lua_cc_RenderTexture_newImage_1(lua_State* lua_S)
 	}
 	LUA_INVOKE_FOOTER("1,2");
 }
+int lua_cc_RenderTexture_saveToFileAsync(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.RenderTexture", "cc.RenderTexture:saveToFileAsync");
+	LUA_TRY_INVOKE_R(3, &cc::RenderTexture::saveToFileAsync);
+	LUA_TRY_INVOKE_R(2, ([](cc::RenderTexture* obj,std::string_view arg0,bool arg1){{return obj->saveToFileAsync(std::move(arg0),std::move(arg1));}}));
+	LUA_TRY_INVOKE_R(1, ([](cc::RenderTexture* obj,std::string_view arg0){{return obj->saveToFileAsync(std::move(arg0));}}));
+	LUA_INVOKE_FOOTER("1,2,3");
+}
+int lua_cc_RenderTexture_saveToFileAsNonPMAAsync(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.RenderTexture", "cc.RenderTexture:saveToFileAsNonPMAAsync");
+	LUA_TRY_INVOKE_R(3, &cc::RenderTexture::saveToFileAsNonPMAAsync);
+	LUA_TRY_INVOKE_R(2, ([](cc::RenderTexture* obj,std::string_view arg0,bool arg1){{return obj->saveToFileAsNonPMAAsync(std::move(arg0),std::move(arg1));}}));
+	LUA_TRY_INVOKE_R(1, ([](cc::RenderTexture* obj,std::string_view arg0){{return obj->saveToFileAsNonPMAAsync(std::move(arg0));}}));
+	LUA_INVOKE_FOOTER("1,2,3");
+}
 int lua_cc_RenderTexture_saveToFile(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.RenderTexture", "cc.RenderTexture:saveToFile");
@@ -225,6 +241,8 @@ int luaReg_Core_ccRenderTexture(lua_State* lua_S)
 	LUA_METHOD("newImage", lua_cc_RenderTexture_newImage_1);
 	LUA_METHOD("saveToFile", lua_cc_RenderTexture_saveToFile);
 	LUA_METHOD("saveToFileAsNonPMA", lua_cc_RenderTexture_saveToFileAsNonPMA);
+	LUA_METHOD("saveToFileAsync", lua_cc_RenderTexture_saveToFileAsync);
+	LUA_METHOD("saveToFileAsNonPMAAsync", lua_cc_RenderTexture_saveToFileAsNonPMAAsync);
 	LUA_METHOD("setAutoDraw", lua_cc_RenderTexture_setAutoDraw);
 	LUA_METHOD("setClearColor", lua_cc_RenderTexture_setClearColor);
 	LUA_METHOD("setClearDepth", lua_cc_RenderTexture_setClearDepth);

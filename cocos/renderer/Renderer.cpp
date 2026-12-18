@@ -486,11 +486,22 @@ void Renderer::addOwnedCallbackCommand(std::function<void()> func, std::shared_p
         CCASSERT(false, "Invalid owned callback");
         return;
     }
+    // If either container runs out of memory, drop this command and release
+    // its captures before the caller reports that the request was rejected.
     auto* cmd = nextCallbackCommand();
-    cmd->init(globalZOrder);
-    cmd->func = std::move(func);
-    _ownedCommands.emplace(cmd, std::move(lifetime));
-    addCommand(cmd);
+    try
+    {
+        cmd->init(globalZOrder);
+        cmd->func = std::move(func);
+        _ownedCommands.emplace(cmd, std::move(lifetime));
+        addCommand(cmd);
+    }
+    catch (...)
+    {
+        _ownedCommands.erase(cmd);
+        delete cmd;
+        throw;
+    }
 }
 
 bool Renderer::queueTextureUpload(backend::TextureBackend* texture, uint32_t x, uint32_t y, uint32_t width,

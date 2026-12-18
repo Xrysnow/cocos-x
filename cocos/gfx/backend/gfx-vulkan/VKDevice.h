@@ -112,6 +112,7 @@ public:
     // for the call, and belong to this device until the worker returns.
     using ScreenCapture = std::function<void(const uint8_t *, uint32_t, uint32_t, bool, const std::atomic_bool &)>;
     void recordScreenCapture(const Viewport &area, uint32_t generation, ScreenCapture consume);
+    void recordTargetCapture(void *native, const Texture *source, ScreenCapture consume);
     void screenCaptureSubmitted(bool accepted);
     void drainScreenCaptures();
 

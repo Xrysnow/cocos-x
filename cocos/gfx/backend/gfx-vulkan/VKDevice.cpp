@@ -799,9 +799,16 @@ void CCVKDevice::recordScreenCapture(const Viewport &area, uint32_t generation, 
         if (!_screenCapture) _screenCapture = std::make_unique<CCVKScreenCapture>(_gpuDevice.get());
         _screenCapture->record(_gpuTransportHub.get(), *gpuSwapchains.front(), area, std::move(consume));
     } catch (const std::exception &error) {
-        if (_screenCapture) _screenCapture->submitted(false);
         CC_LOG_ERROR("Could not prepare Vulkan screen capture: %s", error.what());
     }
+}
+
+void CCVKDevice::recordTargetCapture(void *native, const Texture *source, ScreenCapture consume) {
+    if (!native || !source || !consume || _gpuDevice->deviceLost) return;
+    auto *texture = static_cast<const CCVKTexture *>(source->getRaw())->gpuTexture();
+    if (!texture) return;
+    if (!_screenCapture) _screenCapture = std::make_unique<CCVKScreenCapture>(_gpuDevice.get());
+    _screenCapture->recordTarget(static_cast<VkCommandBuffer>(native), *texture, std::move(consume));
 }
 
 void CCVKDevice::screenCaptureSubmitted(bool accepted) {
@@ -827,6 +834,7 @@ void CCVKDevice::present() {
     // Only a successful frame submission signals the render-finished
     // semaphores. Keep the acquire records for cleanup at the next acquire.
     if (_gpuDevice->deviceLost || queue->gpuQueue()->frameSubmitResult != VK_SUCCESS) {
+        if (_gpuDevice->deviceLost && _screenCapture) _screenCapture->cancelWait(true);
         for (auto *swapchain : acquiredSwapchains)
             swapchain->setPresentResult(_gpuDevice->deviceLost ? VK_ERROR_DEVICE_LOST : VK_ERROR_OUT_OF_DATE_KHR);
         return;

@@ -18,6 +18,7 @@ public:
 
     void record(CCVKGPUTransportHub *hub, const CCVKGPUSwapchain &chain, const Viewport &area,
                 CCVKDevice::ScreenCapture consume);
+    void recordTarget(VkCommandBuffer cmd, const CCVKGPUTexture &texture, CCVKDevice::ScreenCapture consume);
     void submitted(bool accepted);
     void cancelWait(bool all);
     void resolve(bool all);
@@ -42,6 +43,7 @@ private:
         CCVKDevice::ScreenCapture consume;
     };
 
+    Copy *prepare(uint32_t width, uint32_t height, bool bgra, CCVKDevice::ScreenCapture consume);
     void run();
     CCVKGPUDevice *_device;
     std::list<Copy> _recording;

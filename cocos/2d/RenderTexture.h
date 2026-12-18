@@ -62,6 +62,8 @@ class CC_DLL RenderTexture : public Node
 {
 public:
     using SaveFileCallbackType = std::function<void(RenderTexture*, std::string_view)>;
+    using AsyncSaveFileCallback = std::function<void(RenderTexture*, std::string_view, bool)>;
+
     /** Initializes a RenderTexture object with width and height in Points and a pixel format( only RGB and RGBA formats
      * are valid ) and depthStencil format.
      *
@@ -164,63 +166,30 @@ public:
      */
     void newImage(std::function<void(cc::IntrusivePtr<Image>)> imageCallback, bool flipImage = false);
 
-    /** Saves the texture into a file using JPEG format. The file will be saved in the Documents folder.
-     * Returns true if the operation is successful.
-     *
-     * @param filename The file name.
-     * @param isRGBA The file is RGBA or not.
-     * @param callback When the file is save finished,it will callback this function.
-     * @return Returns true if the operation is successful.
+    /** Queue a PNG or JPEG save in the writable directory. The legacy callback runs
+     * during rendering and reports the path, even if the write fails.
      */
     bool saveToFileAsNonPMA(std::string_view filename, bool isRGBA = true, SaveFileCallbackType = nullptr);
-
-    /** Saves the texture into a file using JPEG format. The file will be saved in the Documents folder.
-     * Returns true if the operation is successful.
-     *
-     * @param filename The file name.
-     * @param isRGBA The file is RGBA or not.
-     * @param callback When the file is save finished,it will callback this function.
-     * @return Returns true if the operation is successful.
-     */
     bool saveToFile(std::string_view filename, bool isRGBA = true, SaveFileCallbackType = nullptr);
-
-    /** saves the texture into a file in non-PMA. The format could be JPG or PNG. The file will be saved in the
-      Documents folder. Returns true if the operation is successful.
-      * Notes: since v3.x, saveToFile will generate a custom command, which will be called in the following
-      render->render().
-      * So if this function is called in a event handler, the actual save file will be called in the next frame. If we
-      switch to a different scene, the game will crash.
-      * To solve this, add Director::getInstance()->getRenderer()->render(); after this function.
-      *
-      * @param filename The file name.
-      * @param format The image format.
-      * @param isRGBA The file is RGBA or not.
-      * @param callback When the file is save finished,it will callback this function.
-      * @return Returns true if the operation is successful.
-      */
     bool saveToFileAsNonPMA(std::string_view fileName,
                             Image::Format format,
                             bool isRGBA,
                             SaveFileCallbackType callback);
-
-    /** saves the texture into a file. The format could be JPG or PNG. The file will be saved in the Documents folder.
-        Returns true if the operation is successful.
-     * Notes: since v3.x, saveToFile will generate a custom command, which will be called in the following
-     render->render().
-     * So if this function is called in a event handler, the actual save file will be called in the next frame. If we
-     switch to a different scene, the game will crash.
-     * To solve this, add Director::getInstance()->getRenderer()->render(); after this function.
-     *
-     * @param filename The file name.
-     * @param format The image format.
-     * @param isRGBA The file is RGBA or not.
-     * @param callback When the file is save finished,it will callback this function.
-     * @return Returns true if the operation is successful.
-     */
     bool saveToFile(std::string_view filename,
                     Image::Format format,
                     bool isRGBA                   = true,
                     SaveFileCallbackType callback = nullptr);
+
+    /** Queue a copy after the preceding draws and save it on a worker. Call on the
+     * main thread after end(). Supports Vulkan RGBA8 targets and .png or .jpg files.
+     * Returns false if not accepted (including other backends), with no callback.
+     * Accepted saves report (target, path, success) in order on the main thread
+     * during a later update. Shutdown drains writes without dispatching callbacks.
+     * The caller controls the number and memory footprint of outstanding saves.
+     */
+    bool saveToFileAsync(std::string_view filename, bool isRGBA = true, AsyncSaveFileCallback callback = nullptr);
+    /** As above, removing premultiplication from the saved pixels when necessary. */
+    bool saveToFileAsNonPMAAsync(std::string_view filename, bool isRGBA = true, AsyncSaveFileCallback callback = nullptr);
 
     /** Listen "come to background" message, and save render texture.
      * It only has effect on Android.
@@ -378,8 +347,6 @@ protected:
     void onEnd();
     void clearColorAttachment();
 
-    void onSaveToFile(std::string fileName, bool isRGBA = true, bool forceNonPMA = false);
-
     bool _keepMatrix = false;
     Rect _rtTextureRect;
     Rect _fullRect;
@@ -415,17 +382,15 @@ protected:
 
     //CallbackCommand _beforeClearAttachmentCommand;
     //CallbackCommand _afterClearAttachmentCommand;
-    /*this command is used to encapsulate saveToFile,
-     call saveToFile twice will overwrite this command and callback
-     and the command and callback will be executed twice.
-    */
-    //CallbackCommand _saveToFileCommand;
-    std::function<void(RenderTexture*, std::string_view)> _saveFileCallback = nullptr;
 
     Mat4 _oldTransMatrix, _oldProjMatrix;
     Mat4 _transformMatrix, _projectionMatrix;
 
 private:
+    friend class Director;
+    static void processFileSaves(bool closing);
+    bool queueFileSave(std::string_view name, Image::Format format, bool isRGBA, bool nonPMA, SaveFileCallbackType callback);
+    bool queueAsyncFileSave(std::string_view name, bool isRGBA, bool nonPMA, AsyncSaveFileCallback callback);
     CC_DISALLOW_COPY_AND_ASSIGN(RenderTexture);
 };
 

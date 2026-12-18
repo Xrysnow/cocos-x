@@ -42,6 +42,13 @@ THE SOFTWARE.
 #include "renderer/backend/Texture.h"
 #include "renderer/backend/RenderTarget.h"
 #include "gfx-base/GFXDevice.h"
+#ifdef CC_USE_VULKAN
+#include "base/Log.h"
+#include "gfx-base/GFXCommandBuffer.h"
+#include "renderer/backend/gfx/UtilsGFX.h"
+#include <atomic>
+#include <list>
+#endif
 
 NS_CC_BEGIN
 
@@ -405,73 +412,227 @@ bool RenderTexture::saveToFile(std::string_view filename, bool isRGBA, SaveFileC
     return saveToFile(filename, Image::Format::JPG, false, callback);
 }
 
-bool RenderTexture::saveToFileAsNonPMA(std::string_view fileName,
-                                       Image::Format format,
-                                       bool isRGBA,
+bool RenderTexture::saveToFileAsNonPMA(std::string_view fileName, Image::Format format, bool isRGBA,
                                        SaveFileCallbackType callback)
 {
-    CCASSERT(format == Image::Format::JPG || format == Image::Format::PNG,
-             "the image can only be saved as JPG or PNG format");
-    if (isRGBA && format == Image::Format::JPG)
-        CCLOG("RGBA is not supported for JPG format");
-
-    const auto writablePath = FileUtils::getInstance()->getWritablePath();
-    if (!detail::ensureNativeDirectory(writablePath))
-        return false;
-    std::string fullpath = writablePath + std::string(fileName);
-    _saveFileCallback = callback;
-
-    auto renderer          = _director->getRenderer();
-    auto saveToFileCommand = renderer->nextCallbackCommand();
-    saveToFileCommand->init(_globalZOrder);
-    saveToFileCommand->func = CC_CALLBACK_0(RenderTexture::onSaveToFile, this, std::move(fullpath), isRGBA, true);
-
-    renderer->addCommand(saveToFileCommand);
-    return true;
+    return queueFileSave(fileName, format, isRGBA, true, std::move(callback));
 }
 
-bool RenderTexture::saveToFile(std::string_view fileName,
-                               Image::Format format,
-                               bool isRGBA,
+bool RenderTexture::saveToFile(std::string_view fileName, Image::Format format, bool isRGBA,
                                SaveFileCallbackType callback)
 {
+    return queueFileSave(fileName, format, isRGBA, false, std::move(callback));
+}
+
+bool RenderTexture::queueFileSave(std::string_view fileName, Image::Format format, bool isRGBA, bool nonPMA,
+                                  SaveFileCallbackType callback)
+{
     CCASSERT(format == Image::Format::JPG || format == Image::Format::PNG,
              "the image can only be saved as JPG or PNG format");
     if (isRGBA && format == Image::Format::JPG)
         CCLOG("RGBA is not supported for JPG format");
 
+    auto* renderer = _director->getRenderer();
     const auto writablePath = FileUtils::getInstance()->getWritablePath();
-    if (!detail::ensureNativeDirectory(writablePath))
+    if (renderer->isRendering() || !detail::ensureNativeDirectory(writablePath))
         return false;
-    std::string fullpath = writablePath + std::string(fileName);
-    _saveFileCallback = callback;
 
-    auto renderer          = _director->getRenderer();
-    auto saveToFileCommand = renderer->nextCallbackCommand();
-    saveToFileCommand->init(_globalZOrder);
-    saveToFileCommand->func = CC_CALLBACK_0(RenderTexture::onSaveToFile, this, std::move(fullpath), isRGBA, false);
-
-    _director->getRenderer()->addCommand(saveToFileCommand);
+    // Preserve the legacy read and callback timing. Each command owns its own callback.
+    renderer->addOwnedCallbackCommand(
+        [this, path = writablePath + std::string(fileName), isRGBA, nonPMA, callback = std::move(callback)] {
+            newImage([&](IntrusivePtr<Image> image) {
+                if (image)
+                {
+                    if (nonPMA && image->hasPremultipliedAlpha())
+                        image->reversePremultipliedAlpha();
+                    image->saveToFile(path, !isRGBA);
+                }
+                if (callback)
+                    callback(this, path);
+            });
+        },
+        std::make_shared<IntrusivePtr<RenderTexture>>(this), _globalZOrder);
     return true;
 }
 
-void RenderTexture::onSaveToFile(std::string filename, bool isRGBA, bool forceNonPMA)
+#ifdef CC_USE_VULKAN
+namespace
 {
-    auto callbackFunc = [this, _filename = std::move(filename), isRGBA, forceNonPMA](cc::IntrusivePtr<Image> image) {
-        if (image)
-        {
-            if (forceNonPMA && image->hasPremultipliedAlpha())
+enum class SaveResult { PENDING, SAVED, FAILED };
+
+struct SaveFile
+{
+    std::string path;
+    bool rgba{};
+    bool nonPMA{};
+    bool premultiplied{};
+    std::atomic<SaveResult> result{SaveResult::PENDING};
+};
+
+// Only file data crosses to the device and writer. A dropped command, rejected
+// submission or exception releases the last delivery without a successful write.
+struct SaveDelivery
+{
+    explicit SaveDelivery(std::shared_ptr<SaveFile> output) : file(std::move(output)) {}
+    ~SaveDelivery()
+    {
+        auto pending = SaveResult::PENDING;
+        file->result.compare_exchange_strong(pending, SaveResult::FAILED);
+    }
+
+    void encode(const uint8_t* data, uint32_t w, uint32_t h, const std::atomic_bool& lost)
+    {
+        Image image;
+        bool ok = !lost && image.initWithRawData(data, size_t(w) * h * 4, w, h, 8, file->premultiplied);
+        if (ok && file->nonPMA && image.hasPremultipliedAlpha())
+            image.reversePremultipliedAlpha();
+        if (ok)
+            ok = !lost && image.saveToFile(file->path, !file->rgba);
+        file->result.store(ok ? SaveResult::SAVED : SaveResult::FAILED);
+    }
+
+    std::shared_ptr<SaveFile> file;
+};
+
+struct SaveRequest
+{
+    IntrusivePtr<RenderTexture> target;
+    IntrusivePtr<backend::TextureBackend> attachment;
+    std::shared_ptr<SaveFile> file;
+    RenderTexture::AsyncSaveFileCallback callback;
+};
+
+std::list<SaveRequest> pendingSaves; // Accessed only on the main thread.
+
+void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& delivery)
+{
+    try
+    {
+        auto* commands = gfx::Device::getInstance()->getCommandBuffer();
+        commands->customCommand([source, delivery](void* native) {
+            try
             {
-                image->reversePremultipliedAlpha();
+                if (auto* vk = gfx::CCVKDevice::getInstance())
+                    vk->recordTargetCapture(native, source,
+                        [delivery](const uint8_t* bytes, uint32_t w, uint32_t h, bool, const std::atomic_bool& lost) {
+                            delivery->encode(bytes, w, h, lost);
+                        });
             }
-            image->saveToFile(_filename, !isRGBA);
-        }
-        if (_saveFileCallback)
+            catch (...)
+            {
+                CC_LOG_ERROR("Offscreen save: recording failed");
+            }
+        });
+    }
+    catch (...)
+    {
+        CC_LOG_ERROR("Offscreen save: could not enqueue copy");
+    }
+}
+} // namespace
+#endif
+
+void RenderTexture::processFileSaves(bool closing)
+{
+#ifdef CC_USE_VULKAN
+    if (closing)
+    {
+        // The writer has been drained. Never call Lua during teardown.
+        pendingSaves.clear();
+        return;
+    }
+
+    if (pendingSaves.empty())
+        return;
+
+    // Detach the completed prefix before invoking callbacks. A callback can
+    // submit another save, including one for the same texture and filename.
+    std::list<SaveRequest> ready;
+    while (!pendingSaves.empty() && pendingSaves.front().file->result.load() != SaveResult::PENDING)
+        ready.splice(ready.end(), pendingSaves, pendingSaves.begin());
+    for (auto& request : ready)
+    {
+        const bool saved = request.file->result.load() == SaveResult::SAVED;
+        if (!saved)
+            CC_LOG_ERROR("Offscreen save failed: %s", request.file->path.c_str());
+        if (request.callback)
         {
-            _saveFileCallback(this, _filename);
+            try
+            {
+                request.callback(request.target.get(), request.file->path, saved);
+            }
+            catch (...)
+            {
+                CC_LOG_ERROR("Offscreen save callback threw");
+            }
         }
-    };
-    newImage(callbackFunc);
+    }
+#endif
+}
+
+bool RenderTexture::saveToFileAsync(std::string_view name, bool isRGBA, AsyncSaveFileCallback callback)
+{
+    return queueAsyncFileSave(name, isRGBA, false, std::move(callback));
+}
+
+bool RenderTexture::saveToFileAsNonPMAAsync(std::string_view name, bool isRGBA, AsyncSaveFileCallback callback)
+{
+    return queueAsyncFileSave(name, isRGBA, true, std::move(callback));
+}
+
+bool RenderTexture::queueAsyncFileSave(std::string_view name, bool isRGBA, bool nonPMA, AsyncSaveFileCallback callback)
+{
+#ifdef CC_USE_VULKAN
+    auto* device = gfx::Device::getInstance();
+    auto* renderer = _director->getRenderer();
+    if (!device || device->getGfxAPI() != gfx::API::VULKAN || !renderer || renderer->isRendering() ||
+        name.empty() || name.find('\0') != std::string_view::npos)
+        return false;
+
+    try
+    {
+        auto* texture = _sprite ? _sprite->getTexture() : nullptr;
+        auto* attachment = texture ? texture->getBackendTexture() : nullptr;
+        if (!_renderTarget || !attachment || attachment->getTextureFormat() != backend::PixelFormat::RGBA8 ||
+            _renderTarget->_color[0].texture != attachment || _renderTarget->_color[0].level != 0)
+            return false;
+        auto* source = backend::UtilsGFX::getTexture(attachment);
+        if (!source || !gfx::hasAllFlags(source->getInfo().usage, gfx::TextureUsageBit::TRANSFER_SRC))
+            return false;
+
+        auto* fs = FileUtils::getInstance();
+        const auto ext = fs->getFileExtension(name);
+        if (ext != ".png" && ext != ".jpg")
+            return false;
+        const auto writablePath = fs->getWritablePath();
+        if (!detail::ensureNativeDirectory(writablePath))
+            return false;
+
+        auto file = std::make_shared<SaveFile>();
+        file->path = writablePath + std::string(name);
+        file->rgba = isRGBA && ext == ".png";
+        file->nonPMA = nonPMA;
+        file->premultiplied = texture->hasPremultipliedAlpha();
+        auto delivery = std::make_shared<SaveDelivery>(file);
+        pendingSaves.push_back({this, attachment, file, std::move(callback)});
+        try
+        {
+            renderer->addOwnedCallbackCommand([source, delivery] { recordFileSave(source, delivery); },
+                std::make_shared<IntrusivePtr<backend::TextureBackend>>(attachment), _globalZOrder);
+        }
+        catch (...)
+        {
+            pendingSaves.pop_back();
+            throw;
+        }
+        return true;
+    }
+    catch (...)
+    {
+        CC_LOG_ERROR("Offscreen save: could not accept request");
+    }
+#endif
+    return false;
 }
 
 /* get buffer as Image */
