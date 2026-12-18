@@ -61,7 +61,12 @@ class EventCustom;
 class CC_DLL RenderTexture : public Node
 {
 public:
+    /** Legacy notification with the target and output path. It does not report write errors. */
     using SaveFileCallbackType = std::function<void(RenderTexture*, std::string_view)>;
+
+    /** Called on the main thread with (target, path, success). The target is retained
+     * through the call. Copy the path if you need it after the callback returns.
+     */
     using AsyncSaveFileCallback = std::function<void(RenderTexture*, std::string_view, bool)>;
 
     /** Initializes a RenderTexture object with width and height in Points and a pixel format( only RGB and RGBA formats
@@ -166,29 +171,64 @@ public:
      */
     void newImage(std::function<void(cc::IntrusivePtr<Image>)> imageCallback, bool flipImage = false);
 
-    /** Queue a PNG or JPEG save in the writable directory. The legacy callback runs
-     * during rendering and reports the path, even if the write fails.
+    /** Queue a legacy save with premultiplication removed when present.
+     * @see saveToFile() for timing and callback semantics.
      */
     bool saveToFileAsNonPMA(std::string_view filename, bool isRGBA = true, SaveFileCallbackType = nullptr);
+
+    /** Queue a PNG or JPEG save relative to the writable directory. During rendering
+     * the legacy path reads the last completed contents, encodes the file and calls
+     * the optional callback with (target, path), even if saving failed. Newly queued
+     * draws may be absent. Use saveToFileAsync() to capture a specific draw on Vulkan.
+     * @return True if queued. File creation may still fail.
+     */
     bool saveToFile(std::string_view filename, bool isRGBA = true, SaveFileCallbackType = nullptr);
+
+    /** @overload Specify PNG or JPG and use a matching filename extension. */
     bool saveToFileAsNonPMA(std::string_view fileName,
                             Image::Format format,
                             bool isRGBA,
                             SaveFileCallbackType callback);
+
+    /** @overload Specify PNG or JPG and use a matching filename extension. */
     bool saveToFile(std::string_view filename,
                     Image::Format format,
                     bool isRGBA                   = true,
                     SaveFileCallbackType callback = nullptr);
 
-    /** Queue a copy after the preceding draws and save it on a worker. Call on the
-     * main thread after end(). Supports Vulkan RGBA8 targets and .png or .jpg files.
-     * Returns false if not accepted (including other backends), with no callback.
-     * Accepted saves report (target, path, success) in order on the main thread
-     * during a later update. Shutdown drains writes without dispatching callbacks.
-     * The caller controls the number and memory footprint of outstanding saves.
+    /** Save the pixels at this point in the render command stream.
+     *
+     * Call on the main thread after end() and before the next draw to this target.
+     * Vulkan copies the attachment with the frame. A worker encodes and writes the
+     * file once the GPU finishes. Each outstanding request owns its readback storage.
+     * Limit the submission rate or outstanding count to control memory usage.
+     *
+     * @param filename A .png or .jpg name relative to FileUtils::getWritablePath().
+     *                 Create any subdirectories first. The extension selects the encoder.
+     * @param isRGBA Keep alpha in PNG output (default true). JPEG always writes RGB.
+     *               Dropping alpha preserves the stored RGB values.
+     * @param callback Optional (target, path, success) notification on a later main-thread
+     *                 update, in request order. Failed copies and encoder errors report
+     *                 false. Pausing delays delivery. Shutdown drains submitted writes
+     *                 without dispatching pending callbacks.
+     * @return True if accepted. On false no callback is scheduled. Other backends,
+     *         unsupported names and invalid attachments can be rejected immediately.
+     * @note Requires a copyable, single-sample RGBA8 color attachment with one layer
+     *       and one mip level. Use distinct filenames to keep multiple snapshots.
+     * @see saveToFileAsNonPMAAsync()
      */
     bool saveToFileAsync(std::string_view filename, bool isRGBA = true, AsyncSaveFileCallback callback = nullptr);
-    /** As above, removing premultiplication from the saved pixels when necessary. */
+
+    /** Save with straight RGB values when the source texture is marked premultiplied.
+     * The worker converts its private copy before encoding, even for RGB output.
+     * The source texture and its alpha flag are unchanged.
+     *
+     * @param filename A .png or .jpg name relative to the writable directory.
+     * @param isRGBA Keep alpha for PNG (default true). JPEG always writes RGB.
+     * @param callback Optional main-thread notification with (target, path, success).
+     * @return True if accepted. A rejected request has no callback.
+     * @see saveToFileAsync() for ordering, backend requirements and shutdown behavior.
+     */
     bool saveToFileAsNonPMAAsync(std::string_view filename, bool isRGBA = true, AsyncSaveFileCallback callback = nullptr);
 
     /** Listen "come to background" message, and save render texture.

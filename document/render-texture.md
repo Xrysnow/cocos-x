@@ -1,0 +1,62 @@
+# Saving a RenderTexture
+
+Use `saveToFileAsync` after drawing to a Vulkan target when the output must include those draws. Use `saveToFileAsNonPMAAsync` when the encoder needs straight RGB values. Both methods copy the color attachment at the requested position in the render command stream. A worker waits for completed pixels to become available, converts them if needed, and saves the file.
+
+## Lua
+
+```lua
+local function saveFrame(rt, node, name)
+    rt:beginWithClear(0, 0, 0, 0)
+    node:visit()
+    rt:endToLua()
+
+    local accepted = rt:saveToFileAsNonPMAAsync(name, true, function(target, path, ok)
+        if ok then
+            print("Saved " .. path)
+        else
+            print("Could not save " .. path)
+        end
+    end)
+    if not accepted then
+        print("Save request rejected for " .. name)
+    end
+    return accepted
+end
+```
+
+Call `saveFrame(rt, node, "frame.png")` on the main thread during update. For both methods, the supported forms are `(filename)`, `(filename, isRGBA)` and `(filename, isRGBA, callback)`. To receive a callback with the default alpha behavior, pass `true` as the second argument. The filename extension selects the format.
+
+## C++
+
+```cpp
+// Call after target.end() and before drawing to the same target again.
+bool saveFrame(cc::RenderTexture& target)
+{
+    return target.saveToFileAsync("frame.png", true,
+        [](cc::RenderTexture*, std::string_view path, bool ok) {
+            const std::string filename(path);
+            std::fprintf(stderr, "%s %s\n", ok ? "Saved" : "Failed to save", filename.c_str());
+        });
+}
+```
+
+Include [RenderTexture.h](../cocos/2d/RenderTexture.h), `<cstdio>` and `<string>`. The engine retains the target through the callback. Copy the path before keeping it beyond the callback. Any objects captured by the callback must remain valid until it runs or is discarded.
+
+## Choosing the output
+
+- Supply a filename relative to the writable directory. Create any subdirectories first. PNG includes alpha by default. Set `isRGBA` to `false` to write RGB. JPEG uses the `.jpg` extension and always writes RGB.
+- For a premultiplied pixel `(32, 64, 16, 128)`, the ordinary method preserves those channels. The non-PMA method saves `(64, 128, 32, 128)` if the source is marked premultiplied. Conversion happens on a private copy before any alpha removal. It leaves the texture unchanged.
+- To save two draws in one frame, request a save after each draw and use different names. Reusing a name can overwrite an earlier result before its callback runs.
+
+## Request lifetime
+
+| Event | What the caller can rely on |
+| --- | --- |
+| The method returns `false` | The request was rejected. No callback will run. Check the backend, attachment and filename. |
+| The method returns `true` | The request was queued. The file may still be absent. Every outstanding copy needs storage, roughly 4 bytes per pixel before encoding. The caller controls the backlog. |
+| The callback receives `ok` | A later main-thread update delivers results in request order. A failed copy, cancelled submission or reported encoder error gives `false`. Wait for success before consuming the file. |
+| Updates pause or the Director shuts down | Pausing defers callback delivery. Normal shutdown drains submitted writes and drops pending notifications. Do not depend on callbacks during teardown. |
+
+The asynchronous methods currently require Vulkan and a copyable single-sample RGBA8 attachment with one layer and one mip level. Other backends reject these requests. The legacy `saveToFile` and `saveToFileAsNonPMA` methods remain available. They perform a synchronous read during rendering, can see an earlier draw, and call back with just the target and path even on a write failure. Use them only when those semantics are acceptable.
+
+The success flag reflects the image encoder's return value. In particular, [the JPEG writer](../cocos/platform/Image.cpp) does not check for short writes. A successful callback cannot guarantee durability or atomic replacement.
