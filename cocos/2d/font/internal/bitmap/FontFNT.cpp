@@ -29,7 +29,7 @@
 #include "2d/FontAtlas.h"
 #include "2d/SpriteFrameCache.h"
 #include "platform/FileUtils.h"
-#include "base/Configuration.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "base/Director.h"
 #include "base/Map.h"
 #include "base/ccUTF8.h"
@@ -308,9 +308,11 @@ std::set<unsigned int>* BMFontConfiguration::parseBinaryConfigFile(unsigned char
             uint16_t scaleH = 0;
             memcpy(&scaleH, pData + 6, 2);
 
-            CCASSERT(scaleW <= Configuration::getInstance()->getMaxTextureSize() &&
-                         scaleH <= Configuration::getInstance()->getMaxTextureSize(),
+#if CC_DEBUG > 0
+            const int maxTextureSize = backend::getGraphicsCapabilities().maxTextureSize;
+            CCASSERT(scaleW <= maxTextureSize && scaleH <= maxTextureSize,
                      "CCLabelBMFont: page can't be larger than supported");
+#endif
 
             uint16_t pages = 0;
             memcpy(&pages, pData + 8, 2);
@@ -470,7 +472,7 @@ void BMFontConfiguration::parseCommonArguments(const char* line)
     tmp = strstr(tmp, "scaleW=") + 7;
     sscanf(tmp, "%d", &value);
 
-    int maxTextureSize = Configuration::getInstance()->getMaxTextureSize();
+    const int maxTextureSize = backend::getGraphicsCapabilities().maxTextureSize;
     CCASSERT(value <= maxTextureSize, "CCLabelBMFont: page can't be larger than supported");
 
     // scaleH. sanity check

@@ -43,7 +43,9 @@ enum class FeatureType : uint32_t
     VAO,
     MAPBUFFER,
     DEPTH24,
-    ASTC
+    ASTC,
+    RGBA4,
+    RGB5A1
 };
 
 /**

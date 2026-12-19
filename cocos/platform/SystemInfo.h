@@ -31,6 +31,25 @@ private:
 class CC_DLL SystemInfo final {
 public:
     SystemInfo() = delete;
+    /**
+     * Read build metadata without creating a window, device or preferences file.
+     * @return A snapshot with engineVersion, buildType (DEBUG or RELEASE), profiler and glStateCache.
+     */
+    static ValueMap getBuild();
+
+    /**
+     * Read the renderer's last published snapshot of the active device.
+     * Check ok before using api, multithreaded, vendor, renderer, deviceName,
+     * extensions, limits or features. Missing fields have reasons in missing.
+     * A backend fallback can make api differ from cocos.gfx.desired_api.
+     * Query again after device recreation. Earlier copies stay unchanged.
+     *
+     * Before publication, after loss or after destruction, ok is false
+     * and error describes the state.
+     * @return An independent snapshot of the device or its unavailability.
+     */
+    static ValueMap getGraphics();
+
     static ValueMap getComputer(bool identifiers = false);
     static ValueMap getOs();
     static ValueMap getCpu();

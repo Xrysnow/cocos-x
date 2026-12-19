@@ -53,6 +53,12 @@ int lua_cc_SystemInfo_getBatteryStatus(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::SystemInfo::getBatteryStatus);
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_SystemInfo_getBuild(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getBuild");
+	LUA_TRY_INVOKE_R(0, &cc::SystemInfo::getBuild);
+	LUA_SINVOKE_FOOTER("0");
+}
 int lua_cc_SystemInfo_getComputer(lua_State* lua_S)
 {
 	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getComputer");
@@ -71,6 +77,12 @@ int lua_cc_SystemInfo_getDiskSpace(lua_State* lua_S)
 	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getDiskSpace");
 	LUA_TRY_INVOKE_R(1, &cc::SystemInfo::getDiskSpace);
 	LUA_SINVOKE_FOOTER("1");
+}
+int lua_cc_SystemInfo_getGraphics(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("cc.SystemInfo", "cc.SystemInfo:getGraphics");
+	LUA_TRY_INVOKE_R(0, &cc::SystemInfo::getGraphics);
+	LUA_SINVOKE_FOOTER("0");
 }
 int lua_cc_SystemInfo_getMemoryUsage(lua_State* lua_S)
 {
@@ -134,9 +146,11 @@ int luaReg_cc_system_info_ccSystemInfo(lua_State* lua_S)
 		nullptr, nullptr);
 	LUA_METHOD("getAvailableCpuCount", lua_cc_SystemInfo_getAvailableCpuCount);
 	LUA_METHOD("getBatteryStatus", lua_cc_SystemInfo_getBatteryStatus);
+	LUA_METHOD("getBuild", lua_cc_SystemInfo_getBuild);
 	LUA_METHOD("getComputer", lua_cc_SystemInfo_getComputer);
 	LUA_METHOD("getCpu", lua_cc_SystemInfo_getCpu);
 	LUA_METHOD("getDiskSpace", lua_cc_SystemInfo_getDiskSpace);
+	LUA_METHOD("getGraphics", lua_cc_SystemInfo_getGraphics);
 	LUA_METHOD("getMemoryUsage", lua_cc_SystemInfo_getMemoryUsage);
 	LUA_METHOD("getNetworkInterfaces", lua_cc_SystemInfo_getNetworkInterfaces);
 	LUA_METHOD("getNetworkState", lua_cc_SystemInfo_getNetworkState);

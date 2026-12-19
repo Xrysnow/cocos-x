@@ -41,7 +41,7 @@ THE SOFTWARE.
 #include "base/Macros.h"
 #include "platform/StdC.h"
 #include "base/ccUTF8.h"
-#include "base/Configuration.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "platform/PlatformMacros.h"
 #include "base/Director.h"
 #include "base/NinePatchImageParser.h"
@@ -204,9 +204,7 @@ bool Texture2D::updateWithImage(Image* image, backend::PixelFormat format, int i
     int imageWidth  = image->getWidth();
     int imageHeight = image->getHeight();
 
-    Configuration* conf = Configuration::getInstance();
-
-    int maxTextureSize = conf->getMaxTextureSize();
+    const int maxTextureSize = backend::getGraphicsCapabilities().maxTextureSize;
     if (imageWidth > maxTextureSize || imageHeight > maxTextureSize)
     {
         CCLOG("cocos: WARNING: Image (%u x %u) is bigger than the supported %u x %u", imageWidth, imageHeight,
@@ -315,12 +313,14 @@ bool Texture2D::updateWithMipmaps(MipmapInfo* mipmaps,
 
     bool compressed = backend::PixelFormatUtils::isCompressed(pixelFormat);
 
-    if (compressed && !Configuration::getInstance()->supportsPVRTC() && !Configuration::getInstance()->supportsETC1() &&
-        !Configuration::getInstance()->supportsETC2() && !Configuration::getInstance()->supportsS3TC() &&
-        !Configuration::getInstance()->supportsASTC() && !Configuration::getInstance()->supportsATITC())
+    if (compressed)
     {
-        CCLOG("cocos: WARNING: PVRTC/ETC images are not supported");
-        return false;
+        const auto caps = backend::getGraphicsCapabilities();
+        if (!caps.pvrtc && !caps.etc1 && !caps.etc2 && !caps.s3tc && !caps.astc && !caps.atitc)
+        {
+            CCLOG("cocos: WARNING: PVRTC/ETC images are not supported");
+            return false;
+        }
     }
 
 #if CC_ENABLE_CACHE_TEXTURE_DATA
@@ -438,7 +438,7 @@ bool Texture2D::updateWithSubData(void* data, int offsetX, int offsetY, int widt
 // implementation Texture2D (Image)
 bool Texture2D::initWithImage(Image* image)
 {
-    return initWithImage(image, g_defaultAlphaPixelFormat);
+    return initWithImage(image, getDefaultAlphaPixelFormat());
 }
 
 bool Texture2D::initWithImage(Image* image, backend::PixelFormat format)
@@ -522,7 +522,7 @@ bool Texture2D::initWithString(const char* text, const FontDefinition& textDefin
     CCASSERT(textDefinition._stroke._strokeEnabled == false, "Currently stroke only supported on iOS and Android!");
 #endif
 
-    PixelFormat pixelFormat    = g_defaultAlphaPixelFormat;
+    PixelFormat pixelFormat    = getDefaultAlphaPixelFormat();
     unsigned char* outTempData = nullptr;
     size_t outTempDataLen      = 0;
 
@@ -643,6 +643,14 @@ void Texture2D::setDefaultAlphaPixelFormat(backend::PixelFormat format)
 
 backend::PixelFormat Texture2D::getDefaultAlphaPixelFormat()
 {
+    // Director sets the preference before a graphics device necessarily exists.
+    // Resolve it for the current device without changing the saved preference.
+    if (g_defaultAlphaPixelFormat == PixelFormat::RGBA4 || g_defaultAlphaPixelFormat == PixelFormat::RGB5A1)
+    {
+        const auto caps = backend::getGraphicsCapabilities();
+        if (caps.maxTextureSize && !(g_defaultAlphaPixelFormat == PixelFormat::RGBA4 ? caps.rgba4 : caps.rgb5a1))
+            return PixelFormat::RGBA8;
+    }
     return g_defaultAlphaPixelFormat;
 }
 

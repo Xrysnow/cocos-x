@@ -77,6 +77,12 @@ bool DeviceInfoGFX::checkForFeatureSupported(FeatureType feature)
         // featureSupported = device->hasFeature(Feature::FORMAT_D24);
         featureSupported = false;
         break;
+    case FeatureType::RGBA4:
+    case FeatureType::RGB5A1:
+    {
+        const auto format = feature == FeatureType::RGBA4 ? gfx::Format::RGBA4 : gfx::Format::RGB5A1;
+        return gfx::hasAnyFlags(device->getFormatFeatures(format), gfx::FormatFeature::SAMPLED_TEXTURE);
+    }
     default:
         break;
     }

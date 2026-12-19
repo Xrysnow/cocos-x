@@ -1,4 +1,7 @@
 #include "platform/SystemInfoInternal.h"
+#include "base/Log.h"
+#include "base/ccConfig.h"
+#include "renderer/backend/GraphicsInfo.h"
 
 #include <filesystem>
 #include <optional>
@@ -6,6 +9,8 @@
 #include <system_error>
 
 namespace cc {
+extern const char* cocosVersion();
+
 namespace system_info {
 
 void missing(ValueMap& data, const char* field, const char* reason) {
@@ -40,7 +45,41 @@ ValueMap finish(ValueMap data, std::initializer_list<const char*> fields) {
     }
     return data;
 }
+
+void logBuildWarnings() {
+#if CC_ENABLE_PROFILERS
+    CCLOG("cocos: **** WARNING **** CC_ENABLE_PROFILERS is defined. Disable it when you finish profiling (from ccConfig.h)\n");
+#endif
+#if CC_ENABLE_GL_STATE_CACHE == 0
+    CCLOG("cocos: **** WARNING **** CC_ENABLE_GL_STATE_CACHE is disabled. To improve performance, enable it (from ccConfig.h)\n");
+#endif
+}
 } // namespace system_info
+
+ValueMap SystemInfo::getBuild() {
+    ValueMap result;
+    result["engineVersion"] = cocosVersion();
+#if CC_DEBUG
+    result["buildType"] = "DEBUG";
+#else
+    result["buildType"] = "RELEASE";
+#endif
+#if CC_ENABLE_PROFILERS
+    result["profiler"] = true;
+#else
+    result["profiler"] = false;
+#endif
+#if CC_ENABLE_GL_STATE_CACHE == 0
+    result["glStateCache"] = false;
+#else
+    result["glStateCache"] = true;
+#endif
+    return system_info::finish(std::move(result), {});
+}
+
+ValueMap SystemInfo::getGraphics() {
+    return backend::getGraphicsSnapshot();
+}
 
 ValueMap SystemInfo::getComputer(bool identifiers) {
     auto result = system_info::readComputer(identifiers);

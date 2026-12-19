@@ -14,6 +14,7 @@
 #include "DeviceGFX.h"
 #include "RenderTargetGFX.h"
 #include "TextureGFX.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "renderer/backend/RenderTarget.h"
 #include <algorithm>
 #ifdef CC_USE_VULKAN
@@ -153,6 +154,8 @@ bool CommandBufferGFX::beginFrame()
             if (swapchain)
             {
                 _deviceLost = swapchain->getSurfaceStatus() == gfx::Swapchain::SurfaceStatus::DEVICE_LOST;
+                if (_deviceLost)
+                    resetGraphicsInfo(true);
                 swapchain->destroy();
                 delete swapchain;
             }
@@ -240,6 +243,8 @@ bool CommandBufferGFX::attachSurface(void* window, uint32_t width, uint32_t heig
             if (swapchain)
             {
                 _deviceLost = swapchain->getSurfaceStatus() == gfx::Swapchain::SurfaceStatus::DEVICE_LOST;
+                if (_deviceLost)
+                    resetGraphicsInfo(true);
                 swapchain->destroy();
                 delete swapchain;
             }
@@ -296,12 +301,11 @@ bool CommandBufferGFX::resizeSurface(uint32_t width, uint32_t height)
 
 bool CommandBufferGFX::hasDeviceLost() const
 {
-    if (_deviceLost)
-        return true;
-    for (auto* swapchain : swapchains)
-        if (swapchain->getSurfaceStatus() == gfx::Swapchain::SurfaceStatus::DEVICE_LOST)
-            return true;
-    return false;
+    const bool lost = _deviceLost || std::any_of(swapchains.begin(), swapchains.end(),
+        [](const auto* swapchain) { return swapchain->getSurfaceStatus() == gfx::Swapchain::SurfaceStatus::DEVICE_LOST; });
+    if (lost)
+        resetGraphicsInfo(true);
+    return lost;
 }
 
 bool CommandBufferGFX::hasSurfaceFailed() const

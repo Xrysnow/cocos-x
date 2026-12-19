@@ -10,7 +10,9 @@
 #include "RenderTargetGFX.h"
 #include "UtilsGFX.h"
 #include "base/Configuration.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "renderer/ccShaders.h"
+#include "gfx/backend/gfx-agent/DeviceAgent.h"
 #include "gfx/backend/gfx-base/GFXUtil.h"
 #include <algorithm>
 
@@ -143,6 +145,7 @@ uint64_t DeviceGFX::getPresentCount()
 
 void DeviceGFX::destroy()
 {
+    resetGraphicsInfo();
     delete DeviceGFXInstance;
     DeviceGFXInstance = nullptr;
     RenderTargetGFX::destroyRenderPassCache();
@@ -160,16 +163,23 @@ DeviceGFX::API DeviceGFX::getAPI()
 
 DeviceGFX::DeviceGFX()
 {
-    if (!cc::gfx::Device::getInstance())
+    const auto* device = gfx::Device::getInstance();
+    if (!device)
     {
         ccMessageBox("Please call createDevice()", "Error");
         CC_ASSERT(false);
+        return;
     }
     _deviceInfo = new DeviceInfoGFX();
     if (!_deviceInfo || _deviceInfo->init() == false)
     {
         delete _deviceInfo;
         _deviceInfo = nullptr;
+    }
+    else if (device->getGfxAPI() != gfx::API::UNKNOWN)
+    {
+        const auto* agent = gfx::DeviceAgent::getInstance();
+        publishGraphicsInfo(*_deviceInfo, static_cast<int>(device->getGfxAPI()), agent && agent->isMultithreaded());
     }
     cc::gfx::setPipelineCacheFolderHandler([]() {
         return FileUtils::getInstance()->getWritablePath();

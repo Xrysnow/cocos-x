@@ -42,6 +42,7 @@ set(COCOS_RENDERER_HEADER
     renderer/backend/ProgramState.h
     renderer/backend/ShaderCache.h
     renderer/backend/DeviceInfo.h
+    renderer/backend/GraphicsInfo.h
     )
 
 set(COCOS_RENDERER_SRC
@@ -70,6 +71,7 @@ set(COCOS_RENDERER_SRC
     renderer/backend/CommandBuffer.cpp
     renderer/backend/DepthStencilState.cpp
     renderer/backend/Device.cpp
+    renderer/backend/GraphicsInfo.cpp
     renderer/backend/ShaderModule.cpp
     renderer/backend/Texture.cpp
     renderer/backend/PixelFormatUtils.cpp

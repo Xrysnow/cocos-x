@@ -126,7 +126,7 @@ struct dirent* readdir$INODE64(DIR* dir)
 #include "platform/Common.h"
 #include "platform/StdC.h"
 #include "platform/FileUtils.h"
-#include "base/Configuration.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "base/ccUtils.h"
 #include "io/zip/codecs/Gzip.h"
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
@@ -462,7 +462,8 @@ static void pngReadCallback(png_structp png_ptr, png_bytep data, png_size_t leng
  * Notes: PVR file Specification have many pixel formats, cocos2d-x-v2~v4 and axmol only support pvrtc and etc1
  * see: https://cdn.imgtec.com/sdk-documentation/PVR+File+Format.Specification.pdf
  */
-static backend::PixelFormat getDevicePVRPixelFormat(backend::PixelFormat format)
+static backend::PixelFormat getDevicePVRPixelFormat(backend::PixelFormat format,
+                                                     const backend::GraphicsCapabilities& caps)
 {
     switch (format)
     {
@@ -470,14 +471,14 @@ static backend::PixelFormat getDevicePVRPixelFormat(backend::PixelFormat format)
     case backend::PixelFormat::PVRTC4A:
     case backend::PixelFormat::PVRTC2:
     case backend::PixelFormat::PVRTC2A:
-        if (Configuration::getInstance()->supportsPVRTC())
+        if (caps.pvrtc)
             return format;
         else
             return backend::PixelFormat::RGBA8;
     case backend::PixelFormat::ETC1:
-        if (Configuration::getInstance()->supportsETC1())
+        if (caps.etc1)
             return format;
-        else if (Configuration::getInstance()->supportsETC2())
+        else if (caps.etc2)
             return backend::PixelFormat::ETC2_RGB;
         else
             return backend::PixelFormat::RGBA8;
@@ -493,20 +494,20 @@ bool testFormatForPvr2TCSupport(PVR2TexturePixelFormat /*format*/)
     return true;
 }
 
-bool testFormatForPvr3TCSupport(PVR3TexturePixelFormat format)
+bool testFormatForPvr3TCSupport(PVR3TexturePixelFormat format, const backend::GraphicsCapabilities& caps)
 {
     switch (format)
     {
     case PVR3TexturePixelFormat::ETC2_RGBA:
     case PVR3TexturePixelFormat::ETC2_RGB:
-        return Configuration::getInstance()->supportsETC2();
+        return caps.etc2;
     case PVR3TexturePixelFormat::DXT1:
     case PVR3TexturePixelFormat::DXT3:
     case PVR3TexturePixelFormat::DXT5:
-        return Configuration::getInstance()->supportsS3TC();
+        return caps.s3tc;
 
     case PVR3TexturePixelFormat::BGRA8888:
-        return Configuration::getInstance()->supportsBGRA8888();
+        return caps.bgra8888;
 
     case PVR3TexturePixelFormat::PVRTC2BPP_RGB:
     case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:
@@ -1370,7 +1371,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         return false;
     }
 
-    Configuration* configuration = Configuration::getInstance();
+    const auto caps = backend::getGraphicsCapabilities();
 
     // can not detect the premultiplied alpha from pvr file, use _PVRHaveAlphaPremultiplied instead.
     _hasPremultipliedAlpha = isCompressedImageHavePMA(CompressedImagePMAFlag::PVR);
@@ -1383,7 +1384,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         CCLOG("cocos: WARNING: Image is flipped. Regenerate it using PVRTexTool");
     }
 
-    if (!configuration->supportsNPOT() && (static_cast<int>(header->width) != ccNextPOT(header->width) ||
+    if (!caps.npot && (static_cast<int>(header->width) != ccNextPOT(header->width) ||
                                            static_cast<int>(header->height) != ccNextPOT(header->height)))
     {
         CCLOG("cocos: ERROR: Loading an NPOT texture (%dx%d) but is not supported on this device", header->width,
@@ -1405,7 +1406,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         return false;
     }
 
-    auto pixelFormat = getDevicePVRPixelFormat(v2_pixel_formathash.at(formatFlags));
+    auto pixelFormat = getDevicePVRPixelFormat(v2_pixel_formathash.at(formatFlags), caps);
     auto& info       = backend::PixelFormatUtils::getFormatDescriptor(pixelFormat);
     int bpp          = info.bpp;
     if (!bpp)
@@ -1438,7 +1439,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         switch (formatFlags)
         {
         case PVR2TexturePixelFormat::PVRTC2BPP_RGBA:
-            if (!Configuration::getInstance()->supportsPVRTC())
+            if (!caps.pvrtc)
             {
                 CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack                            = true;
@@ -1452,7 +1453,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
             heightBlocks = height / 4;
             break;
         case PVR2TexturePixelFormat::PVRTC4BPP_RGBA:
-            if (!Configuration::getInstance()->supportsPVRTC())
+            if (!caps.pvrtc)
             {
                 CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack                            = true;
@@ -1466,7 +1467,7 @@ bool Image::initWithPVRv2Data(uint8_t* data, ssize_t dataLen, bool ownData)
             heightBlocks = height / 4;
             break;
         case PVR2TexturePixelFormat::BGRA8888:
-            if (!Configuration::getInstance()->supportsBGRA8888())
+            if (!caps.bgra8888)
             {
                 CCLOG("cocos: Image. BGRA8888 not supported on this device");
                 return false;
@@ -1539,7 +1540,9 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
     // parse pixel format
     PVR3TexturePixelFormat pixelFormat = static_cast<PVR3TexturePixelFormat>(header->pixelFormat);
 
-    if (!testFormatForPvr3TCSupport(pixelFormat))
+    const auto caps = backend::getGraphicsCapabilities();
+
+    if (!testFormatForPvr3TCSupport(pixelFormat, caps))
     {
         CCLOG(
             "cocos: WARNING: Unsupported PVR Pixel Format: 0x%016llX. Re-encode it with a OpenGL pixel format "
@@ -1557,7 +1560,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         return false;
     }
 
-    auto finalPixelFormat = getDevicePVRPixelFormat(v3_pixel_formathash.at(pixelFormat));
+    auto finalPixelFormat = getDevicePVRPixelFormat(v3_pixel_formathash.at(pixelFormat), caps);
     auto& info            = backend::PixelFormatUtils::getFormatDescriptor(finalPixelFormat);
     int bpp               = info.bpp;
     if (!info.bpp)
@@ -1603,7 +1606,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
         {
         case PVR3TexturePixelFormat::PVRTC2BPP_RGB:
         case PVR3TexturePixelFormat::PVRTC2BPP_RGBA:
-            if (!Configuration::getInstance()->supportsPVRTC())
+            if (!caps.pvrtc)
             {
                 CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack             = true;
@@ -1618,7 +1621,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
             break;
         case PVR3TexturePixelFormat::PVRTC4BPP_RGB:
         case PVR3TexturePixelFormat::PVRTC4BPP_RGBA:
-            if (!Configuration::getInstance()->supportsPVRTC())
+            if (!caps.pvrtc)
             {
                 CCLOG("cocos: Hardware PVR decoder not present. Using software decoder");
                 _unpack             = true;
@@ -1632,7 +1635,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
             heightBlocks = height / 4;
             break;
         case PVR3TexturePixelFormat::ETC1:
-            if (!Configuration::getInstance()->supportsETC1())
+            if (!caps.etc1)
             {
                 CCLOG("cocos: Hardware ETC1 decoder not present. Using software decoder");
                 const int bytePerPixel = 4;
@@ -1650,7 +1653,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
             heightBlocks = height / 4;
             break;
         case PVR3TexturePixelFormat::BGRA8888:
-            if (!Configuration::getInstance()->supportsBGRA8888())
+            if (!caps.bgra8888)
             {
                 CCLOG("cocos: Image. BGRA8888 not supported on this device");
                 return false;
@@ -1704,6 +1707,7 @@ bool Image::initWithPVRv3Data(uint8_t* data, ssize_t dataLen, bool ownData)
 
 bool Image::initWithETCData(uint8_t* data, ssize_t dataLen, bool ownData)
 {
+    const auto caps = backend::getGraphicsCapabilities();
     const etc1_byte* header = static_cast<const etc1_byte*>(data);
     uint32_t pixelOffset;
     // check the data
@@ -1730,9 +1734,9 @@ bool Image::initWithETCData(uint8_t* data, ssize_t dataLen, bool ownData)
     // GL_ETC1_RGB8_OES is not available in any desktop GL extension but the compression
     // format is forwards compatible so just use the ETC2 format.
     backend::PixelFormat compressedFormat;
-    if (Configuration::getInstance()->supportsETC1())
+    if (caps.etc1)
         compressedFormat = backend::PixelFormat::ETC1;
-    else if (Configuration::getInstance()->supportsETC2())
+    else if (caps.etc2)
         compressedFormat = backend::PixelFormat::ETC2_RGB;
     else
         compressedFormat = backend::PixelFormat::NONE;
@@ -1765,6 +1769,7 @@ bool Image::initWithETCData(uint8_t* data, ssize_t dataLen, bool ownData)
 
 bool Image::initWithETC2Data(uint8_t* data, ssize_t dataLen, bool ownData)
 {
+    const auto caps = backend::getGraphicsCapabilities();
     const etc2_byte* header = static_cast<const etc2_byte*>(data);
 
     do
@@ -1800,7 +1805,7 @@ bool Image::initWithETC2Data(uint8_t* data, ssize_t dataLen, bool ownData)
         // We only support ETC2_RGBA_NO_MIPMAPS and ETC2_RGB_NO_MIPMAPS
         assert(format == ETC2_RGBA_NO_MIPMAPS || format == ETC2_RGB_NO_MIPMAPS);
 
-        if (Configuration::getInstance()->supportsETC2())
+        if (caps.etc2)
         {
             _pixelFormat =
                 format == ETC2_RGBA_NO_MIPMAPS ? backend::PixelFormat::ETC2_RGBA : backend::PixelFormat::ETC2_RGB;
@@ -1836,6 +1841,7 @@ bool Image::initWithETC2Data(uint8_t* data, ssize_t dataLen, bool ownData)
 
 bool Image::initWithASTCData(uint8_t* data, ssize_t dataLen, bool ownData)
 {
+    const auto caps = backend::getGraphicsCapabilities();
     astc_header* hdr = (astc_header*)data;
 
     do
@@ -1861,7 +1867,7 @@ bool Image::initWithASTCData(uint8_t* data, ssize_t dataLen, bool ownData)
             break;
         }
 
-        if (Configuration::getInstance()->supportsASTC())
+        if (caps.astc)
         {
             if (block_x == 4 && block_y == 4)
             {
@@ -1922,6 +1928,7 @@ bool Image::initWithASTCData(uint8_t* data, ssize_t dataLen, bool ownData)
 
 bool Image::initWithS3TCData(uint8_t* data, ssize_t dataLen, bool ownData)
 {
+    const auto caps = backend::getGraphicsCapabilities();
     const uint32_t FOURCC_DXT1 = makeFourCC('D', 'X', 'T', '1');
     const uint32_t FOURCC_DXT3 = makeFourCC('D', 'X', 'T', '3');
     const uint32_t FOURCC_DXT5 = makeFourCC('D', 'X', 'T', '5');
@@ -1946,7 +1953,7 @@ bool Image::initWithS3TCData(uint8_t* data, ssize_t dataLen, bool ownData)
     const int pixelOffset = sizeof(S3TCTexHeader);
     uint8_t* pixelData    = data + pixelOffset;
 
-    bool hardware = Configuration::getInstance()->supportsS3TC();
+    bool hardware = caps.s3tc;
     /* if hardware supports s3tc, set pixelformat before loading mipmaps, to support non-mipmapped textures  */
     if (hardware)
     {  // decode texture through hardware
@@ -1999,7 +2006,7 @@ bool Image::initWithS3TCData(uint8_t* data, ssize_t dataLen, bool ownData)
 
         int size = ((width + 3) / 4) * ((height + 3) / 4) * blockSize;
 
-        if (Configuration::getInstance()->supportsS3TC())
+        if (caps.s3tc)
         {  // decode texture through hardware
             _mipmaps[i].address = (uint8_t*)pixelData + encodeOffset;
             _mipmaps[i].len     = size;
@@ -2049,6 +2056,7 @@ bool Image::initWithS3TCData(uint8_t* data, ssize_t dataLen, bool ownData)
 
 bool Image::initWithATITCData(uint8_t* data, ssize_t dataLen, bool ownData)
 {
+    const auto caps = backend::getGraphicsCapabilities();
     /* load the .ktx file */
     KTXv1Header* header = (KTXv1Header*)data;
     _width              = header->pixelWidth;
@@ -2079,7 +2087,7 @@ bool Image::initWithATITCData(uint8_t* data, ssize_t dataLen, bool ownData)
     int width  = _width;
     int height = _height;
 
-    bool hardware = Configuration::getInstance()->supportsATITC();
+    bool hardware = caps.atitc;
     if (hardware)  // compressed data length
     {
         CCLOG("this is atitc H decode");

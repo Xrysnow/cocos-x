@@ -31,7 +31,7 @@ THE SOFTWARE.
 #include "platform/FileUtils.h"
 #include "platform/FileUtilsDirectory.h"
 #include "base/EventType.h"
-#include "base/Configuration.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "base/Director.h"
 #include "base/EventListenerCustom.h"
 #include "base/EventDispatcher.h"
@@ -172,7 +172,7 @@ bool RenderTexture::initWithWidthAndHeight(int w,
         int powW = 0;
         int powH = 0;
 
-        if (Configuration::getInstance()->supportsNPOT())
+        if (backend::getGraphicsCapabilities().npot)
         {
             powW = w;
             powH = h;
