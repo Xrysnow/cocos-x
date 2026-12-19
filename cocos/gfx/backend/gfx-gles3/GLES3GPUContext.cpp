@@ -380,6 +380,7 @@ EGLint GLES3GPUContext::present(const GLES3GPUSwapchain *swapchain) {
     if (!makeCurrent(swapchain, swapchain)) return lastError;
     if (!eglSwapBuffers(eglDisplay, swapchain->eglSurface)) {
         lastError = eglGetError();
+        if (lastError == EGL_CONTEXT_LOST) lost = true;
         CC_LOG_ERROR("eglSwapBuffers failed: 0x%x", lastError);
         return lastError;
     }
@@ -406,6 +407,7 @@ EGLContext GLES3GPUContext::getSharedContext() {
 bool GLES3GPUContext::makeCurrent(EGLSurface drawSurface, EGLSurface readSurface, EGLContext context, bool updateCache) {
     const bool succeeded = eglMakeCurrent(eglDisplay, drawSurface, readSurface, context) == EGL_TRUE;
     lastError = succeeded ? EGL_SUCCESS : eglGetError();
+    if (lastError == EGL_CONTEXT_LOST) lost = true;
     if (!succeeded) CC_LOG_ERROR("eglMakeCurrent failed: 0x%x", lastError);
     if (succeeded && updateCache) {
         _eglCurrentDrawSurface = drawSurface;

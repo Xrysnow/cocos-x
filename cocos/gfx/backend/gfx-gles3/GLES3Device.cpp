@@ -42,6 +42,7 @@
 #include "GLES3RenderPass.h"
 #include "GLES3Shader.h"
 #include "GLES3Swapchain.h"
+#include "GLES3TargetCapture.h"
 #include "GLES3Texture.h"
 #include "profiler/Profiler.h"
 #include "states/GLES3GeneralBarrier.h"
@@ -267,6 +268,29 @@ void GLES3Device::doDestroy() {
     _pipelineCache.reset();
 }
 
+void GLES3Device::recordTargetCapture(void *native, const Texture *source, TargetCapture consume) {
+    if (!source || !consume || !native || native != _cmdBuff || captureContextLost() ||
+        static_cast<GLES3PrimaryCommandBuffer *>(_cmdBuff)->insideRenderPass() ||
+        eglGetCurrentContext() == EGL_NO_CONTEXT) return;
+    const auto *raw = static_cast<const GLES3Texture *>(source->getRaw());
+    if (!raw || raw->getFormat() != Format::RGBA8 || !raw->gpuTexture() || !raw->gpuTexture()->glTexture) return;
+    const auto &info = raw->getInfo();
+    if (info.type != TextureType::TEX2D || info.samples != SampleCount::X1 ||
+        info.levelCount != 1 || info.layerCount != 1 || !info.width || !info.height ||
+        info.width > INT_MAX / 4 / info.height) return;
+
+    if (!_targetCaptures) {
+        auto captures = std::make_unique<GLES3TargetCapture>(*_gpuContext);
+        if (!captures->start()) return;
+        _targetCaptures = std::move(captures);
+    }
+    _targetCaptures->submit(*raw, std::move(consume));
+}
+
+bool GLES3Device::captureContextLost() const {
+    return !_gpuContext || _gpuContext->lost;
+}
+
 void GLES3Device::acquire(Swapchain *const *swapchains, uint32_t count) {
     _swapchains.clear();
     _acquiredSwapchains.clear();
@@ -292,6 +316,11 @@ void GLES3Device::markGpuCompletion(const GpuCompletion &completion) {
 }
 
 void GLES3Device::pollGpuCompletions(bool wait) {
+    // Only the primary thread can reclaim pending copies if the reader could
+    // not bind its EGL context. A blocking flush also drains submitted files.
+    if (_targetCaptures && (wait || _targetCaptures->setupFailed())) {
+        _targetCaptures.reset();
+    }
     if (_gpuCompletions.empty()) return;
     if (eglGetCurrentContext() == EGL_NO_CONTEXT) {
         if (!wait) return;

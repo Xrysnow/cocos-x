@@ -179,7 +179,7 @@ public:
     /** Queue a PNG or JPEG save relative to the writable directory. During rendering
      * the legacy path reads the last completed contents, encodes the file and calls
      * the optional callback with (target, path), even if saving failed. Newly queued
-     * draws may be absent. Use saveToFileAsync() to capture a specific draw on Vulkan or Metal.
+     * draws may be absent. Use saveToFileAsync() to capture a specific draw on Vulkan, Metal or GLES 3.
      * @return True if queued. File creation may still fail.
      */
     bool saveToFile(std::string_view filename, bool isRGBA = true, SaveFileCallbackType = nullptr);
@@ -199,7 +199,7 @@ public:
     /** Save the pixels at this point in the render command stream.
      *
      * Call on the main thread after end() and before the next draw to this target.
-     * Vulkan and Metal copy the attachment with the frame. A worker encodes and writes the
+     * Vulkan, Metal and GLES 3 copy the attachment with the frame. A worker encodes and writes the
      * file once the GPU finishes. Each outstanding request owns its readback storage.
      * Limit the submission rate or outstanding count to control memory usage.
      *

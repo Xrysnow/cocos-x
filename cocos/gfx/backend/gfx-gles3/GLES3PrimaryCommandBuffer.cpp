@@ -63,6 +63,7 @@ void GLES3PrimaryCommandBuffer::end() {
 
 void GLES3PrimaryCommandBuffer::beginRenderPass(RenderPass *renderPass, Framebuffer *fbo, const Rect &renderArea, const Color *colors, float depth, uint32_t stencil, CommandBuffer *const * /*secondaryCBs*/, uint32_t /*secondaryCBCount*/) {
     _curSubpassIdx = 0U;
+    _insideRenderPass = true;
 
     auto *gpuRenderPass = static_cast<GLES3RenderPass *>(renderPass)->gpuRenderPass();
     GLES3GPUFramebuffer *gpuFramebuffer = static_cast<GLES3Framebuffer *>(fbo)->gpuFBO();
@@ -74,6 +75,7 @@ void GLES3PrimaryCommandBuffer::beginRenderPass(RenderPass *renderPass, Framebuf
 
 void GLES3PrimaryCommandBuffer::endRenderPass() {
     cmdFuncGLES3EndRenderPass(GLES3Device::getInstance());
+    _insideRenderPass = false;
 }
 
 void GLES3PrimaryCommandBuffer::nextSubpass() {

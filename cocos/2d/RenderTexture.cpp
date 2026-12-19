@@ -42,9 +42,10 @@ THE SOFTWARE.
 #include "renderer/backend/Texture.h"
 #include "renderer/backend/RenderTarget.h"
 #include "gfx-base/GFXDevice.h"
-#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL) || defined(CC_USE_GLES3)
 #include "base/Log.h"
 #include "gfx-base/GFXCommandBuffer.h"
+#include "renderer/backend/PixelBufferDescriptor.h"
 #include "renderer/backend/gfx/UtilsGFX.h"
 #include <atomic>
 #include <list>
@@ -455,7 +456,7 @@ bool RenderTexture::queueFileSave(std::string_view fileName, Image::Format forma
     return true;
 }
 
-#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL) || defined(CC_USE_GLES3)
 namespace
 {
 bool supportsAsyncFileSave(gfx::API api)
@@ -467,6 +468,13 @@ bool supportsAsyncFileSave(gfx::API api)
 #ifdef CC_USE_METAL
     if (api == gfx::API::METAL)
         return true;
+#endif
+#ifdef CC_USE_GLES3
+    if (api == gfx::API::GLES3)
+    {
+        auto* gl = gfx::GLES3Device::getInstance();
+        return gl && !gl->captureContextLost();
+    }
 #endif
     return false;
 }
@@ -535,6 +543,17 @@ void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& d
                     return;
                 }
 #endif
+#ifdef CC_USE_GLES3
+                if (auto* gl = gfx::GLES3Device::getInstance())
+                {
+                    gl->recordTargetCapture(native, source,
+                        [delivery](uint8_t* bytes, uint32_t w, uint32_t h, const std::atomic_bool& lost) {
+                            backend::flipPixelRows(bytes, size_t(w) * 4, h);
+                            delivery->encode(bytes, w, h, &lost);
+                        });
+                    return;
+                }
+#endif
 #ifdef CC_USE_METAL
                 if (auto* metal = gfx::CCMTLDevice::getInstance())
                     metal->recordTargetCapture(native, source, [delivery](const uint8_t* bytes, uint32_t w, uint32_t h) {
@@ -558,19 +577,24 @@ void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& d
 
 void RenderTexture::processFileSaves(bool closing)
 {
-#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL) || defined(CC_USE_GLES3)
     if (closing)
     {
-#ifdef CC_USE_METAL
-        // Flush the device agent before waiting for the serial writer. Its jobs
-        // may still be waiting on the last frame's Metal command buffer.
-        if (auto* metal = gfx::CCMTLDevice::getInstance(); metal && !pendingSaves.empty())
+        // Submit the last frame's device commands before draining their writers.
+        if (auto* device = gfx::Device::getInstance(); device && !pendingSaves.empty())
         {
-            if (auto* device = gfx::Device::getInstance())
+#ifdef CC_USE_METAL
+            if (auto* metal = gfx::CCMTLDevice::getInstance())
+            {
                 device->pollGpuCompletions(true);
-            metal->drainTargetCaptures();
-        }
+                metal->drainTargetCaptures();
+            }
 #endif
+#ifdef CC_USE_GLES3
+            if (device->getGfxAPI() == gfx::API::GLES3)
+                device->pollGpuCompletions(true);
+#endif
+        }
         // Never call Lua during teardown.
         pendingSaves.clear();
         return;
@@ -616,7 +640,7 @@ bool RenderTexture::saveToFileAsNonPMAAsync(std::string_view name, bool isRGBA, 
 
 bool RenderTexture::queueAsyncFileSave(std::string_view name, bool isRGBA, bool nonPMA, AsyncSaveFileCallback callback)
 {
-#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL) || defined(CC_USE_GLES3)
     auto* device = gfx::Device::getInstance();
     auto* renderer = _director->getRenderer();
     if (!device || !supportsAsyncFileSave(device->getGfxAPI()) || !renderer || renderer->isRendering() ||

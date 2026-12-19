@@ -1,6 +1,6 @@
 # Saving a RenderTexture
 
-Use `saveToFileAsync` after drawing to a Vulkan or Metal target when the output must include those draws. Use `saveToFileAsNonPMAAsync` when the encoder needs straight RGB values. Both methods copy the color attachment at the requested position in the render command stream. A worker waits for completed pixels to become available, converts them if needed, and saves the file.
+Use `saveToFileAsync` after drawing to a Vulkan, Metal or GLES 3 target when the output must include those draws. Use `saveToFileAsNonPMAAsync` when the encoder needs straight RGB values. Both methods copy the color attachment at the requested position in the render command stream. A worker waits for completed pixels to become available, converts them if needed, and saves the file.
 
 ## Lua
 
@@ -57,6 +57,8 @@ Include [RenderTexture.h](../cocos/2d/RenderTexture.h), `<cstdio>` and `<string>
 | The callback receives `ok` | A later main-thread update delivers results in request order. A failed copy, cancelled submission or reported encoder error gives `false`. Wait for success before consuming the file. |
 | Updates pause or the Director shuts down | Pausing defers callback delivery. Normal shutdown drains submitted writes and drops pending notifications. Do not depend on callbacks during teardown. |
 
-The asynchronous methods support Vulkan and Metal. They require a copyable single-sample RGBA8 attachment with one layer and one mip level. Other backends reject these requests. The legacy `saveToFile` and `saveToFileAsNonPMA` methods remain available. They perform a synchronous read during rendering, can see an earlier draw, and call back with just the target and path even on a write failure. Use them only when those semantics are acceptable.
+The asynchronous methods support Vulkan, Metal and GLES 3. They require a copyable single-sample RGBA8 attachment with one layer and one mip level. Other backends reject these requests. The legacy `saveToFile` and `saveToFileAsNonPMA` methods remain available. They perform a synchronous read during rendering, can see an earlier draw, and call back with just the target and path even on a write failure. Use them only when those semantics are acceptable.
+
+On GLES 3 the first request starts a worker that initializes a shared EGL context. The device copies each snapshot to a separate texture and flushes a fence. A dedicated thread waits for the fence and reads the pixels. A serial writer flips the rows and encodes the file. The snapshot, CPU pixels and queued writes can use substantial memory when requests arrive faster than the writer can finish.
 
 The success flag reflects the image encoder's return value. In particular, [the JPEG writer](../cocos/platform/Image.cpp) does not check for short writes. A successful callback cannot guarantee durability or atomic replacement.

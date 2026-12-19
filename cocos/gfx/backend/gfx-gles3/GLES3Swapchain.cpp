@@ -221,6 +221,7 @@ void GLES3Swapchain::doDestroySurface() {
         }
         if (eglDestroySurface(context->eglDisplay, surface) == EGL_FALSE) {
             const auto error = eglGetError();
+            if (error == EGL_CONTEXT_LOST) context->lost = true;
             if (_surfaceStatus.load() != SurfaceStatus::DEVICE_LOST)
                 _surfaceStatus = error == EGL_CONTEXT_LOST ? SurfaceStatus::DEVICE_LOST : SurfaceStatus::FAILED;
             CC_LOG_ERROR("Destroy window surface failed: 0x%x; retaining EGLSurface for cleanup", error);
@@ -274,6 +275,7 @@ void GLES3Swapchain::doCreateSurface(void *windowHandle) {
         _gpuSwapchain->eglSurface = eglCreateWindowSurface(context->eglDisplay, context->eglConfig, window, nullptr);
         if (_gpuSwapchain->eglSurface == EGL_NO_SURFACE) {
             const auto error = eglGetError();
+            if (error == EGL_CONTEXT_LOST) context->lost = true;
             _surfaceStatus = error == EGL_CONTEXT_LOST ? SurfaceStatus::DEVICE_LOST :
                 (error == EGL_BAD_SURFACE || error == EGL_BAD_NATIVE_WINDOW ? SurfaceStatus::SURFACE_LOST : SurfaceStatus::FAILED);
             CC_LOG_ERROR("Recreate window surface failed: 0x%x", error);

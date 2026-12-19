@@ -41,6 +41,7 @@ class GLES3GPUFramebufferHub;
 struct GLES3GPUConstantRegistry;
 class GLES3GPUFramebufferCacheMap;
 class GLES3PipelineCache;
+class GLES3TargetCapture;
 
 class CC_GLES3_API GLES3Device final : public Device {
 public:
@@ -72,6 +73,10 @@ public:
     void present() override;
     void markGpuCompletion(const GpuCompletion &completion) override;
     void pollGpuCompletions(bool wait) override;
+
+    using TargetCapture = std::function<void(uint8_t *, uint32_t, uint32_t, const std::atomic_bool &)>;
+    void recordTargetCapture(void *native, const Texture *source, TargetCapture consume);
+    bool captureContextLost() const;
 
     inline const GLESBindingMapping &bindingMappings() const { return _bindingMappings; }
 
@@ -141,6 +146,7 @@ protected:
     GLES3GPUConstantRegistry *_gpuConstantRegistry{nullptr};
     GLES3GPUFramebufferCacheMap *_gpuFramebufferCacheMap{nullptr};
     std::unique_ptr<GLES3PipelineCache> _pipelineCache;
+    std::unique_ptr<GLES3TargetCapture> _targetCaptures;
 
     ccstd::vector<GLES3GPUSwapchain *> _swapchains;
     ccstd::vector<GLES3Swapchain *> _acquiredSwapchains;

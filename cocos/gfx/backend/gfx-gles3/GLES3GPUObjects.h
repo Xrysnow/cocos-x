@@ -23,6 +23,7 @@
 #pragma once
 
 #include <algorithm>
+#include <atomic>
 #include <unordered_map>
 
 #include "base/Macros.h"
@@ -68,6 +69,7 @@ public:
 
     EGLint present(const GLES3GPUSwapchain *swapchain);
     EGLint lastError{EGL_SUCCESS};
+    std::atomic_bool lost{false}; // Terminal for all contexts in the share group.
 
     inline bool checkExtension(const ccstd::string &extension) const {
         return std::find(_extensions.begin(), _extensions.end(), extension) != _extensions.end();
