@@ -103,12 +103,7 @@ MessageQueue::MessageQueue() {
     _writer.currentMemoryChunk = chunk;
     _reader.currentMemoryChunk = chunk;
 
-    // sentinel node will not be executed
-    Message *const msg = allocate<DummyMessage>(1);
-    pushMessages();
-    pullMessages();
-    _reader.lastMessage = msg;
-    --_reader.newMessageCount;
+    _reader.nextMessage = reinterpret_cast<Message *>(chunk);
 }
 
 void MessageQueue::kick() noexcept {
@@ -150,7 +145,7 @@ void MessageQueue::terminateConsumerThread() noexcept {
 
     ReaderContext *const pR = &_reader;
 
-    ccnew_placement(allocate<TerminateConsumerThreadMessage>(1)) TerminateConsumerThreadMessage(pEvent, pR);
+    emplaceMessage<TerminateConsumerThreadMessage>(pEvent, pR);
 
     kick();
     event.wait();
@@ -207,8 +202,7 @@ uint8_t *MessageQueue::allocateImpl(uint32_t allocatedSize, uint32_t const reque
     _writer.currentMemoryChunk = newChunk;
     _writer.offset = 0;
 
-    DummyMessage *const head = allocate<DummyMessage>(1);
-    ccnew_placement(head) DummyMessage;
+    emplaceMessage<DummyMessage>();
 
     if (_immediateMode) {
         pushMessages();
@@ -261,10 +255,11 @@ Message *MessageQueue::readMessage() noexcept {
         }
     }
 
-    Message *const msg = _reader.lastMessage->getNext();
-    _reader.lastMessage = msg;
-    --_reader.newMessageCount;
+    Message *const msg = _reader.nextMessage;
     CC_ASSERT(msg);
+    // The destructor may recycle the whole chunk. Capture the link while live.
+    _reader.nextMessage = msg->getNext();
+    --_reader.newMessageCount;
     return msg;
 }
 

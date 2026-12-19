@@ -27,6 +27,7 @@
 #include "platform/Namespace.h"
 
 #include <cstdint>
+#include <utility>
 #include "../memory/Memory.h"
 #include "SyncEvent.h"
 #include "concurrentqueue/concurrentqueue.h"
@@ -62,7 +63,7 @@ public:
     inline Message *getNext() const noexcept { return _next; }
 
 private:
-    Message *_next; // explicitly assigned beforehand, don't init the member here
+    Message *_next{nullptr};
 
     friend class MessageQueue;
 };
@@ -82,7 +83,7 @@ struct ALIGNAS(64) WriterContext final {
 
 struct ALIGNAS(64) ReaderContext final {
     uint8_t *currentMemoryChunk{nullptr};
-    Message *lastMessage{nullptr};
+    Message *nextMessage{nullptr};
     uint32_t offset{0};
     uint32_t writtenMessageCountSnap{0};
     uint32_t newMessageCount{0};
@@ -104,9 +105,8 @@ public:
     MessageQueue &operator=(MessageQueue &&) = delete;
 
     // message allocation
-    template <typename T>
-    std::enable_if_t<std::is_base_of<Message, T>::value, T *>
-    allocate(uint32_t count) noexcept;
+    template <typename T, typename... Args>
+    void emplaceMessage(Args &&...args) noexcept;
 
     // general-purpose allocation
     template <typename T>
@@ -219,15 +219,15 @@ private:
     ReaderContext *_reader{nullptr};
 };
 
-template <typename T>
-std::enable_if_t<std::is_base_of<Message, T>::value, T *>
-MessageQueue::allocate(uint32_t const /*count*/) noexcept {
-    uint32_t allocatedSize = 0;
-    T *const msg = reinterpret_cast<T *>(allocateImpl(allocatedSize, sizeof(T)));
+template <typename T, typename... Args>
+void MessageQueue::emplaceMessage(Args &&...args) noexcept {
+    static_assert(std::is_base_of_v<Message, T>);
+    auto *const storage = allocateImpl(0, sizeof(T));
+    auto *const msg = ccnew_placement(storage) T(std::forward<Args>(args)...);
+    // Placement construction starts the lifetime of the link as well.
     msg->_next = reinterpret_cast<Message *>(_writer.currentMemoryChunk + _writer.offset);
     ++_writer.pendingMessageCount;
     _writer.lastMessage = msg;
-    return msg;
 }
 
 template <typename T>
@@ -235,9 +235,17 @@ std::enable_if_t<!std::is_base_of<Message, T>::value, T *>
 MessageQueue::allocate(uint32_t const count) noexcept {
     uint32_t const requestSize = sizeof(T) * count;
     CC_ASSERT(requestSize);
-    uint32_t allocatedSize = 0;
-    uint8_t *const allocatedMemory = allocateImpl(allocatedSize, requestSize);
-    _writer.lastMessage->_next = reinterpret_cast<Message *>(_writer.currentMemoryChunk + _writer.offset);
+    // Never patch an already published message. Reserve a link for leading data.
+    if (!_immediateMode && !_writer.pendingMessageCount) {
+        emplaceMessage<DummyMessage>();
+    }
+    uint8_t *const allocatedMemory = allocateImpl(0, requestSize);
+    auto *const next = reinterpret_cast<Message *>(_writer.currentMemoryChunk + _writer.offset);
+    if (_immediateMode) {
+        _reader.nextMessage = next;
+    } else {
+        _writer.lastMessage->_next = next;
+    }
     return reinterpret_cast<T *>(allocatedMemory);
 }
 
@@ -260,9 +268,9 @@ T *MessageQueue::allocateAndZero(uint32_t const count) noexcept {
 #define WRITE_MESSAGE(queue, MessageName, Params)                                \
     {                                                                            \
         if (!queue->isImmediateMode()) {                                         \
-            ccnew_placement(queue->allocate<MessageName>(1)) MessageName Params; \
+            queue->emplaceMessage<MessageName> Params;                           \
         } else {                                                                 \
-            MessageName msg Params;                                              \
+            auto msg = MessageName Params;                                       \
             msg.execute();                                                       \
         }                                                                        \
     }
@@ -278,7 +286,7 @@ T *MessageQueue::allocateAndZero(uint32_t const count) noexcept {
                 return (#MessageName);                      \
             }                                               \
         };                                                  \
-        WRITE_MESSAGE(queue, MessageName, );                \
+        WRITE_MESSAGE(queue, MessageName, ());              \
     }
 
 #define ENQUEUE_MESSAGE_1(queue, MessageName,                      \
