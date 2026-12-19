@@ -25,264 +25,83 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN
 THE SOFTWARE.
 ****************************************************************************/
 
-#ifndef __CCCONFIGURATION_H__
-#define __CCCONFIGURATION_H__
-
-#include <string>
+#pragma once
 
 #include "base/Ref.h"
 #include "base/Value.h"
-#include "3d/Animate3D.h"
 
-/**
- * @addtogroup base
- * @{
- */
 NS_CC_BEGIN
 
-class EventCustom;
-
-/** @class Configuration
- * @brief Configuration contains some openGL variables
- * @since v0.99.0
- * @js NA
+/**
+ * Per-application preferences for the engine and game.
+ *
+ * Use on the engine thread. Configure application directories before the first
+ * read or write. The first access loads PersistentData/configuration.json.
+ * A directory that is not ready yet is retried on the next access.
+ *
+ * Only exact built-in names have engine defaults or validation rules. Other
+ * UTF-8 keys are available to projects without registration, including keys
+ * starting with "cocos.". Names are case-sensitive and dots are literal.
+ *
+ * Device creation reads cocos.gfx.desired_api and cocos.gfx.multithreaded.
+ * Initial desktop fullscreen creation reads cocos.window.fullscreen_exclusive.
+ * See document/configuration.md for all built-ins and their read points.
+ * Query SystemInfo for build details and the active graphics device.
  */
-class CC_DLL Configuration : public Ref
+class CC_DLL Configuration final : public Ref
 {
 public:
-    /** Returns a shared instance of Configuration.
-     *
-     * @return An autoreleased Configuration object.
+    /**
+     * Get the engine-owned singleton without loading preferences or creating a file.
+     * @return A borrowed pointer valid until engine shutdown or destroyInstance().
      */
     static Configuration* getInstance();
 
-    /** Purge the shared instance of Configuration.
-     */
+    /** Release the engine's reference during shutdown. Successful writes are already saved. */
     static void destroyInstance();
 
-public:
-    /** Destructor
-     * @js NA
-     * @lua NA
-     */
-    virtual ~Configuration();
-
-    /** OpenGL Max texture size.
+    /**
+     * Read a preference without saving a default or fallback.
+     * A saved choice can differ from the active device or window state.
+     * Modifying a returned array or dictionary does not change the saved value.
      *
-     * @return The OpenGL Max texture size.
+     * @param key Exact UTF-8 name of a built-in or application preference.
+     * @param fallback Used only when both the override and built-in default are absent.
+     * @return An independent copy of the override, built-in default or fallback, in that order.
      */
-    int getMaxTextureSize() const;
+    Value getValue(std::string_view key, const Value& fallback = Value::Null) const;
 
-    /** OpenGL Max Modelview Stack Depth.
+    /**
+     * Save one change synchronously. An identical override or removal of an
+     * absent key succeeds without writing. Explicitly saving a default pins it.
+     * Removing an override lets future defaults take effect.
      *
-     * @return The OpenGL Max Modelview Stack Depth.
+     * A successful change is immediately readable. Objects already initialized
+     * keep their current settings until their own next read point.
+     * Use one writer per profile and save when the user confirms a change.
+     *
+     * Values can contain booleans, finite numbers, UTF-8 strings, arrays and
+     * string-keyed maps. Nest at most 64 containers. Null is only valid at
+     * the top level to remove a key.
+     *
+     * @param key Exact UTF-8 name. Only built-ins have platform and range restrictions.
+     * @param value New preference or Value::Null to remove the override.
+     * @return True on success. Validation or I/O failure returns false and retains the previous preference.
      */
-    int getMaxModelviewStackDepth() const;
+    bool setValue(std::string_view key, const Value& value);
 
-    /** Returns the maximum texture units.
-     *
-     * @return The maximum texture units.
-     * @since v2.0.0
-     */
-    int getMaxTextureUnits() const;
-
-    /** Whether or not the GPU supports NPOT (Non Power Of Two) textures.
-     OpenGL ES 2.0 already supports NPOT (iOS).
-     *
-     * @return Is true if supports NPOT.
-     * @since v0.99.2
-     */
-    bool supportsNPOT() const;
-
-    /** Whether or not PVR Texture Compressed is supported.
-     *
-     * @return Is true if supports PVR Texture Compressed.
-     */
-    bool supportsPVRTC() const;
-
-    /** Whether or not ETC1 Texture Compressed is supported.
-     *
-     *
-     * @return Is true if supports ETC1 Texture Compressed.
-     */
-    bool supportsETC1() const;
-
-    /** Whether or not ETC2 Texture Compressed is supported.
-     *
-     *
-     * @return Is true if supports ETC2 Texture Compressed.
-     */
-    bool supportsETC2() const;
-
-    /** Whether or not S3TC Texture Compressed is supported.
-     *
-     * @return Is true if supports S3TC Texture Compressed.
-     */
-    bool supportsS3TC() const;
-
-    /** Whether or not ATITC Texture Compressed is supported.
-     *
-     * @return Is true if supports ATITC Texture Compressed.
-     */
-    bool supportsATITC() const;
-
-    /** Whether or not ASTC Texture Compressed is supported.
-     *
-     * @return Is true if supports ASTC Texture Compressed.
-     */
-    bool supportsASTC() const;
-
-    /** Whether or not BGRA8888 textures are supported.
-     *
-     * @return Is true if supports BGRA8888 textures.
-     * @since v0.99.2
-     */
-    bool supportsBGRA8888() const;
-
-    /** Whether or not glDiscardFramebufferEXT is supported.
-     * @return Is true if supports glDiscardFramebufferEXT.
-     * @since v0.99.2
-     */
-    bool supportsDiscardFramebuffer() const;
-
-    /** Whether or not shareable VAOs are supported.
-     *
-     * @return Is true if supports shareable VAOs.
-     * @since v2.0.0
-     */
-    bool supportsShareableVAO() const;
-
-    /** Whether or not OES_depth24 is supported.
-     *
-     * @return Is true if supports OES_depth24.
-     * @since v2.0.0
-     */
-    bool supportsOESDepth24() const;
-
-    /** Whether or not OES_Packed_depth_stencil is supported.
-     *
-     * @return Is true if supports OES_Packed_depth_stencil.
-     * @since v2.0.0
-     */
-    bool supportsOESPackedDepthStencil() const;
-
-    /** Whether or not glMapBuffer() is supported.
-     *
-     * On Desktop it returns `true`.
-     * On Mobile it checks for the extension `GL_OES_mapbuffer`
-     *
-     * @return Whether or not `glMapBuffer()` is supported.
-     * @since v3.13
-     */
-    bool supportsMapBuffer() const;
-
-    /** Max supported directional lights in a shader, for MeshRenderer.
-     *
-     * @return Maximum supported directional lights in a shader.
-     * @since v3.3
-     */
-    int getMaxSupportDirLightInShader() const;
-
-    /** Max supported point lights in a shader, for MeshRenderer.
-     *
-     * @return Maximum supported point lights in a shader.
-     * @since v3.3
-     */
-    int getMaxSupportPointLightInShader() const;
-
-    /** Max supported spot lights in a shader, for MeshRenderer.
-     *
-     * @return Maximum supported spot lights in a shader.
-     * @since v3.3
-     */
-    int getMaxSupportSpotLightInShader() const;
-
-    /** get 3d animate quality */
-    Animate3DQuality getAnimate3DQuality() const;
-
-    /** Returns whether or not an OpenGL extension is supported.
-     *
-     * @param searchName A given search name.
-     * @return Is true if an OpenGL extension is supported.
-     */
-    bool checkForGLExtension(std::string_view searchName) const;
-
-    /** Initialize method.
-     *
-     * @return Is true if initialize success.
-     */
-    bool init();
-
-    /** Returns the value of a given key as a double.
-     *
-     * @param key A given key.
-     * @param defaultValue if not find the value, return the defaultValue.
-     * @return
-     */
-    const Value& getValue(std::string_view key, const Value& defaultValue = Value::Null) const;
-
-    /** Sets a new key/value pair  in the configuration dictionary.
-     *
-     * @param key A given key.
-     * @param value A given value.
-     */
-    void setValue(std::string_view key, const Value& value);
-
-    /** Returns the Configuration info.
-     *
-     * @return The Configuration info.
-     */
-    std::string getInfo() const;
-
-    /** Gathers OpenGL / GPU information.
-     */
-    void gatherGPUInfo();
-
-    /** Loads a config file. If the keys are already present, then they are going to be replaced. Otherwise the new keys
-     * are added.
-     *
-     * @param filename Config file name.
-     */
-    void loadConfigFile(std::string_view filename);
-
-    static const char* CONFIG_FILE_LOADED;
-
-    int getMaxAttributes() const;
+    /** Return built-in preferences and defaults for diagnostics, excluding application keys. */
+    std::string describeBuiltins() const;
 
 private:
-    Configuration();
+    Configuration() = default;
+    ~Configuration() override = default;
+    bool ensureLoaded() const;
+
     static Configuration* s_sharedConfiguration;
-    static std::string s_configfile;
-
-protected:
-    int _maxModelviewStackDepth;
-    bool _supportsPVRTC;
-    bool _supportsETC1;
-    bool _supportsETC2;
-    bool _supportsS3TC;
-    bool _supportsATITC;
-    bool _supportsASTC;
-    bool _supportsNPOT;
-    bool _supportsBGRA8888;
-    bool _supportsDiscardFramebuffer;
-    bool _supportsShareableVAO;
-    bool _supportsOESMapBuffer;
-    bool _supportsOESDepth24;
-    bool _supportsOESPackedDepthStencil;
-
-    std::string _glExtensions;
-    int _maxDirLightInShader;            // max support directional light in shader
-    int _maxPointLightInShader;          // max support point light in shader
-    int _maxSpotLightInShader;           // max support spot light in shader
-    Animate3DQuality _animate3DQuality;  // animate 3d quality
-
-    ValueMap _valueDict;
-
-    EventCustom* _loadedEvent;
+    enum class State { Pending, Ready, ReadOnly };
+    mutable State _state = State::Pending;
+    mutable ValueMap _values;
 };
 
 NS_CC_END
-// end of base group
-/// @}
-
-#endif  // __CCCONFIGURATION_H__

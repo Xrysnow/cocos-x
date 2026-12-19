@@ -284,7 +284,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
     hostSurfaceSize = Size(float(width), float(height));
     auto* config = Configuration::getInstance();
     auto preferred = cc::gfx::API::VULKAN;
-    const int configured = config->getValue("GFXDesiredAPI", Value((int)preferred)).asInt();
+    const int configured = config->getValue("cocos.gfx.desired_api").asInt();
     if (configured == (int)cc::gfx::API::VULKAN || configured == (int)cc::gfx::API::GLES3)
         preferred = (cc::gfx::API)configured;
     if (!cc::gfx::Device::getInstance())
@@ -304,7 +304,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
         auto* agent = cc::gfx::DeviceAgent::getInstance();
         if (agent)
         {
-            bool useThreads = config->getValue("GFXMultithreaded", Value(true)).asBool();
+            bool useThreads = config->getValue("cocos.gfx.multithreaded").asBool();
             agent->setMultithreaded(useThreads);
         }
         __android_log_print(ANDROID_LOG_INFO, HOST_TAG,

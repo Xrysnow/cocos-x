@@ -55,6 +55,7 @@
 #include "2d/Scene.h"
 #include "platform/FileUtils.h"
 #include "platform/FileUtilsDirectory.h"
+#include "platform/SystemInfoInternal.h"
 #include "renderer/TextureCache.h"
 #include "base/ccUtils.h"
 
@@ -1143,7 +1144,7 @@ void Console::createCommandAllocator()
 
 void Console::createCommandConfig()
 {
-    addCommand({"config", "Print the Configuration object. Args: [-h | help | ]",
+    addCommand({"config", "Print the build, built-in preferences, and graphics information.",
                 CC_CALLBACK_2(Console::commandConfig, this)});
 }
 
@@ -1274,7 +1275,11 @@ void Console::commandConfig(socket_native_type fd, std::string_view /*args*/)
 {
     Scheduler* sched = Director::getInstance()->getScheduler();
     sched->performFunctionInCocosThread([=]() {
-        Console::Utility::mydprintf(fd, "%s", Configuration::getInstance()->getInfo().c_str());
+        system_info::logBuildWarnings();
+        Console::Utility::mydprintf(fd, "Build\n%s\nBuilt-in configuration\n%s\nGraphics\n%s\n",
+                                  Value(SystemInfo::getBuild()).getDescription().c_str(),
+                                  Configuration::getInstance()->describeBuiltins().c_str(),
+                                  Value(SystemInfo::getGraphics()).getDescription().c_str());
         Console::Utility::sendPrompt(fd);
     });
 }

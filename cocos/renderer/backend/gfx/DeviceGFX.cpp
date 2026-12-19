@@ -162,6 +162,10 @@ DeviceGFX::API DeviceGFX::getAPI()
 }
 
 DeviceGFX::DeviceGFX()
+    : _lightLimits{
+          Configuration::getInstance()->getValue("cocos.3d.max_dir_light_in_shader").asInt(),
+          Configuration::getInstance()->getValue("cocos.3d.max_point_light_in_shader").asInt(),
+          Configuration::getInstance()->getValue("cocos.3d.max_spot_light_in_shader").asInt()}
 {
     const auto* device = gfx::Device::getInstance();
     if (!device)
@@ -186,9 +190,12 @@ DeviceGFX::DeviceGFX()
     });
 }
 
+static void clearBuiltinShaderInfo();
+
 DeviceGFX::~DeviceGFX()
 {
     ProgramCache::destroyInstance();
+    clearBuiltinShaderInfo();
     delete _deviceInfo;
     _deviceInfo = nullptr;
 }
@@ -467,17 +474,27 @@ struct BuiltinShaderHelper
     }
 };
 
-static std::string getShaderMacrosForLight()
+static void clearBuiltinShaderInfo()
+{
+    BuiltinShaderAttributes.clear();
+    BuiltinShaderUniforms.clear();
+    BuiltinShaderLightCommonUniforms.clear();
+    BuiltinShaderTextures.clear();
+    BuiltinShaderNames.clear();
+}
+
+std::string DeviceGFX::LightLimits::shaderMacros() const
 {
     constexpr auto def = "\n#define MAX_DIRECTIONAL_LIGHT_NUM %d \n"
         "\n#define MAX_POINT_LIGHT_NUM %d \n"
-        "\n#define MAX_SPOT_LIGHT_NUM %d \n";
-    const auto conf = Configuration::getInstance();
-    return StringUtils::format(
-        def,
-        conf->getMaxSupportDirLightInShader(),
-        conf->getMaxSupportPointLightInShader(),
-        conf->getMaxSupportSpotLightInShader());
+        "\n#define MAX_SPOT_LIGHT_NUM %d \n"
+        "#define POINT_LIGHT_LOCATION %d\n"
+        "#define SPOT_LIGHT_LOCATION %d\n"
+        "#define SPOT_DIRECTION_LOCATION %d\n";
+    // GLSL ES requires literal locations. Slot 1 also carries the non-mapped normal.
+    const int firstPoint = 1 + (directional > 0 ? directional : 1);
+    return StringUtils::format(def, directional, point, spot,
+        firstPoint, firstPoint + point, firstPoint + point + spot);
 }
 
 void DeviceGFX::initBuiltinShaderInfo()
@@ -607,11 +624,9 @@ void DeviceGFX::initBuiltinShaderInfo()
     // helper.set(cameraClear_frag).name("cameraClear_frag");
     helper.set(CC3D_color_frag).name("CC3D_color_frag").uniform("u_color", Type::FLOAT4);
 
-    std::string def                = getShaderMacrosForLight();
+    std::string def                = _lightLimits.shaderMacros();
     std::string normalMapDef       = "\n#define USE_NORMAL_MAPPING 1 \n";
-    const auto nDir                = Configuration::getInstance()->getMaxSupportDirLightInShader();
-    const auto nPoint              = Configuration::getInstance()->getMaxSupportPointLightInShader();
-    const auto nSpot               = Configuration::getInstance()->getMaxSupportSpotLightInShader();
+    const auto& [nDir, nPoint, nSpot] = _lightLimits;
     const int SKINNING_JOINT_COUNT = 60;
 
     helper.set(def + CC3D_colorNormal_frag);

@@ -323,6 +323,16 @@ static keyCodeItem g_keyCodeStructArray[] = {
 // implement RenderViewImpl
 //////////////////////////////////////////////////////////////////////////
 
+#ifdef CC_GLFW_WAYLAND
+namespace detail::configuration
+{
+// GLFW cannot be queried before initialization. Only an active Wayland host
+// restricts new preferences, and switching hosts must preserve previous ones.
+static bool wayland = false;
+bool requiresVulkan() { return wayland; }
+}
+#endif
+
 RenderViewImpl::RenderViewImpl(bool initglfw)
     : _captured(false)
     , _isInRetinaMonitor(false)
@@ -346,6 +356,9 @@ RenderViewImpl::RenderViewImpl(bool initglfw)
     {
         glfwSetErrorCallback(GLFWEventHandler::onGLFWError);
         glfwInit();
+#ifdef CC_GLFW_WAYLAND
+        detail::configuration::wayland = glfwGetPlatform() == GLFW_PLATFORM_WAYLAND;
+#endif
     }
 }
 
@@ -360,6 +373,9 @@ RenderViewImpl::~RenderViewImpl()
     _macBridge = nullptr;
 #endif
     display::endSession();
+#ifdef CC_GLFW_WAYLAND
+    detail::configuration::wayland = false;
+#endif
     glfwTerminate();
 }
 
@@ -441,43 +457,35 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
 
     _frameZoomFactor = frameZoomFactor;
     bool useGL = CC_TARGET_PLATFORM != CC_PLATFORM_MAC;
-    auto desiredApi = cc::gfx::API::VULKAN;
+    const auto* config = Configuration::getInstance();
+    auto desiredApi = static_cast<cc::gfx::API>(config->getValue("cocos.gfx.desired_api").asInt());
     bool allowApiFallback = true;
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-    desiredApi = cc::gfx::API::METAL;
-    const auto& configuredAPI = Configuration::getInstance()->getValue("GFXDesiredAPI");
-    if (!configuredAPI.isNull())
+    if (desiredApi != cc::gfx::API::METAL)
     {
-        const auto family = configuredAPI.getTypeFamily();
-        const bool numeric = family == Value::Type::INTEGER || family == Value::Type::FLOAT ||
-                             family == Value::Type::DOUBLE;
-        if (!numeric || configuredAPI.asDouble() != static_cast<double>(desiredApi))
-        {
-            CC_LOG_ERROR("macOS RenderViewImpl: GFXDesiredAPI must be Metal (%d), got %s",
-                static_cast<int>(desiredApi), configuredAPI.getDescription().c_str());
-            return false;
-        }
+        CC_LOG_WARNING("Ignoring non-Metal preference on macOS");
+        desiredApi = cc::gfx::API::METAL;
     }
     useGL = false;
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 #else
-    const auto configAPI = Configuration::getInstance()->getValue("GFXDesiredAPI").asInt((int)desiredApi);
-    if (0 <= configAPI && configAPI <= (int)cc::gfx::API::WEBGPU)
-	    desiredApi = (cc::gfx::API)configAPI;
+    if (desiredApi == cc::gfx::API::METAL)
+    {
+        CC_LOG_WARNING("Metal unavailable, using Vulkan");
+        desiredApi = cc::gfx::API::VULKAN;
+    }
 #ifdef CC_GLFW_WAYLAND
     if (glfwGetPlatform() == GLFW_PLATFORM_WAYLAND)
     {
-        // GFX's EGL swapchains own an EGL native window. A wl_surface is valid
-        // for Vulkan WSI but cannot be used as an EGL native window.
-        if (desiredApi != cc::gfx::API::VULKAN && desiredApi != cc::gfx::API::UNKNOWN)
+        if (desiredApi != cc::gfx::API::VULKAN)
         {
-            CC_LOG_ERROR("Native Wayland requires the Vulkan renderer. Select the X11 platform for GLES.");
-            return false;
+            CC_LOG_WARNING("Native Wayland requires Vulkan, keeping the saved preference for X11");
+            desiredApi = cc::gfx::API::VULKAN;
         }
         allowApiFallback = false;
     }
 #endif
-    useGL = !(desiredApi == cc::gfx::API::VULKAN || desiredApi == cc::gfx::API::METAL || desiredApi == cc::gfx::API::UNKNOWN);
+    useGL = desiredApi == cc::gfx::API::GLES2 || desiredApi == cc::gfx::API::GLES3;
     if (!useGL)
     {
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -628,21 +636,9 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
     void* hdl = getRenderSurfaceHandle();
     CC_ASSERT(hdl);
 
-    const auto& cfgMT = Configuration::getInstance()->getValue("GFXMultithreaded");
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-    // Each creation applies its own setting, including after an earlier false override.
-    cc::gfx::DeviceManager::DETACH_DEVICE_THREAD =
-        cfgMT.getType() != Value::Type::BOOLEAN || cfgMT.asBool();
-#endif
-    if (cfgMT.getType() == Value::Type::BOOLEAN && !cfgMT.asBool())
-    {
-        cc::gfx::DeviceManager::DETACH_DEVICE_THREAD = false;
-        CC_LOG_INFO("Disable detach thread");
-    }
-    else
-    {
-        CC_LOG_INFO("Enable detach thread");
-    }
+    const bool threaded = config->getValue("cocos.gfx.multithreaded").asBool();
+    cc::gfx::DeviceManager::DETACH_DEVICE_THREAD = threaded;
+    CC_LOG_INFO("%s detach thread", threaded ? "Enable" : "Disable");
     cc::gfx::DeviceInfo info;
     const auto device = cc::gfx::DeviceManager::create(info, desiredApi, allowApiFallback);
     if (!device)
@@ -698,7 +694,7 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
         glfwSwapInterval(_renderViewAttributes.vsync ? 1 : 0);
 #endif
 
-    const auto& cfgExclusive = Configuration::getInstance()->getValue("CreateWithFullScreenExclusive");
+    const auto cfgExclusive = config->getValue("cocos.window.fullscreen_exclusive");
     if (_monitor && cfgExclusive.getType() == Value::Type::BOOLEAN)
     {
         // apply config

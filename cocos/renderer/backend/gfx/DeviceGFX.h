@@ -14,6 +14,15 @@ class CC_DLL DeviceGFX : public Device
     bool vsync         = true;
 
 public:
+    struct LightLimits
+    {
+        int directional;
+        int point;
+        int spot;
+        std::string shaderMacros() const;
+    };
+    const LightLimits& getLightLimits() const { return _lightLimits; }
+
     static DeviceGFX* getInstance();
     static void setSwapchainInfo(void* windowHandle, bool vsync, uint32_t width, uint32_t height,
                                  void* nativeRenderSurface = nullptr);
@@ -262,7 +271,10 @@ protected:
      */
     ShaderModule* newShaderModule(backend::ShaderStage stage, std::string_view source) override;
 
-    static void initBuiltinShaderInfo();
+    void initBuiltinShaderInfo();
+
+private:
+    const LightLimits _lightLimits;
 };
 
 CC_BACKEND_END

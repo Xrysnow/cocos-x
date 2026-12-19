@@ -157,9 +157,8 @@ bool RenderViewImpl::setupGfxSurface(void* nativeView)
     // create it here, before Director::setRenderView runs Renderer::init.
     if (!cc::gfx::Device::getInstance())
     {
-        const auto& cfgMT = Configuration::getInstance()->getValue("GFXMultithreaded");
         cc::gfx::DeviceManager::DETACH_DEVICE_THREAD =
-            cfgMT.getType() != Value::Type::BOOLEAN || cfgMT.asBool();
+            Configuration::getInstance()->getValue("cocos.gfx.multithreaded").asBool();
 
         cc::gfx::DeviceInfo info;
         const auto device = cc::gfx::DeviceManager::create(info, cc::gfx::API::METAL);

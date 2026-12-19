@@ -86,13 +86,14 @@ The Windows and Linux USB backends expose `bodyHaptics` when the matching contro
 
 ### Enable Windows.Gaming.Input
 
-Connect the Xbox controller before launching the application. Enable WGI in `cc.Configuration` from the startup script before the first engine frame.
+Connect the Xbox controller before launching the application. Save the [WGI preference](configuration.md) once on Windows. To affect this session, save it before the gamepad service first runs, including maintenance while paused.
 
 ```lua
-cc.Configuration:getInstance():setValue("cocos.gamepad.windows.wgi", true)
+local saved = cc.Configuration:getInstance():setValue("cocos.gamepad.windows.wgi", true)
+if not saved then print("Could not save gamepad preference") end
 ```
 
-Pass a boolean `true` to opt in. Use `false` or omit the setting to keep the default XInput path. The Windows gamepad service reads the setting once at startup on the first engine frame. The engine resolves WinRT entry points and checks `Gamepad` and `RawGameController` at runtime. The identification API is available from Windows 10 version 1703, build 15063. If activation or enumeration fails, or the startup probe finds no supported Xbox controller with trigger rumble capability, the process uses XInput. [Microsoft API requirements](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.rawgamecontroller?view=winrt-26100) · [Windows backend selection](../cocos/input/gamepad/private/win/WinGamepadBackend.cpp)
+Pass a boolean `true` to opt in. Use `false` to select XInput or `nil` to restore the default. The service reads this preference once. Changes made later apply at the next service start, normally on process restart. The engine resolves WinRT entry points and checks `Gamepad` and `RawGameController` at runtime. The identification API is available from Windows 10 version 1703, build 15063. If activation or enumeration fails, or the startup probe finds no supported Xbox controller with trigger rumble capability, the process uses XInput. [Microsoft API requirements](https://learn.microsoft.com/en-us/uwp/api/windows.gaming.input.rawgamecontroller?view=winrt-26100) · [Windows backend selection](../cocos/input/gamepad/private/win/WinGamepadBackend.cpp)
 
 The two Xbox paths are exclusive. XInput slots cannot be matched reliably to WGI objects, especially with identical controllers or after hotplug. Exclusive selection prevents duplicate pads and competing motor writes. WGI mode also filters the known Xbox interfaces from the legacy Windows paths. [WGI backend](../cocos/input/gamepad/private/win/WinWgi.cpp)
 

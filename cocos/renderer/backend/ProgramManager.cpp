@@ -29,27 +29,9 @@
 #include "renderer/ccShaders.h"
 #include "base/Macros.h"
 #include "platform/PlatformMacros.h"
-#include "base/Configuration.h"
+#include "renderer/backend/gfx/DeviceGFX.h"
 
 CC_BACKEND_BEGIN
-
-namespace
-{
-std::string getShaderMacrosForLight()
-{
-    char def[256];
-    auto conf = Configuration::getInstance();
-
-    snprintf(def, sizeof(def) - 1,
-             "\n#define MAX_DIRECTIONAL_LIGHT_NUM %d \n"
-             "\n#define MAX_POINT_LIGHT_NUM %d \n"
-             "\n#define MAX_SPOT_LIGHT_NUM %d \n",
-             conf->getMaxSupportDirLightInShader(), conf->getMaxSupportPointLightInShader(),
-             conf->getMaxSupportSpotLightInShader());
-
-    return std::string(def);
-}
-}  // namespace
 
 ProgramManager* ProgramManager::_sharedProgramManager = nullptr;
 
@@ -267,7 +249,7 @@ bool ProgramManager::init()
     registerProgramFactory(ProgramType::SKYBOX_3D, CC3D_skybox_vert, CC3D_skybox_frag, VertexLayoutHelper::setupSkyBox);
     registerProgramFactory(ProgramType::SKINPOSITION_TEXTURE_3D, CC3D_skinPositionTexture_vert, CC3D_colorTexture_frag,
                            VertexLayoutHelper::setupDummy);
-    auto lightDef = getShaderMacrosForLight();
+    auto lightDef = DeviceGFX::getInstance()->getLightLimits().shaderMacros();
     registerProgramFactory(ProgramType::SKINPOSITION_NORMAL_TEXTURE_3D, lightDef + CC3D_skinPositionNormalTexture_vert,
                            lightDef + CC3D_colorNormalTexture_frag, VertexLayoutHelper::setupDummy);
     registerProgramFactory(ProgramType::POSITION_NORMAL_TEXTURE_3D, lightDef + CC3D_positionNormalTexture_vert,

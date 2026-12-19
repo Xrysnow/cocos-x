@@ -32,7 +32,7 @@
 #include "2d/Scene.h"
 #include "base/EventDispatcher.h"
 #include "base/Director.h"
-#include "base/Configuration.h"
+#include "renderer/backend/gfx/DeviceGFX.h"
 #include "renderer/TextureCache.h"
 #include "renderer/Material.h"
 #include "renderer/Technique.h"
@@ -66,10 +66,7 @@ std::string s_uniformSamplerName[] = {
 // helpers
 void Mesh::resetLightUniformValues()
 {
-    const auto& conf  = Configuration::getInstance();
-    int maxDirLight   = conf->getMaxSupportDirLightInShader();
-    int maxPointLight = conf->getMaxSupportPointLightInShader();
-    int maxSpotLight  = conf->getMaxSupportSpotLightInShader();
+    const auto& [maxDirLight, maxPointLight, maxSpotLight] = backend::DeviceGFX::getInstance()->getLightLimits();
 
     _dirLightUniformColorValues.assign(maxDirLight, Vec3::ZERO);
     _dirLightUniformDirValues.assign(maxDirLight, Vec3::ZERO);
@@ -546,10 +543,7 @@ void Mesh::setLightUniforms(Pass* pass, Scene* scene, const Vec4& color, unsigne
     CCASSERT(pass, "Invalid Pass");
     CCASSERT(scene, "Invalid scene");
 
-    const auto& conf  = Configuration::getInstance();
-    int maxDirLight   = conf->getMaxSupportDirLightInShader();
-    int maxPointLight = conf->getMaxSupportPointLightInShader();
-    int maxSpotLight  = conf->getMaxSupportSpotLightInShader();
+    const auto& [maxDirLight, maxPointLight, maxSpotLight] = backend::DeviceGFX::getInstance()->getLightLimits();
     auto& lights      = scene->getLights();
 
     auto bindings = pass->getVertexAttributeBinding();

@@ -39,6 +39,7 @@ THE SOFTWARE.
 
 #include "2d/SpriteFrameCache.h"
 #include "platform/FileUtils.h"
+#include "platform/SystemInfoInternal.h"
 
 #include "2d/ActionManager.h"
 #include "2d/FontFNT.h"
@@ -95,7 +96,6 @@ NS_CC_BEGIN
 // singleton stuff
 static Director* s_SharedDirector = nullptr;
 
-#define kDefaultFPS 60  // 60 frames per second
 
 const char* Director::EVENT_BEFORE_SET_NEXT_SCENE = "director_before_set_next_scene";
 const char* Director::EVENT_AFTER_SET_NEXT_SCENE  = "director_after_set_next_scene";
@@ -247,14 +247,14 @@ void Director::setDefaultValues()
     Configuration* conf = Configuration::getInstance();
 
     // default FPS
-    float fps             = conf->getValue("cocos.fps", Value(kDefaultFPS)).asFloat();
+    float fps             = conf->getValue("cocos.fps").asFloat();
     _oldAnimationInterval = _animationInterval = 1.0f / fps;
 
     // Display FPS
-    _statsDisplay = conf->getValue("cocos.display_fps", Value(false)).asBool();
+    _statsDisplay = conf->getValue("cocos.display_fps").asBool();
 
     // GL projection
-    std::string projection = conf->getValue("cocos.render.projection", Value("3d")).asString();
+    std::string projection = conf->getValue("cocos.render.projection").asString();
     if (projection == "3d")
         _projection = Projection::_3D;
     else if (projection == "2d")
@@ -265,7 +265,7 @@ void Director::setDefaultValues()
         CCASSERT(false, "Invalid projection value");
 
     // Default pixel format for PNG images with alpha
-    std::string pixel_format = conf->getValue("cocos.texture.pixel_format_for_png", Value("rgba8888")).asString();
+    std::string pixel_format = conf->getValue("cocos.texture.pixel_format_for_png").asString();
     if (pixel_format == "rgba8888")
         Texture2D::setDefaultAlphaPixelFormat(backend::PixelFormat::RGBA8);
     else if (pixel_format == "rgba4444")
@@ -279,16 +279,16 @@ void Director::setDefaultValues()
     */
 
     // PVR v2 has alpha premultiplied ?
-    bool pvr_alpha_premultiplied = conf->getValue("cocos.texture.pvrv2_has_alpha_premultiplied", Value(false)).asBool();
+    bool pvr_alpha_premultiplied = conf->getValue("cocos.texture.pvrv2_has_alpha_premultiplied").asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::PVR, pvr_alpha_premultiplied);
 
     // ASTC has alpha premultiplied ?
-    bool astc_alpha_premultiplied = conf->getValue("cocos.texture.astc_has_pma", Value{true}).asBool();
+    bool astc_alpha_premultiplied = conf->getValue("cocos.texture.astc_has_pma").asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::ASTC, astc_alpha_premultiplied);
 
     // ETC2 has alpha premultiplied ?
     // Note: no suitable tools(etc2comp, Mali Texture Compression Tool, PVRTexTool) support do PMA currently, so set etc2 PMA default to `false`
-    bool etc2_alpha_premultiplied = conf->getValue("cocos.texture.etc2_has_pma", Value{false}).asBool();
+    bool etc2_alpha_premultiplied = conf->getValue("cocos.texture.etc2_has_pma").asBool();
     Image::setCompressedImagesHavePMA(Image::CompressedImagePMAFlag::ETC2, etc2_alpha_premultiplied);
 }
 
@@ -455,10 +455,11 @@ void Director::setRenderView(RenderView* renderView)
     if (_renderView != renderView)
     {
         dialog::setView(renderView);
-        // Configuration. Gather GPU info
-        Configuration* conf = Configuration::getInstance();
-        conf->gatherGPUInfo();
-        CCLOG("%s\n", conf->getInfo().c_str());
+        system_info::logBuildWarnings();
+        CCLOG("Build\n%s\nBuilt-in configuration\n%s\nGraphics\n%s\n",
+              Value(SystemInfo::getBuild()).getDescription().c_str(),
+              Configuration::getInstance()->describeBuiltins().c_str(),
+              Value(SystemInfo::getGraphics()).getDescription().c_str());
 
         if (_renderView)
             _renderView->release();

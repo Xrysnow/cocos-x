@@ -25,6 +25,7 @@
 
 const char* CC3D_colorNormalTexture_frag = R"(
 
+#if MAX_DIRECTIONAL_LIGHT_NUM || MAX_POINT_LIGHT_NUM || MAX_SPOT_LIGHT_NUM
 layout(std140, binding=2) uniform CommonLightBlock
 {
 #if (MAX_DIRECTIONAL_LIGHT_NUM > 0)
@@ -38,6 +39,7 @@ layout(std140, binding=2) uniform CommonLightBlock
     vec3 u_SpotLightSourceDirection[MAX_SPOT_LIGHT_NUM];
 #endif
 };
+#endif
 layout(std140, binding=1) uniform FSBlock
 {
 #if (MAX_DIRECTIONAL_LIGHT_NUM > 0)
@@ -70,17 +72,17 @@ layout(location=0) in mediump vec2 TextureCoordOut;
     #endif
 #endif
 #if MAX_POINT_LIGHT_NUM
-    layout(location=2) in mediump vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
+    layout(location=POINT_LIGHT_LOCATION) in mediump vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
 #endif
 #if MAX_SPOT_LIGHT_NUM
-    layout(location=3) in mediump vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
+    layout(location=SPOT_LIGHT_LOCATION) in mediump vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
     #ifdef USE_NORMAL_MAPPING
-        layout(location=4) in mediump vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
+        layout(location=SPOT_DIRECTION_LOCATION) in mediump vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
     #endif
 #endif
 #ifndef USE_NORMAL_MAPPING
     #if ((MAX_DIRECTIONAL_LIGHT_NUM > 0) || (MAX_POINT_LIGHT_NUM > 0) || (MAX_SPOT_LIGHT_NUM > 0))
-        layout(location=5) in mediump vec3 v_normal;
+        layout(location=1) in mediump vec3 v_normal;
     #endif
 #endif
 layout(location=0) out vec4 cc_FragColor;

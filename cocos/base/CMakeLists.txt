@@ -63,6 +63,8 @@ set(COCOS_BASE_SRC
     base/AsyncTaskPool.cpp
     base/AutoreleasePool.cpp
     base/Configuration.cpp
+    base/ConfigurationStorage.cpp
+    base/ConfigurationStorage.h
     base/Console.cpp
     base/Data.cpp
     base/NinePatchImageParser.cpp

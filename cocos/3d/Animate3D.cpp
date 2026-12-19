@@ -67,7 +67,7 @@ bool Animate3D::init(Animation3D* animation)
     animation->retain();
     setDuration(animation->getDuration());
     setOriginInterval(animation->getDuration());
-    setQuality(Configuration::getInstance()->getAnimate3DQuality());
+    setQuality(static_cast<Animate3DQuality>(Configuration::getInstance()->getValue("cocos.3d.animate_quality").asInt()));
     return true;
 }
 
@@ -83,7 +83,7 @@ bool Animate3D::init(Animation3D* animation, float fromTime, float duration)
     setOriginInterval(duration);
     _animation = animation;
     animation->retain();
-    setQuality(Configuration::getInstance()->getAnimate3DQuality());
+    setQuality(static_cast<Animate3DQuality>(Configuration::getInstance()->getValue("cocos.3d.animate_quality").asInt()));
     return true;
 }
 

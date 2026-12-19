@@ -33,6 +33,7 @@ layout(location=3) in vec3 a_tangent;
 layout(location=4) in vec3 a_binormal;
 #endif
 
+#if MAX_DIRECTIONAL_LIGHT_NUM || MAX_POINT_LIGHT_NUM || MAX_SPOT_LIGHT_NUM
 layout(std140, binding=2) uniform CommonLightBlock
 {
 #if (MAX_DIRECTIONAL_LIGHT_NUM > 0)
@@ -46,6 +47,7 @@ layout(std140, binding=2) uniform CommonLightBlock
     vec3 u_SpotLightSourceDirection[MAX_SPOT_LIGHT_NUM];
 #endif
 };
+#endif
 layout(std140, binding=0) uniform VSBlock
 {
     mat4 u_MVPMatrix;
@@ -62,17 +64,17 @@ layout(location=0) out vec2 TextureCoordOut;
     #endif
 #endif
 #if MAX_POINT_LIGHT_NUM
-    layout(location=2) out vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
+    layout(location=POINT_LIGHT_LOCATION) out vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
 #endif
 #if MAX_SPOT_LIGHT_NUM
-    layout(location=3) out vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
+    layout(location=SPOT_LIGHT_LOCATION) out vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
     #ifdef USE_NORMAL_MAPPING
-        layout(location=4) out vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
+        layout(location=SPOT_DIRECTION_LOCATION) out vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
     #endif
 #endif
 #ifndef USE_NORMAL_MAPPING
     #if ((MAX_DIRECTIONAL_LIGHT_NUM > 0) || (MAX_POINT_LIGHT_NUM > 0) || (MAX_SPOT_LIGHT_NUM > 0))
-        layout(location=5) out vec3 v_normal;
+        layout(location=1) out vec3 v_normal;
     #endif
 #endif
 
@@ -158,6 +160,7 @@ layout(location=5) in vec3 a_tangent;
 layout(location=6) in vec3 a_binormal;
 #endif
 
+#if MAX_DIRECTIONAL_LIGHT_NUM || MAX_POINT_LIGHT_NUM || MAX_SPOT_LIGHT_NUM
 layout(std140, binding=2) uniform CommonLightBlock
 {
 #if (MAX_DIRECTIONAL_LIGHT_NUM > 0)
@@ -171,6 +174,7 @@ layout(std140, binding=2) uniform CommonLightBlock
     vec3 u_SpotLightSourceDirection[MAX_SPOT_LIGHT_NUM];
 #endif
 };
+#endif
 layout(std140, binding=0) uniform VSBlock
 {
     vec4 u_matrixPalette[SKINNING_JOINT_COUNT * 3];
@@ -187,17 +191,17 @@ layout(location=0) out vec2 TextureCoordOut;
     #endif
 #endif
 #if MAX_POINT_LIGHT_NUM
-    layout(location=2) out vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
+    layout(location=POINT_LIGHT_LOCATION) out vec3 v_vertexToPointLightDirection[MAX_POINT_LIGHT_NUM];
 #endif
 #if MAX_SPOT_LIGHT_NUM
-    layout(location=3) out vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
+    layout(location=SPOT_LIGHT_LOCATION) out vec3 v_vertexToSpotLightDirection[MAX_SPOT_LIGHT_NUM];
     #ifdef USE_NORMAL_MAPPING
-        layout(location=4) out vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
+        layout(location=SPOT_DIRECTION_LOCATION) out vec3 v_spotLightDirection[MAX_SPOT_LIGHT_NUM];
     #endif
 #endif
 #ifndef USE_NORMAL_MAPPING
     #if ((MAX_DIRECTIONAL_LIGHT_NUM > 0) || (MAX_POINT_LIGHT_NUM > 0) || (MAX_SPOT_LIGHT_NUM > 0))
-        layout(location=5) out vec3 v_normal;
+        layout(location=1) out vec3 v_normal;
     #endif
 #endif
 
