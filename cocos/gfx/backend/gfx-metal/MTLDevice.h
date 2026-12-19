@@ -27,6 +27,7 @@
 #import "MTLConfig.h"
 #import "gfx-base/GFXDevice.h"
 #include <dispatch/dispatch.h>
+#include <functional>
 
 namespace cc {
 namespace gfx {
@@ -76,6 +77,11 @@ public:
     void notifySubmitted(CCMTLCommandBuffer *commandBuffer);
     // Device-thread-only barrier. Never calls AppKit or waits for the main thread.
     void waitForIdle();
+
+    using TargetCapture = std::function<void(const uint8_t *, uint32_t, uint32_t)>;
+    void recordTargetCapture(void *native, const Texture *source, TargetCapture consume);
+    // Call after the device has finished recording and submitting pending copies.
+    void drainTargetCaptures();
 
     inline void *getMTLCommandQueue() const { return _mtlCommandQueue; }
     inline void *getMTLDevice() const { return _mtlDevice; }
@@ -147,6 +153,7 @@ protected:
     ccstd::vector<GpuCompletion> _gpuCompletions;
     uint64_t _presentCount = 0;
     dispatch_group_t _presentCompletionGroup = nullptr;
+    dispatch_queue_t _captureQueue = nullptr;
     dispatch_group_t _frameCompletionGroups[MAX_FRAMES_IN_FLIGHT] = {nullptr};
 
     CCMTLGPUDeviceObject *_gpuDeviceObj = nullptr;

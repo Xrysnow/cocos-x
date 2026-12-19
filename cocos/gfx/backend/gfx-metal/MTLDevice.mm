@@ -45,7 +45,10 @@
 #import "base/Log.h"
 #import "profiler/Profiler.h"
 #import <thread>
+#include <atomic>
+#include <climits>
 #include <cstdlib>
+#include <memory>
 
 #if CC_PLATFORM == CC_PLATFORM_MACOS && __has_feature(objc_arc)
 #error "GFX Metal on macOS requires -fno-objc-arc"
@@ -70,6 +73,7 @@ CCMTLDevice::CCMTLDevice() {
     _caps.clipSpaceSignY = 1.0f;
 
     _presentCompletionGroup = dispatch_group_create();
+    _captureQueue = dispatch_queue_create("cc.metal.target-capture", DISPATCH_QUEUE_SERIAL);
     for (auto &group : _frameCompletionGroups) group = dispatch_group_create();
     CCMTLDevice::_instance = this;
 }
@@ -81,6 +85,7 @@ CCMTLDevice::~CCMTLDevice() {
     }
     dispatch_release(_presentCompletionGroup);
     _presentCompletionGroup = nullptr;
+    if (_captureQueue) dispatch_release(_captureQueue);
     CCMTLDevice::_instance = nullptr;
 }
 
@@ -191,6 +196,7 @@ bool CCMTLDevice::doInit(const DeviceInfo &info) {
 
 void CCMTLDevice::doDestroy() {
     waitForIdle();
+    drainTargetCaptures();
     CC_SAFE_DELETE(_gpuDeviceObj);
 
     CC_SAFE_DESTROY_AND_DELETE(_queryPool)
@@ -418,6 +424,76 @@ void CCMTLDevice::copyBuffersToTexture(const uint8_t *const *buffers, Texture *t
 bool CCMTLDevice::copyTextureToBuffers(Texture *src, uint8_t *const *buffers, const BufferTextureCopy *region, uint32_t count) {
     CC_PROFILE(CCMTLDeviceCopyTextureToBuffers);
     return static_cast<CCMTLCommandBuffer *>(_cmdBuff)->copyTextureToBuffers(src, buffers, region, count);
+}
+
+namespace {
+struct TargetReadback {
+    id<MTLBuffer> buffer = nil;
+    dispatch_semaphore_t ready = dispatch_semaphore_create(0);
+    std::atomic_bool completed{false};
+    CCMTLDevice::TargetCapture consume;
+
+    ~TargetReadback() {
+        [buffer release];
+        if (ready) dispatch_release(ready);
+    }
+};
+} // namespace
+
+void CCMTLDevice::recordTargetCapture(void *native, const Texture *source, TargetCapture consume) {
+    if (!native || !source || !consume || !_captureQueue) return;
+    const auto *raw = static_cast<const CCMTLTexture *>(source->getRaw());
+    if (!raw || raw->getFormat() != Format::RGBA8) return;
+    id<MTLTexture> texture = raw->getMTLTexture();
+    if (!texture || texture.framebufferOnly || texture.textureType != MTLTextureType2D ||
+        texture.pixelFormat != MTLPixelFormatRGBA8Unorm || texture.sampleCount != 1 ||
+        texture.mipmapLevelCount != 1 || texture.arrayLength != 1) return;
+    if (@available(macOS 11.0, iOS 10.0, *)) {
+        if (texture.storageMode == MTLStorageModeMemoryless) return;
+    }
+    // Image::initWithRawData multiplies the RGBA byte count as a signed int.
+    const NSUInteger width = texture.width;
+    const NSUInteger height = texture.height;
+    if (!width || !height || width > INT_MAX / 4 / height) return;
+    const NSUInteger rowBytes = width * 4;
+    const NSUInteger size = rowBytes * height;
+
+    // The frame staging pool may be reused before the encoder has read the pixels.
+    auto job = std::make_shared<TargetReadback>();
+    job->consume = std::move(consume);
+    job->buffer = [texture.device newBufferWithLength:size options:MTLResourceStorageModeShared];
+    if (!job->ready || !job->buffer || !job->buffer.contents) return;
+
+    id<MTLCommandBuffer> commands = static_cast<id<MTLCommandBuffer>>(native);
+    id<MTLBlitCommandEncoder> blit = [commands blitCommandEncoder];
+    if (!blit) return;
+    [blit copyFromTexture:texture sourceSlice:0 sourceLevel:0 sourceOrigin:MTLOriginMake(0, 0, 0)
+              sourceSize:MTLSizeMake(width, height, 1) toBuffer:job->buffer destinationOffset:0
+   destinationBytesPerRow:rowBytes destinationBytesPerImage:size];
+    [blit endEncoding];
+
+    // A synchronous read or teardown can commit these commands before queue submission.
+    [commands addCompletedHandler:^(id<MTLCommandBuffer> submitted) {
+        job->completed.store(submitted.status == MTLCommandBufferStatusCompleted);
+        dispatch_semaphore_signal(job->ready);
+    }];
+    // Schedule in recording order so repeated writes to one path stay ordered.
+    dispatch_async(_captureQueue, ^{
+        @autoreleasepool {
+            dispatch_semaphore_wait(job->ready, DISPATCH_TIME_FOREVER);
+            auto deliver = std::move(job->consume);
+            if (!job->completed.load()) return;
+            try {
+                deliver(static_cast<const uint8_t *>(job->buffer.contents), uint32_t(width), uint32_t(height));
+            } catch (...) {
+                CC_LOG_ERROR("Metal target capture: image encoding failed");
+            }
+        }
+    });
+}
+
+void CCMTLDevice::drainTargetCaptures() {
+    if (_captureQueue) dispatch_sync(_captureQueue, ^{});
 }
 
 void CCMTLDevice::getQueryPoolResults(QueryPool *queryPool) {

@@ -354,6 +354,15 @@ void CCMTLCommandBuffer::endRenderPass() {
     _gpuCommandBufferObj->renderPass->reset();
 }
 
+void CCMTLCommandBuffer::customCommand(CustomCommand &&cmd) {
+    // Only the primary owns the submission. renderPass can outlive its encoder.
+    if (!cmd || _gpuCommandBufferObj->isSecondary || _parallelEncoder ||
+        _renderEncoder.getMTLEncoder() || _computeEncoder.isInitialized()) return;
+    @autoreleasepool {
+        if (id<MTLCommandBuffer> buffer = getMTLCommandBuffer()) cmd(buffer);
+    }
+}
+
 void CCMTLCommandBuffer::insertMarker(const MarkerInfo &marker) {
 }
 void CCMTLCommandBuffer::beginMarker(const MarkerInfo &marker) {

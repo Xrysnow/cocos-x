@@ -42,7 +42,7 @@ THE SOFTWARE.
 #include "renderer/backend/Texture.h"
 #include "renderer/backend/RenderTarget.h"
 #include "gfx-base/GFXDevice.h"
-#ifdef CC_USE_VULKAN
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
 #include "base/Log.h"
 #include "gfx-base/GFXCommandBuffer.h"
 #include "renderer/backend/gfx/UtilsGFX.h"
@@ -455,9 +455,22 @@ bool RenderTexture::queueFileSave(std::string_view fileName, Image::Format forma
     return true;
 }
 
-#ifdef CC_USE_VULKAN
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
 namespace
 {
+bool supportsAsyncFileSave(gfx::API api)
+{
+#ifdef CC_USE_VULKAN
+    if (api == gfx::API::VULKAN)
+        return true;
+#endif
+#ifdef CC_USE_METAL
+    if (api == gfx::API::METAL)
+        return true;
+#endif
+    return false;
+}
+
 enum class SaveResult { PENDING, SAVED, FAILED };
 
 struct SaveFile
@@ -480,14 +493,14 @@ struct SaveDelivery
         file->result.compare_exchange_strong(pending, SaveResult::FAILED);
     }
 
-    void encode(const uint8_t* data, uint32_t w, uint32_t h, const std::atomic_bool& lost)
+    void encode(const uint8_t* data, uint32_t w, uint32_t h, const std::atomic_bool* lost = nullptr)
     {
         Image image;
-        bool ok = !lost && image.initWithRawData(data, size_t(w) * h * 4, w, h, 8, file->premultiplied);
+        bool ok = (!lost || !lost->load()) && image.initWithRawData(data, size_t(w) * h * 4, w, h, 8, file->premultiplied);
         if (ok && file->nonPMA && image.hasPremultipliedAlpha())
             image.reversePremultipliedAlpha();
         if (ok)
-            ok = !lost && image.saveToFile(file->path, !file->rgba);
+            ok = (!lost || !lost->load()) && image.saveToFile(file->path, !file->rgba);
         file->result.store(ok ? SaveResult::SAVED : SaveResult::FAILED);
     }
 
@@ -512,11 +525,22 @@ void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& d
         commands->customCommand([source, delivery](void* native) {
             try
             {
+#ifdef CC_USE_VULKAN
                 if (auto* vk = gfx::CCVKDevice::getInstance())
+                {
                     vk->recordTargetCapture(native, source,
                         [delivery](const uint8_t* bytes, uint32_t w, uint32_t h, bool, const std::atomic_bool& lost) {
-                            delivery->encode(bytes, w, h, lost);
+                            delivery->encode(bytes, w, h, &lost);
                         });
+                    return;
+                }
+#endif
+#ifdef CC_USE_METAL
+                if (auto* metal = gfx::CCMTLDevice::getInstance())
+                    metal->recordTargetCapture(native, source, [delivery](const uint8_t* bytes, uint32_t w, uint32_t h) {
+                        delivery->encode(bytes, w, h);
+                    });
+#endif
             }
             catch (...)
             {
@@ -534,10 +558,20 @@ void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& d
 
 void RenderTexture::processFileSaves(bool closing)
 {
-#ifdef CC_USE_VULKAN
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
     if (closing)
     {
-        // The writer has been drained. Never call Lua during teardown.
+#ifdef CC_USE_METAL
+        // Flush the device agent before waiting for the serial writer. Its jobs
+        // may still be waiting on the last frame's Metal command buffer.
+        if (auto* metal = gfx::CCMTLDevice::getInstance(); metal && !pendingSaves.empty())
+        {
+            if (auto* device = gfx::Device::getInstance())
+                device->pollGpuCompletions(true);
+            metal->drainTargetCaptures();
+        }
+#endif
+        // Never call Lua during teardown.
         pendingSaves.clear();
         return;
     }
@@ -582,10 +616,10 @@ bool RenderTexture::saveToFileAsNonPMAAsync(std::string_view name, bool isRGBA, 
 
 bool RenderTexture::queueAsyncFileSave(std::string_view name, bool isRGBA, bool nonPMA, AsyncSaveFileCallback callback)
 {
-#ifdef CC_USE_VULKAN
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL)
     auto* device = gfx::Device::getInstance();
     auto* renderer = _director->getRenderer();
-    if (!device || device->getGfxAPI() != gfx::API::VULKAN || !renderer || renderer->isRendering() ||
+    if (!device || !supportsAsyncFileSave(device->getGfxAPI()) || !renderer || renderer->isRendering() ||
         name.empty() || name.find('\0') != std::string_view::npos)
         return false;
 

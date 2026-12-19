@@ -56,6 +56,7 @@ public:
     void end() override;
     void beginRenderPass(RenderPass *renderPass, Framebuffer *fbo, const Rect &renderArea, const Color *colors, float depth, uint32_t stencil, CommandBuffer *const *secondaryCBs, uint32_t secondaryCBCount) override;
     void endRenderPass() override;
+    void customCommand(CustomCommand &&cmd) override;
     void insertMarker(const MarkerInfo &marker) override;
     void beginMarker(const MarkerInfo &marker) override;
     void endMarker() override;

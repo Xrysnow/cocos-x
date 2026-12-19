@@ -26,7 +26,8 @@ THE SOFTWARE.
 #import "platform/Image.h"
 #import "platform/Common.h"
 #import "platform/FileUtils.h"
-#import <string>
+#include <climits>
+#include <memory>
 
 #import <Foundation/Foundation.h>
 #import <UIKit/UIKit.h>
@@ -44,15 +45,7 @@ bool cc::Image::saveToFile(std::string_view filename, bool isToRGB)
               "backend::PixelFormat::RGBA8 uncompressed data for now");
         return false;
     }
-    bool saveToPNG        = false;
-    bool needToCopyPixels = false;
-
-    std::string basename(filename);
-    std::transform(basename.begin(), basename.end(), basename.begin(), ::tolower);
-    if (std::string::npos != basename.find(".png"))
-    {
-        saveToPNG = true;
-    }
+    const bool saveToPNG = FileUtils::getInstance()->getFileExtension(filename) == ".png";
 
     int bitsPerComponent = 8;
     int bitsPerPixel     = hasAlpha() ? 32 : 24;
@@ -64,13 +57,15 @@ bool cc::Image::saveToFile(std::string_view filename, bool isToRGB)
     int bytesPerRow  = (bitsPerPixel / 8) * _width;
     int myDataLength = bytesPerRow * _height;
 
+    std::unique_ptr<unsigned char[]> rgb;
     unsigned char* pixels = _data;
 
     // The data has alpha channel, and want to save it with an RGB png file,
     // or want to save as jpg,  remove the alpha channel.
     if (hasAlpha() && bitsPerPixel == 24)
     {
-        pixels = new unsigned char[myDataLength];
+        rgb.reset(new unsigned char[myDataLength]);
+        pixels = rgb.get();
 
         for (int i = 0; i < _height; ++i)
         {
@@ -81,8 +76,6 @@ bool cc::Image::saveToFile(std::string_view filename, bool isToRGB)
                 pixels[(i * _width + j) * 3 + 2] = _data[(i * _width + j) * 4 + 2];
             }
         }
-
-        needToCopyPixels = true;
     }
 
     // make data provider with data.
@@ -91,42 +84,35 @@ bool cc::Image::saveToFile(std::string_view filename, bool isToRGB)
     {
         bitmapInfo |= kCGImageAlphaLast;
     }
-    CGDataProviderRef provider    = CGDataProviderCreateWithData(nullptr, pixels, myDataLength, nullptr);
+    CGDataProviderRef provider = CGDataProviderCreateWithData(nullptr, pixels, myDataLength, nullptr);
+    if (!provider)
+        return false;
     CGColorSpaceRef colorSpaceRef = CGColorSpaceCreateDeviceRGB();
+    if (!colorSpaceRef)
+    {
+        CGDataProviderRelease(provider);
+        return false;
+    }
     CGImageRef iref = CGImageCreate(_width, _height, bitsPerComponent, bitsPerPixel, bytesPerRow, colorSpaceRef,
                                     bitmapInfo, provider, nullptr, false, kCGRenderingIntentDefault);
-
-    UIImage* image = [[UIImage alloc] initWithCGImage:iref];
-
-    CGImageRelease(iref);
     CGColorSpaceRelease(colorSpaceRef);
     CGDataProviderRelease(provider);
+    if (!iref)
+        return false;
 
-    // NOTE: Prevent memory leak. Requires ARC enabled.
     @autoreleasepool
     {
-        NSData* data;
-        if (saveToPNG)
-        {
-            data = UIImagePNGRepresentation(image);
-        }
-        else
-        {
-            data = UIImageJPEGRepresentation(image, 1.0f);
-        }
+        UIImage* image = [UIImage imageWithCGImage:iref];
+        CGImageRelease(iref);
+        if (!image)
+            return false;
+        NSData* data = saveToPNG ? UIImagePNGRepresentation(image) : UIImageJPEGRepresentation(image, 1.0f);
+        if (!data.length || data.length > INT_MAX)
+            return false;
 
         auto outStream = FileUtils::getInstance()->openFileStream(filename, FileStream::Mode::WRITE);
-        outStream->write(data.bytes, data.length);
+        return outStream && outStream->write(data.bytes, static_cast<unsigned int>(data.length)) == static_cast<int>(data.length);
     }
-
-    [image release];
-
-    if (needToCopyPixels)
-    {
-        delete[] pixels;
-    }
-
-    return true;
 }
 
 NS_CC_END
