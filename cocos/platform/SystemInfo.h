@@ -41,7 +41,8 @@ public:
      * Read the renderer's last published snapshot of the active device.
      * Check ok before using api, multithreaded, vendor, renderer, deviceName,
      * extensions, limits or features. Missing fields have reasons in missing.
-     * A backend fallback can make api differ from cocos.gfx.desired_api.
+     * The integer api identifies the actual backend. A fallback can select
+     * a different backend from the internal string preference cocos.gfx.desired_api.
      * Query again after device recreation. Earlier copies stay unchanged.
      *
      * Before publication, after loss or after destruction, ok is false

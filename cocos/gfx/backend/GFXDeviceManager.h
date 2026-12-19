@@ -39,10 +39,6 @@
     #include "gfx-gles3/GLES3Device.h"
 #endif
 
-#ifdef CC_USE_GLES2
-    #include "gfx-gles2/GLES2Device.h"
-#endif
-
 #include "gfx-empty/EmptyDevice.h"
 
 namespace cc {
@@ -57,12 +53,6 @@ public:
         Device* device = nullptr;
         switch (preferredAPI)
         {
-        case API::GLES2:
-#ifdef CC_USE_GLES2
-            if (tryCreate<GLES2Device>(info, &device))
-                return device;
-#endif
-            break;
         case API::GLES3:
 #ifdef CC_USE_GLES3
             if (tryCreate<GLES3Device>(info, &device))
@@ -86,8 +76,6 @@ public:
                 return device;
             break;
         case API::NVN:
-        case API::WEBGL:
-        case API::WEBGL2:
         case API::WEBGPU:
         default:
             break;
@@ -105,10 +93,6 @@ public:
 #endif
 #ifdef CC_USE_GLES3
         if (preferredAPI != API::GLES3 && tryCreate<GLES3Device>(info, &device))
-            return device;
-#endif
-#ifdef CC_USE_GLES2
-        if (preferredAPI != API::GLES2 && tryCreate<GLES2Device>(info, &device))
             return device;
 #endif
         if (tryCreate<EmptyDevice>(info, &device))

@@ -29,7 +29,7 @@ THE SOFTWARE.
 #include "platform/FileDialogInternal.h"
 #include "platform/desktop/TextInputGLFW.h"
 #include "platform/Application.h"
-#include "base/Configuration.h"
+#include "base/GraphicsBackend.h"
 #include "base/Director.h"
 #include "base/Touch.h"
 #include "base/EventDispatcher.h"
@@ -56,7 +56,7 @@ THE SOFTWARE.
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
 #include "platform/mac/RenderViewImpl-desktop-mac.h"
-#if !defined(CC_USE_METAL) || defined(CC_USE_VULKAN) || defined(CC_USE_GLES2) || defined(CC_USE_GLES3)
+#if !defined(CC_USE_METAL) || defined(CC_USE_VULKAN) || defined(CC_USE_GLES3)
 #error "macOS RenderViewImpl requires GFX Metal only."
 #endif
 #else
@@ -456,17 +456,15 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
 #endif
 
     _frameZoomFactor = frameZoomFactor;
-    bool useGL = CC_TARGET_PLATFORM != CC_PLATFORM_MAC;
     const auto* config = Configuration::getInstance();
-    auto desiredApi = static_cast<cc::gfx::API>(config->getValue("cocos.gfx.desired_api").asInt());
-    bool allowApiFallback = true;
+    auto desiredApi = detail::configuration::preferredBackend(*config);
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     if (desiredApi != cc::gfx::API::METAL)
     {
         CC_LOG_WARNING("Ignoring non-Metal preference on macOS");
         desiredApi = cc::gfx::API::METAL;
     }
-    useGL = false;
+    constexpr bool useGL = false;
     glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
 #else
     if (desiredApi == cc::gfx::API::METAL)
@@ -482,10 +480,9 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
             CC_LOG_WARNING("Native Wayland requires Vulkan, keeping the saved preference for X11");
             desiredApi = cc::gfx::API::VULKAN;
         }
-        allowApiFallback = false;
     }
 #endif
-    useGL = desiredApi == cc::gfx::API::GLES2 || desiredApi == cc::gfx::API::GLES3;
+    const bool useGL = desiredApi == cc::gfx::API::GLES3;
     if (!useGL)
     {
         glfwWindowHint(GLFW_CLIENT_API, GLFW_NO_API);
@@ -640,35 +637,23 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
     cc::gfx::DeviceManager::DETACH_DEVICE_THREAD = threaded;
     CC_LOG_INFO("%s detach thread", threaded ? "Enable" : "Disable");
     cc::gfx::DeviceInfo info;
-    const auto device = cc::gfx::DeviceManager::create(info, desiredApi, allowApiFallback);
-    if (!device)
+    // GLFW selects the client API before device creation. Switching APIs requires
+    // a new window and, for GLES, a current context and loaded GL entry points.
+    const auto device = cc::gfx::DeviceManager::create(info, desiredApi, false);
+    if (!device || device->getGfxAPI() != desiredApi)
     {
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-        CC_LOG_ERROR("macOS RenderViewImpl: failed to create a GFX Metal device");
-#else
-        ccMessageBox("Failed to create device", "Error");
+        CC_LOG_ERROR("Failed to create graphics device for GLFW window (requested=%d, actual=%d)",
+            static_cast<int>(desiredApi), device ? static_cast<int>(device->getGfxAPI()) : -1);
+        if (device)
+        {
+            device->destroy();
+            delete device;
+        }
+#if (CC_TARGET_PLATFORM != CC_PLATFORM_MAC)
+        ccMessageBox(useGL ? "Failed to create the GLES 3 device." : "Failed to create the Vulkan device.", "Error");
 #endif
         return false;
     }
-
-    const auto api = device->getGfxAPI();
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-    if (api != cc::gfx::API::METAL)
-    {
-        CC_LOG_ERROR("macOS RenderViewImpl: Metal device creation fell back to unsupported API %d",
-            static_cast<int>(api));
-        // No renderer adapter or swapchain exists yet; destroy the rejected GFX device first.
-        device->destroy();
-        delete device;
-        return false;
-    }
-#else
-    if (api != desiredApi)
-    {
-        CC_LOG_WARNING("Device API is not desired, changed from %d to %d",
-            (int)desiredApi, (int)api);
-    }
-#endif
 
     refreshRenderSurfaceState();
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
@@ -681,7 +666,7 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
         _renderViewAttributes.vsync ? "on" : "off");
 #else
 #if CC_TARGET_PLATFORM == CC_PLATFORM_LINUX
-    if (api == cc::gfx::API::VULKAN)
+    if (desiredApi == cc::gfx::API::VULKAN)
         hdl = _mainWindow; // glfwCreateWindowSurface selects the active WSI.
 #endif
     backend::DeviceGFX::setSwapchainInfo(hdl, true,
@@ -1020,7 +1005,7 @@ void RenderViewImpl::setFullscreen(GLFWmonitor* monitor, int w, int h, int refre
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
         const auto api = cc::gfx::Device::getInstance()->getGfxAPI();
-        if (api == cc::gfx::API::GLES2 || api == cc::gfx::API::GLES3)
+        if (api == cc::gfx::API::GLES3)
         {
             // GLES workaround: a surface that exactly matches the monitor size may
             // be taken over by the driver into exclusive fullscreen automatically;

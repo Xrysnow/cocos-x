@@ -45,15 +45,13 @@ public:
 
     enum API : uint32_t
     {
-        UNKNOWN,
-        GLES2,
-        GLES3,
-        METAL,
-        VULKAN,
-        NVN,
-        WEBGL,
-        WEBGL2,
-        WEBGPU,
+        // Device IDs are exposed by SystemInfo. Leave retired IDs unused.
+        UNKNOWN = 0,
+        GLES3 = 2,
+        METAL = 3,
+        VULKAN = 4,
+        NVN = 5,
+        WEBGPU = 8,
     };
 
     static API getAPI();

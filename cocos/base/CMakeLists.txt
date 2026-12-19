@@ -65,6 +65,7 @@ set(COCOS_BASE_SRC
     base/Configuration.cpp
     base/ConfigurationStorage.cpp
     base/ConfigurationStorage.h
+    base/GraphicsBackend.h
     base/Console.cpp
     base/Data.cpp
     base/NinePatchImageParser.cpp

@@ -40,14 +40,6 @@ gfx::Filter getMipmapFilter(SamplerFilter filter)
     }
     return gfx::Filter::NONE;
 }
-bool canGenerateMipmap(gfx::Device* device, uint32_t w, uint32_t h)
-{
-    const auto api    = device->getGfxAPI();
-    const auto legacy = api == gfx::API::WEBGL;
-    if (legacy)
-        return ISPOW2(w) && ISPOW2(h);
-    return true;
-}
 }  // namespace
 
 Texture2DGFX::Texture2DGFX(const TextureDescriptor& descriptor)
@@ -133,12 +125,6 @@ void Texture2DGFX::updateTextureDescriptor(const TextureDescriptor& descriptor, 
                 "pixel format %s is not supported (feature=0x%x)",
                 gfx::GFX_FORMAT_INFOS[gfx::toNumber(_info.format)].name.c_str(),
                 (int)feature);
-        }
-        else if (_info.format == gfx::Format::L8 || _info.format == gfx::Format::LA8)
-        {
-            CC_LOG_WARNING(
-                "pixel format %s in ES2 uses different channel in shaders",
-                gfx::GFX_FORMAT_INFOS[gfx::toNumber(_info.format)].name.c_str());
         }
     }
 

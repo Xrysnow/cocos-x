@@ -107,7 +107,6 @@ bool gles3wInit(void) {
     // }
 
     // eglwLoadProcs(gles3wLoad);
-    // gles2wLoadProcs(gles3wLoad);
     // gles3wLoadProcs(gles3wLoad);
 
     // gladLoadEGL(nullptr, (GLADloadfunc)gles3wLoad);

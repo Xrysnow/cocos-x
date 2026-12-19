@@ -30,7 +30,7 @@ THE SOFTWARE.
 #include "base/EventType.h"
 #include "base/EventDispatcher.h"
 #include "renderer/TextureCache.h"
-#include "base/Configuration.h"
+#include "base/GraphicsBackend.h"
 #include "renderer/backend/gfx/DeviceGFX.h"
 #include "gfx/backend/GFXDeviceManager.h"
 #include "base/threading/MessageQueue.h"
@@ -283,15 +283,13 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
     // Publish the accepted attach dimensions before Lua's startup queries.
     hostSurfaceSize = Size(float(width), float(height));
     auto* config = Configuration::getInstance();
-    auto preferred = cc::gfx::API::VULKAN;
-    const int configured = config->getValue("cocos.gfx.desired_api").asInt();
-    if (configured == (int)cc::gfx::API::VULKAN || configured == (int)cc::gfx::API::GLES3)
-        preferred = (cc::gfx::API)configured;
+    const auto configured = cc::detail::configuration::preferredBackend(*config);
+    const auto preferred = configured == cc::gfx::API::GLES3 ? configured : cc::gfx::API::VULKAN;
     if (!cc::gfx::Device::getInstance())
     {
         cc::gfx::DeviceInfo info;
         auto* device = cc::gfx::DeviceManager::create(info, preferred);
-        if (!device || device->getGfxAPI() == cc::gfx::API::UNKNOWN || device->getGfxAPI() == cc::gfx::API::GLES2)
+        if (!device || (device->getGfxAPI() != cc::gfx::API::VULKAN && device->getGfxAPI() != cc::gfx::API::GLES3))
         {
             __android_log_print(ANDROID_LOG_ERROR, HOST_TAG, "empty-device-rejected preferred=%d actual=%d",
                 (int)preferred, device ? (int)device->getGfxAPI() : -1);

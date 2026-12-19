@@ -114,7 +114,6 @@ protected:
         std::unordered_map<std::string, BlockInfoEx>& blockInfoEx);
     static void updateBlockInfoEx(
         const cc::gfx::ShaderInfo& info, std::unordered_map<std::string, BlockInfoEx>& blockInfoEx);
-    static void fixForGLES2(cc::gfx::ShaderInfo& info);
     static cc::gfx::DescriptorSetLayoutBindingList computeUniformLayoutBindings(
         const cc::gfx::ShaderInfo& info, uint32_t set = 0);
     static SpirvCodes compileSpirvCodes(

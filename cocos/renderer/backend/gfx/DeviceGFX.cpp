@@ -158,7 +158,14 @@ void DeviceGFX::destroy()
 
 DeviceGFX::API DeviceGFX::getAPI()
 {
-    return (API)cc::gfx::Device::getInstance()->getGfxAPI();
+    using GfxAPI = cc::gfx::API;
+    static_assert(UNKNOWN == 0 && static_cast<API>(GfxAPI::UNKNOWN) == UNKNOWN);
+    static_assert(GLES3 == 2 && static_cast<API>(GfxAPI::GLES3) == GLES3);
+    static_assert(METAL == 3 && static_cast<API>(GfxAPI::METAL) == METAL);
+    static_assert(VULKAN == 4 && static_cast<API>(GfxAPI::VULKAN) == VULKAN);
+    static_assert(NVN == 5 && static_cast<API>(GfxAPI::NVN) == NVN);
+    static_assert(WEBGPU == 8 && static_cast<API>(GfxAPI::WEBGPU) == WEBGPU);
+    return static_cast<API>(cc::gfx::Device::getInstance()->getGfxAPI());
 }
 
 DeviceGFX::DeviceGFX()

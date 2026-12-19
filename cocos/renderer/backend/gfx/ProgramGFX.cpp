@@ -322,19 +322,7 @@ ProgramGFX::ProgramGFX(const cc::gfx::ShaderInfo& shaderInfo) : Program("", "")
         compileStages.push_back(m->getGFXShaderStage().stage);
     }
     const auto api = gfx::Device::getInstance()->getGfxAPI();
-    if (api == gfx::API::GLES2 || api == gfx::API::WEBGL)
-    {
-        fixForGLES2(_info);
-        SpirvCodes spirvCodes = compileSpirvCodes(glslangProgram, compileStages);
-        for (auto& stage : stages)
-        {
-            gfx::ShaderStage s;
-            s.stage  = stage.stage;
-            s.source = UtilsGFX::compileSPIRVtoGLSL(spirvCodes[stage.stage], 100, true);
-            _info.stages.emplace_back(s);
-        }
-    }
-    else if (api == gfx::API::GLES3 || api == gfx::API::WEBGL2)
+    if (api == gfx::API::GLES3)
     {
         // GLES3 includes ES 3.0 devices. The GLES backend advertises compute
         // only for ES >= 3.1; generate shaders for the actual context capability.
@@ -589,9 +577,7 @@ void ProgramGFX::computeShaderInfo(
 void ProgramGFX::updateBlockInfoEx(
     const cc::gfx::ShaderInfo& info, std::unordered_map<std::string, BlockInfoEx>& blockInfoEx)
 {
-    int i             = 0;
-    const auto api    = gfx::Device::getInstance()->getGfxAPI();
-    const auto legacy = api == gfx::API::GLES2 || api == gfx::API::WEBGL;
+    int i = 0;
     for (auto& block : info.blocks)
     {
         const bool hasBlock = blockInfoEx.find(block.name) != blockInfoEx.end();
@@ -613,8 +599,7 @@ void ProgramGFX::updateBlockInfoEx(
 
             auto& uinfo     = ex.members[u.name];
             const auto size = gfx::getTypeSize(u.type);
-            const bool offsetNotOk =
-                !legacy && uinfo.bufferOffset != ex_size && uinfo.bufferOffset != uint32_t(-1);
+            const bool offsetNotOk = uinfo.bufferOffset != ex_size && uinfo.bufferOffset != uint32_t(-1);
             if (hasMember && (uinfo.count != count || uinfo.size != size || offsetNotOk))
             {
                 log("%s '%s': uniform '%s' in block '%s' mismatch, expect count=%d size=%d offset=%d, got "
@@ -635,53 +620,34 @@ void ProgramGFX::updateBlockInfoEx(
             uinfo.bufferOffset = ex_size;
             uinfo.isArray      = isArray;
             uinfo.isMatrix     = u.type >= gfx::Type::MAT2 && u.type <= gfx::Type::MAT4;
-            if (legacy)
-                ex_size += size * count;
-            else
-                ex_size += UtilsGFX::getUniformStd140Size(u.type, layoutCount);
+            ex_size += UtilsGFX::getUniformStd140Size(u.type, layoutCount);
         }
-        if (!legacy)
+        // glslang reports the last member's end; buffer storage also includes
+        // the block's trailing std140 padding.
+        ex_size = UtilsGFX::getUniformStructStd140Size(ex_size);
+        const auto expectedSize = UtilsGFX::getUniformStructStd140Size(reflectedSize);
+        if (hasBlock && ex_size != expectedSize)
         {
-            // glslang reports the last member's end; buffer storage also includes
-            // the block's trailing std140 padding.
-            ex_size = UtilsGFX::getUniformStructStd140Size(ex_size);
-            const auto expectedSize = UtilsGFX::getUniformStructStd140Size(reflectedSize);
-            if (hasBlock && ex_size != expectedSize)
+            log("%s '%s': uniform block '%s' mismatch, expect size=%d, got size=%d",
+                __FUNCTION__,
+                info.name.c_str(),
+                block.name.c_str(),
+                (int)expectedSize,
+                (int)ex_size);
+            uint32_t cur = 0;
+            for (auto& u : block.members)
             {
-                log("%s '%s': uniform block '%s' mismatch, expect size=%d, got size=%d",
-                    __FUNCTION__,
-                    info.name.c_str(),
-                    block.name.c_str(),
-                    (int)expectedSize,
-                    (int)ex_size);
-                uint32_t cur = 0;
-                for (auto& u : block.members)
-                {
-                    const auto& uinfo = ex.members.at(u.name);
-                    const auto layoutCount = uinfo.isArray ? uint32_t(uinfo.count) : 0u;
-                    const auto offset = UtilsGFX::getUniformStd140Offset(u.type, layoutCount, cur);
-                    const auto size = UtilsGFX::getUniformStd140Size(u.type, layoutCount);
-                    cur = offset + size;
-                    log("    '%s': tsize=%d, count=%d, size=%d, offset=%d",
-                        u.name.c_str(), gfx::getTypeSize(u.type), u.count, size, offset);
-                }
+                const auto& uinfo = ex.members.at(u.name);
+                const auto layoutCount = uinfo.isArray ? uint32_t(uinfo.count) : 0u;
+                const auto offset = UtilsGFX::getUniformStd140Offset(u.type, layoutCount, cur);
+                const auto size = UtilsGFX::getUniformStd140Size(u.type, layoutCount);
+                cur = offset + size;
+                log("    '%s': tsize=%d, count=%d, size=%d, offset=%d",
+                    u.name.c_str(), gfx::getTypeSize(u.type), u.count, size, offset);
             }
         }
         ex.size = ex_size;
         ++i;
-    }
-}
-
-void ProgramGFX::fixForGLES2(cc::gfx::ShaderInfo& info)
-{
-    // blocks have been converted to structures named '_BlockName', members should be accessed by '_BlockName.name'
-    for (auto& block : info.blocks)
-    {
-        auto& name = block.name;
-        for (auto& u : block.members)
-        {
-            u.name = "_" + name + "." + u.name;
-        }
     }
 }
 

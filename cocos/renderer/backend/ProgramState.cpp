@@ -244,50 +244,45 @@ void ProgramState::setUniform(const backend::UniformLocation& uniformLocation, c
         return;
     }
     const auto remaining = _vertexUniformBufferSize - size_t(allOffset);
-    const auto api       = cc::gfx::Device::getInstance()->getGfxAPI();
-    const auto legacy    = api == cc::gfx::API::GLES2 || api == cc::gfx::API::WEBGL;
     std::vector<uint8_t> packedData;
-    if (!legacy)
+    const bool mat3 = info->isMatrix && info->size == 9 * sizeof(float);
+    const auto elementSize = size_t(info->size);
+    auto stride = elementSize;
+    if (mat3)
+        stride = 12 * sizeof(float);
+    else if (info->isArray && !info->isMatrix)
+        stride = UtilsGFX::getUniformStructStd140Size(info->size);
+    if (stride != elementSize)
     {
-        const bool mat3 = info->isMatrix && info->size == 9 * sizeof(float);
-        const auto elementSize = size_t(info->size);
-        auto stride = elementSize;
-        if (mat3)
-            stride = 12 * sizeof(float);
-        else if (info->isArray && !info->isMatrix)
-            stride = UtilsGFX::getUniformStructStd140Size(info->size);
-        if (stride != elementSize)
+        // setUniform accepts tightly packed values. Whole-buffer uploads
+        // already use the GPU layout and bypass this conversion.
+        if (elementSize == 0 || size % elementSize != 0 ||
+            size / elementSize > size_t(std::max(info->count, 1)) ||
+            size / elementSize > remaining / stride)
         {
-            // setUniform accepts tightly packed values. Whole-buffer uploads
-            // already use the GPU layout and bypass this conversion.
-            if (elementSize == 0 || size % elementSize != 0 ||
-                size / elementSize > size_t(std::max(info->count, 1)) ||
-                size / elementSize > remaining / stride)
-            {
-                CCASSERT(false, "invalid uniform element count or packed size");
-                return;
-            }
-            const auto count = size / elementSize;
-            packedData.resize(count * stride, 0);
-            const auto source = static_cast<const uint8_t*>(data);
-            for (size_t element = 0; element < count; ++element)
-            {
-                auto target = packedData.data() + element * stride;
-                const auto value = source + element * elementSize;
-                if (mat3)
-                {
-                    for (size_t column = 0; column < 3; ++column)
-                        memcpy(target + column * 4 * sizeof(float),
-                               value + column * 3 * sizeof(float), 3 * sizeof(float));
-                }
-                else
-                {
-                    memcpy(target, value, elementSize);
-                }
-            }
-            data = packedData.data();
-            size = packedData.size();
+            CCASSERT(false, "invalid uniform element count or packed size");
+            return;
         }
+        const auto count = size / elementSize;
+        packedData.resize(count * stride, 0);
+        const auto source = static_cast<const uint8_t*>(data);
+        for (size_t element = 0; element < count; ++element)
+        {
+            auto target = packedData.data() + element * stride;
+            const auto value = source + element * elementSize;
+            if (mat3)
+            {
+                for (size_t column = 0; column < 3; ++column)
+                    memcpy(target + column * 4 * sizeof(float),
+                           value + column * 3 * sizeof(float), 3 * sizeof(float));
+            }
+            else
+            {
+                memcpy(target, value, elementSize);
+            }
+        }
+        data = packedData.data();
+        size = packedData.size();
     }
     if (size > remaining)
     {

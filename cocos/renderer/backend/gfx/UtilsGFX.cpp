@@ -331,8 +331,6 @@ void UtilsGFX::toTypes(PixelFormat textureFormat, cc::gfx::Format& format, bool&
     using cc::gfx::Format;
     format       = Format::UNKNOWN;
     isCompressed = false;
-    //NOTE: R8/RG8 are EXTs in ES2, L8/LA8 are not valid in ES3 and VK
-    const auto isES2 = cc::gfx::Device::getInstance()->getGfxAPI() == cc::gfx::API::GLES2;
     switch (textureFormat)
     {
     case PixelFormat::RGBA8888:
@@ -345,13 +343,11 @@ void UtilsGFX::toTypes(PixelFormat textureFormat, cc::gfx::Format& format, bool&
         format = Format::RGBA4;
         break;
     case PixelFormat::A8:
-        format = isES2 ? Format::L8 : Format::R8;
-        break;
     case PixelFormat::I8:
-        format = isES2 ? Format::L8 : Format::R8;
+        format = Format::R8;
         break;
     case PixelFormat::LA8:
-        format = isES2 ? Format::LA8 : Format::RG8;
+        format = Format::RG8;
         break;
     case PixelFormat::RGB565:
         format = Format::R5G6B5;

@@ -29,7 +29,7 @@ THE SOFTWARE.
 #include "base/Configuration.h"
 #include "base/ConfigurationStorage.h"
 #include "base/Log.h"
-#include "gfx/backend/gfx-base/GFXDef-common.h"
+#include "base/GraphicsBackend.h"
 #include <cmath>
 #include <limits>
 #include <utility>
@@ -48,9 +48,9 @@ namespace storage = detail::configuration;
 enum class Rule { Boolean, Backend, Exclusive, Wgi, FrameRate, Projection, PixelFormat, Quality, Lights };
 
 #if CC_TARGET_PLATFORM == CC_PLATFORM_MAC || CC_TARGET_PLATFORM == CC_PLATFORM_IOS
-constexpr API defaultBackend = API::METAL;
+constexpr auto defaultBackend = "metal";
 #else
-constexpr API defaultBackend = API::VULKAN;
+constexpr auto defaultBackend = "vulkan";
 #endif
 
 struct Option
@@ -63,7 +63,7 @@ struct Option
 const auto& options()
 {
     static const Option entries[] = {
-        {"cocos.gfx.desired_api", Value(static_cast<int>(defaultBackend)), Rule::Backend},
+        {"cocos.gfx.desired_api", Value(defaultBackend), Rule::Backend},
         {"cocos.gfx.multithreaded", Value(true), Rule::Boolean},
         {"cocos.window.fullscreen_exclusive", Value(), Rule::Exclusive},
         {"cocos.gamepad.windows.wgi", Value(false), Rule::Wgi},
@@ -99,6 +99,8 @@ bool valid(const Option& option, const Value& value)
     case Rule::Exclusive:
     case Rule::Wgi:
         return type == Type::BOOLEAN;
+    case Rule::Backend:
+        return type == Type::STRING && detail::configuration::parseBackend(value.asStringRef()).has_value();
     case Rule::Projection:
     case Rule::PixelFormat:
     {
@@ -127,8 +129,6 @@ bool valid(const Option& option, const Value& value)
     }
     if (std::trunc(n) != n)
         return false;
-    if (option.rule == Rule::Backend)
-        return n >= static_cast<int>(API::GLES2) && n <= static_cast<int>(API::VULKAN);
     return n >= 0 && n <= (option.rule == Rule::Quality ? 2 : 4);
 }
 
@@ -143,10 +143,11 @@ bool writable(Rule rule, const Value& value)
                CC_TARGET_PLATFORM == CC_PLATFORM_MAC;
     if (rule != Rule::Backend)
         return true;
-    const auto api = static_cast<API>(value.asInt());
 #if CC_TARGET_PLATFORM == CC_PLATFORM_IOS
     return false;
-#elif CC_TARGET_PLATFORM == CC_PLATFORM_MAC
+#else
+    const auto api = detail::configuration::parseBackend(value.asStringRef());
+#if CC_TARGET_PLATFORM == CC_PLATFORM_MAC
     return api == API::METAL;
 #elif CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
     return api == API::GLES3 || api == API::VULKAN;
@@ -157,7 +158,8 @@ bool writable(Rule rule, const Value& value)
     if (detail::configuration::requiresVulkan())
         return false;
 #endif
-    return api == API::GLES2 || api == API::GLES3;
+    return api == API::GLES3;
+#endif
 #endif
 }
 } // namespace

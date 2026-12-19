@@ -4,17 +4,9 @@ Use `cc.Configuration:getInstance()` on the engine thread. Both engine options a
 
 ```lua
 local cfg = cc.Configuration:getInstance()
-local showTips = cfg:getValue("showTips", true)
-local function applyMenuChoice(api)
-    -- Android menu values are 2 for GLES 3, 4 for Vulkan and nil for the default.
-    if not cfg:setValue("cocos.gfx.desired_api", api) then
-        return "Could not save the selection"
-    end
-    return "Restart the application to use the new preference"
-end
-local graphics = cc.SystemInfo:getGraphics()
-if graphics.ok then
-    print("Preferred", cfg:getValue("cocos.gfx.desired_api"), "Running", graphics.api)
+print("Show tips", cfg:getValue("showTips", true))
+local function saveShowTips(enabled)
+    return cfg:setValue("showTips", enabled)
 end
 ```
 
@@ -32,7 +24,7 @@ In C++, include [Configuration.h](../cocos/base/Configuration.h) and call `cc::C
 
 | Key | Default and accepted values | Read point |
 | --- | --- | --- |
-| `cocos.gfx.desired_api` | Platform-specific integer below | Before device selection. Android creates the device before running game Lua. Restart the process to change backends. |
+| `cocos.gfx.desired_api` (internal) | Lowercase backend name, subject to platform rules below | Before device selection. Android creates the device before running game Lua. |
 | `cocos.gfx.multithreaded` | `true`, boolean | Device creation and agent setup. Check `graphics.multithreaded` for the active value. |
 | `cocos.window.fullscreen_exclusive` | Unset, boolean | Initial desktop fullscreen window only. True requests exclusive, false requests borderless. |
 | `cocos.gamepad.windows.wgi` | `false`, boolean | [Windows service](gamepads.md) first maintenance, including while paused. A missing supported WGI device permits XInput fallback. |
@@ -50,7 +42,9 @@ In C++, include [Configuration.h](../cocos/base/Configuration.h) and call `cc::C
 
 Light limits are shared by shader compilation, uniform layout and all meshes. Recreate the complete device and associated resources or restart the process to use new limits. Reloading a mesh or reattaching a surface keeps the current limits.
 
-Android defaults to Vulkan (4) and accepts GLES 3 (2). Windows and X11 default to Vulkan and also accept GLES 2 (1) and GLES 3 when available. Native Wayland requires Vulkan. macOS uses Metal (3). iOS always creates a Metal device and only permits clearing a saved override. A platform fallback preserves the saved selection. Use `nil` to follow the platform default.
+The internal graphics backend preference uses the exact lowercase strings `"gles3"`, `"vulkan"` and `"metal"`. Windows, X11 and Android default to Vulkan and accept GLES 3 where available. Native Wayland requires Vulkan. macOS uses Metal. iOS always creates a Metal device and allows only clearing a saved override.
+
+The desktop window is created for the selected API. If device creation fails, startup stops. Switching APIs requires a new window. Android can fall back between Vulkan and GLES 3 at startup and requires a process restart to apply a new preference. Platform overrides and fallback preserve a valid saved preference.
 
 ## Storage
 
@@ -58,4 +52,4 @@ Configure [application directories](file-utils.md) before the first read. The en
 
 Invalid individual built-in values fall back to defaults. A corrupt, unreadable or newer file blocks writes for that session. Exit, back up the file, then move it aside or use a compatible build before restarting.
 
-Lua callers should check the boolean returned by `setValue`. Read build details through `cc.SystemInfo:getBuild()`. Query `cc.SystemInfo:getGraphics()` for the live API, thread, renderer, device name, limits and features. A snapshot has `ok = false` before device publication or after loss or destruction. Check `missing` for unavailable fields and obtain a fresh copy after device changes.
+Lua callers should check the boolean returned by `setValue`. Read build details through `cc.SystemInfo:getBuild()`. Query `cc.SystemInfo:getGraphics()` for the live API, thread, renderer, device name, limits and features. When the snapshot has `ok = true`, its integer `api` identifies the active backend as `2` for GLES 3, `3` for Metal or `4` for Vulkan. A snapshot has `ok = false` before device publication or after loss or destruction. Check `missing` for unavailable fields and obtain a fresh copy after device changes.
