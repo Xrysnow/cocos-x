@@ -227,6 +227,9 @@ void CCVKScreenCapture::run() {
         } catch (...) {
             CC_LOG_ERROR("Screen capture failed");
         }
+        // Release the delivery even on device loss or a writer exception. The
+        // device thread may not acquire another frame to reap the GPU buffer.
+        copy.consume = {};
         lock.lock();
         _done.splice(_done.end(), _ready, _ready.begin());
     }

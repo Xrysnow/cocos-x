@@ -324,6 +324,7 @@ void Director::drawScene()
     // Tick before clearing the render target.
     if (!_paused)
     {
+        utils::processScreenCaptures();
         RenderTexture::processFileSaves(false);
         _gamepads->publish();
         _eventDispatcher->dispatchEvent(_eventBeforeUpdate);

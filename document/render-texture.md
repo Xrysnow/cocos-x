@@ -62,3 +62,24 @@ The asynchronous methods support Vulkan, Metal and GLES 3. They require a copyab
 On GLES 3 the first request starts a worker that initializes a shared EGL context. The device copies each snapshot to a separate texture and flushes a fence. A dedicated thread waits for the fence and reads the pixels. A serial writer flips the rows and encodes the file. The snapshot, CPU pixels and queued writes can use substantial memory when requests arrive faster than the writer can finish.
 
 The success flag reflects the image encoder's return value. In particular, [the JPEG writer](../cocos/platform/Image.cpp) does not check for short writes. A successful callback cannot guarantee durability or atomic replacement.
+
+## Screen and node captures
+
+`cc.utils:captureScreen(callback, path)` and `lstg.Snapshot(path)` take the visible
+part of the default camera viewport. A final offscreen pass does not change this
+region. On Vulkan, the copy runs after the frame's draws and before presentation.
+On GLES 3 and Metal, the device replays queued draws before reading the screen.
+The callback receives the encoder result and resolved path on the main thread.
+Request at most one screen capture per draw, including requests without callbacks.
+
+`cc.utils:captureNode(node, callback, scale)` visits the node at the next draw event.
+The engine retains the node and copies the final target after scaling. A later
+main-thread update delivers the RGBA image, or `nil` on failure. The scale
+defaults to 1 and must be finite and positive. Request at most one capture per
+node per draw. The callback can run after the node has changed again.
+
+A second screen file request in the same draw is rejected. Its callback, if
+provided, receives failure. A skipped draw fails a pending file request.
+Director reset discards
+pending notifications. The C++ screen image overload and `RenderTexture:newImage`
+keep their existing synchronous callback timing.

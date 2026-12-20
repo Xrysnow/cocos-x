@@ -3,6 +3,7 @@
 #include "RenderPipelineGFX.h"
 #include "DepthStencilStateGFX.h"
 #include "ProgramGFX.h"
+#include "2d/Camera.h"
 #include "base/Macros.h"
 #include "platform/PlatformMacros.h"
 #include "base/EventDispatcher.h"
@@ -28,6 +29,29 @@
 using namespace cc;
 
 CC_BACKEND_BEGIN
+
+namespace
+{
+gfx::Viewport screenCaptureViewport(const gfx::Texture& color)
+{
+    // The default camera viewport follows the window's framebuffer and resolution
+    // policy. The command buffer viewport can still belong to an offscreen pass.
+    const auto& viewport = Camera::getDefaultViewport();
+    const auto left = std::max(viewport.x, 0);
+    const auto top = std::max(viewport.y, 0);
+    const auto right = std::min<int64_t>(int64_t{viewport.x} + viewport.w, color.getWidth());
+    const auto bottom = std::min<int64_t>(int64_t{viewport.y} + viewport.h, color.getHeight());
+    if (right <= left || bottom <= top)
+        return {};
+
+    gfx::Viewport area;
+    area.left   = left;
+    area.top    = top;
+    area.width  = static_cast<uint32_t>(right - left);
+    area.height = static_cast<uint32_t>(bottom - top);
+    return area;
+}
+} // namespace
 
 CommandBufferGFX::CommandBufferGFX()
 {
@@ -565,7 +589,7 @@ namespace
 class ScreenImage final : public Image
 {
 public:
-    void save(const uint8_t* src, uint32_t width, uint32_t height, bool bgra,
+    bool save(const uint8_t* src, uint32_t width, uint32_t height, bool bgra,
               const std::atomic_bool& deviceLost, const std::string& path)
     {
         _width = width;
@@ -576,7 +600,7 @@ public:
         if (!_data)
         {
             CC_LOG_ERROR("Could not allocate screenshot pixels for %s", path.c_str());
-            return;
+            return false;
         }
         auto* dst = _data;
         for (size_t i = 0, n = size_t(width) * height; i < n; ++i, src += 4, dst += 3)
@@ -585,25 +609,29 @@ public:
             dst[1] = src[1];
             dst[2] = src[bgra ? 0 : 2];
         }
-        if (!deviceLost && !saveToFile(path))
+        if (deviceLost)
+            return false;
+        const bool saved = saveToFile(path);
+        if (!saved)
             CC_LOG_ERROR("Could not save screenshot to %s", path.c_str());
+        return saved;
     }
 };
 } // namespace
 
-void CommandBufferGFX::captureScreenToFile(std::string path)
+void CommandBufferGFX::captureScreenToFile(std::shared_ptr<cc::detail::ScreenFile> file)
 {
-    if (!_frameStarted || _currentPass || swapchains.empty() || path.empty())
+    if (!_frameStarted || _currentPass || swapchains.empty() || !file || file->path.empty())
     {
         CC_LOG_ERROR("No active frame or file for screen capture.");
         return;
     }
-    _screenCapturePath = std::move(path);
+    _screenCapture = std::move(file);
 }
 
 void CommandBufferGFX::drainScreenCaptures()
 {
-    _screenCapturePath.clear();
+    _screenCapture.reset();
     auto* vk = gfx::CCVKDevice::getInstance();
     if (!vk)
         return;
@@ -629,27 +657,28 @@ void CommandBufferGFX::endFrame()
     device->flushCommands({_cb});
 #ifdef CC_USE_VULKAN
     // Queue the copy after drawing and before the same frame's queue submission.
-    if (!_screenCapturePath.empty())
+    if (_screenCapture)
     {
-        auto path = std::exchange(_screenCapturePath, std::string{});
         try
         {
             gfx::CCVKDevice::ScreenCapture save =
-                [path = std::move(path)](const uint8_t* src, uint32_t w, uint32_t h, bool bgra,
-                                         const std::atomic_bool& lost) {
+                [file = std::move(_screenCapture)](const uint8_t* src, uint32_t w, uint32_t h, bool bgra,
+                                                  const std::atomic_bool& lost) {
                     ScreenImage image;
-                    image.save(src, w, h, bgra, lost, path);
+                    file->finish(image.save(src, w, h, bgra, lost, file->path));
                 };
             auto* vk = gfx::CCVKDevice::getInstance();
-            const auto generation = swapchains.front()->getGeneration();
+            const auto* swapchain = swapchains.front();
+            const auto generation = swapchain->getGeneration();
+            const auto viewport = screenCaptureViewport(*swapchain->getColorTexture());
             if (auto* agent = gfx::DeviceAgent::getInstance())
             {
                 ENQUEUE_MESSAGE_4(agent->getMessageQueue(), RecordScreenCapture,
-                                  device, vk, area, _viewPort, version, generation, consume, std::move(save),
+                                  device, vk, area, viewport, version, generation, consume, std::move(save),
                                   { device->recordScreenCapture(area, version, std::move(consume)); });
             }
             else
-                vk->recordScreenCapture(_viewPort, generation, std::move(save));
+                vk->recordScreenCapture(viewport, generation, std::move(save));
         }
         catch (const std::bad_alloc&)
         {
@@ -810,10 +839,18 @@ void CommandBufferGFX::readPixels(RenderTarget* rt, std::function<void(const Pix
     PixelBufferDescriptor pbd;
     gfx::Texture* tex;
     gfx::BufferTextureCopy copy;
-    if (rt->isDefaultRenderTarget() && _defaultRT)
+    if (rt->isDefaultRenderTarget())
     {
+        // An earlier after-draw listener may have detached the window.
+        if (!_defaultRT || _defaultRT->getInfo().colorTextures.empty() || !_defaultRT->getInfo().colorTextures[0])
+        {
+            if (callback)
+                callback(PixelBufferDescriptor{});
+            return;
+        }
         tex = _defaultRT->getInfo().colorTextures[0];
-        if (gfx::Device::getInstance()->getGfxAPI() == gfx::API::METAL)
+        const auto api = gfx::Device::getInstance()->getGfxAPI();
+        if (api == gfx::API::METAL || api == gfx::API::GLES3)
         {
             if (!_frameStarted || _currentPass)
             {
@@ -821,14 +858,21 @@ void CommandBufferGFX::readPixels(RenderTarget* rt, std::function<void(const Pix
                     callback(PixelBufferDescriptor{});
                 return;
             }
-            // Replay the recorded draws before Metal encodes the blit from this frame's drawable.
+            // The device readback waits on the main queue. Replay this frame's
+            // separate draw queue first, before the GL read or Metal blit.
             gfx::Device::getInstance()->flushCommands({_cb});
         }
-        // read from screen
-        copy.texOffset.x      = _viewPort.left;
-        copy.texOffset.y      = _viewPort.top;
-        copy.texExtent.width  = _viewPort.width;
-        copy.texExtent.height = _viewPort.height;
+        const auto viewport = screenCaptureViewport(*tex);
+        if (!viewport.width || !viewport.height)
+        {
+            if (callback)
+                callback(PixelBufferDescriptor{});
+            return;
+        }
+        copy.texOffset.x      = viewport.left;
+        copy.texOffset.y      = viewport.top;
+        copy.texExtent.width  = viewport.width;
+        copy.texExtent.height = viewport.height;
     }
     else
     {

@@ -69,36 +69,26 @@ class Image;
 
 namespace utils
 {
-/** Capture the entire screen.
- * To ensure the snapshot is applied after everything is updated and rendered in the current frame,
- * we need to wrap the operation with a custom command which is then inserted into the tail of the render queue.
- * @param afterCaptured specify the callback function which will be invoked after the snapshot is done.
- * @param filename specify a filename where the snapshot is stored. This parameter can be either an absolute path or a
- * simple base filename ("hello.png" etc.), don't use a relative path containing directory names.("mydir/hello.png"
- * etc.).
- * @since v4.0 with axmol
+/** Read the default camera viewport during the draw event. Keeps the native
+ * synchronous readback timing. The callback receives null on failure.
  */
 CC_DLL void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback);
 
-/** Capture a specific Node.
- * @param startNode specify the snapshot Node. It should be cc::Scene
- * @param scale
- * @returns: return a Image, then can call saveToFile to save the image as "xxx.png or xxx.jpg".
- * @since v4.0 with axmol
+/** Draw the retained node at the next draw event and capture the final scaled target.
+ * The main thread delivers the completed image, or null on failure. One request
+ * per node per draw. Director reset cancels pending callbacks.
  */
 CC_DLL void captureNode(Node* startNode, std::function<void(cc::IntrusivePtr<Image>)> imageCallback, float scale = 1.0f);
 
-/** Capture the entire screen. V4-copmatiable only, [DEPRECATED]
- * To ensure the snapshot is applied after everything is updated and rendered in the current frame,
- * we need to wrap the operation with a custom command which is then inserted into the tail of the render queue.
- * @param afterCaptured specify the callback function which will be invoked after the snapshot is done.
- * @param filename specify a filename where the snapshot is stored. This parameter can be either an absolute path or a
- * simple base filename ("hello.png" etc.), don't use a relative path containing directory names.("mydir/hello.png"
- * etc.).
- * @since v4.0
+/** Save the current frame's visible viewport to an absolute path or a writable filename.
+ * One screen request per draw. The optional callback runs on the main thread with
+ * the write result and resolved path. A skipped draw fails the request. Director
+ * reset cancels pending callbacks.
  */
 CC_DLL void captureScreen(std::function<void(bool, std::string_view)> afterCap, std::string_view filename);
 
+// Poll file results without transferring callback ownership to a writer.
+void processScreenCaptures();
 // A skipped draw must not save a later frame under this frame's name.
 void discardFileCapture();
 // Director reset must finish file captures before FileUtils is destroyed.

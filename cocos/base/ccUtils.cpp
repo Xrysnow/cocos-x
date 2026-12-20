@@ -29,6 +29,8 @@ THE SOFTWARE.
 #include "base/ccUtils.h"
 
 #include <cmath>
+#include <climits>
+#include <list>
 #include <stdlib.h>
 
 #include <signal.h>
@@ -46,6 +48,8 @@ THE SOFTWARE.
 #include "base/ccUTF8.h"
 #include "renderer/CustomCommand.h"
 #include "renderer/Renderer.h"
+#include "renderer/Capture.h"
+#include "renderer/backend/GraphicsInfo.h"
 #include "renderer/TextureCache.h"
 #include "renderer/RenderState.h"
 #include "renderer/backend/Types.h"
@@ -98,6 +102,39 @@ inline int decBound(int sourceLen)
  */
 static EventListenerCustom* s_captureScreenListener;
 static bool s_fileCapture;
+static std::unordered_map<Node*, EventListenerCustom*> s_captureNodeListener;
+
+struct ScreenCallback
+{
+    std::shared_ptr<std::atomic<detail::ScreenResult>> result;
+    std::string path;
+    std::function<void(bool, std::string_view)> callback;
+};
+
+static std::list<ScreenCallback> s_screenCallbacks;
+
+void processScreenCaptures()
+{
+    if (s_screenCallbacks.empty() || s_screenCallbacks.front().result->load() == detail::ScreenResult::PENDING)
+        return;
+
+    // Detach before calling user code. A callback may request the next frame.
+    std::list<ScreenCallback> ready;
+    while (!s_screenCallbacks.empty() && s_screenCallbacks.front().result->load() != detail::ScreenResult::PENDING)
+        ready.splice(ready.end(), s_screenCallbacks, s_screenCallbacks.begin());
+    for (const auto& request : ready)
+    {
+        try
+        {
+            request.callback(request.result->load() == detail::ScreenResult::SAVED, request.path);
+        }
+        catch (...)
+        {
+            CC_LOG_ERROR("Screen capture callback threw");
+        }
+    }
+}
+
 static void captureAfterDraw(std::function<void(Renderer*)> capture, bool fileOnly = false)
 {
     if (s_captureScreenListener)
@@ -139,6 +176,11 @@ void discardFileCapture()
 void resetScreenCapture()
 {
     removeCaptureListener();
+    s_screenCallbacks.clear();
+    auto* dispatcher = Director::getInstance()->getEventDispatcher();
+    for (const auto& [node, listener] : s_captureNodeListener)
+        dispatcher->removeEventListener(listener);
+    s_captureNodeListener.clear();
 #ifdef CC_USE_VULKAN
     if (auto* renderer = Director::getInstance()->getRenderer())
     {
@@ -148,84 +190,118 @@ void resetScreenCapture()
 #endif
 }
 
+static void readScreen(Renderer* renderer, std::function<void(IntrusivePtr<Image>)> callback)
+{
+    renderer->readPixels(renderer->getDefaultRenderTarget(),
+        [callback = std::move(callback)](const backend::PixelBufferDescriptor& pbd) {
+            IntrusivePtr<Image> image;
+            if (pbd)
+                image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(), pbd._data.getSize(),
+                                                   pbd._width, pbd._height, 8, false);
+            callback(std::move(image));
+        });
+}
+
 void captureScreen(std::function<void(cc::IntrusivePtr<Image>)> imageCallback)
 {
     captureAfterDraw([imageCallback = std::move(imageCallback)](Renderer* renderer) {
-        renderer->readPixels(renderer->getDefaultRenderTarget(), [=](const backend::PixelBufferDescriptor& pbd) {
-            if (pbd)
-            {
-                auto image = utils::makeInstance<Image>(&Image::initWithRawData, pbd._data.getBytes(),
-                                                        pbd._data.getSize(), pbd._width, pbd._height, 8, false);
-                imageCallback(image);
-            }
-            else
-                imageCallback(nullptr);
-        });
+        readScreen(renderer, imageCallback);
     });
 }
 
-static std::unordered_map<Node*, EventListenerCustom*> s_captureNodeListener;
 void captureNode(Node* startNode, std::function<void(cc::IntrusivePtr<Image>)> imageCallback, float scale)
 {
+    if (!imageCallback)
+        return;
+    if (!startNode || !std::isfinite(scale) || scale <= 0)
+    {
+        imageCallback(nullptr);
+        return;
+    }
     if (s_captureNodeListener.find(startNode) != s_captureNodeListener.end())
     {
         CCLOG("Warning: current node has been captured already");
         return;
     }
 
-    auto callback = [startNode, scale, imageCallback](EventCustom* /*event*/) {
-        auto director            = Director::getInstance();
-        auto captureNodeListener = s_captureNodeListener[startNode];
-        director->getEventDispatcher()->removeEventListener((EventListener*)(captureNodeListener));
-        s_captureNodeListener.erase(startNode);
-        auto& size = startNode->getContentSize();
+    auto callback = [node = IntrusivePtr<Node>(startNode), scale, imageCallback = std::move(imageCallback)](EventCustom*) {
+        auto* director = Director::getInstance();
+        auto entry = s_captureNodeListener.extract(node.get());
+        if (entry.empty())
+            return;
+        director->getEventDispatcher()->removeEventListener(entry.mapped());
+
+        const auto size = node->getContentSize();
+        const int maxSize = backend::getGraphicsCapabilities().maxTextureSize;
+        const float factor = director->getContentScaleFactor();
+        auto valid = [maxSize, factor](float w, float h) {
+            // RenderTexture truncates to whole points before converting to pixels.
+            if (!(w >= 1 && h >= 1 && w < static_cast<float>(INT_MAX) && h < static_cast<float>(INT_MAX)))
+                return false;
+            const auto width = std::trunc(w) * factor;
+            const auto height = std::trunc(h) * factor;
+            return width >= 1 && height >= 1 && width <= maxSize && height <= maxSize &&
+                   static_cast<double>(width) * height <= INT_MAX / 4;
+        };
+        if (!valid(size.width, size.height) || !valid(size.width * scale, size.height * scale))
+        {
+            imageCallback(nullptr);
+            return;
+        }
 
         director->setNextDeltaTimeZero(true);
-
-        cc::IntrusivePtr<RenderTexture> finalRtx;
-
-        auto rtx =
-            RenderTexture::create(size.width, size.height, backend::PixelFormat::RGBA8, PixelFormat::D24S8, false);
-        // rtx->setKeepMatrix(true);
-        Point savedPos = startNode->getPosition();
-        Point anchor;
-        if (!startNode->isIgnoreAnchorPointForPosition())
+        auto target = RenderTexture::create(size.width, size.height, backend::PixelFormat::RGBA8, PixelFormat::D24S8, false);
+        auto finalTarget = target;
+        IntrusivePtr<Sprite> scaled;
+        if (target && std::abs(scale - 1.0f) >= 1e-6f)
         {
-            anchor = startNode->getAnchorPoint();
+            finalTarget = RenderTexture::create(size.width * scale, size.height * scale, backend::PixelFormat::RGBA8,
+                                                PixelFormat::D24S8, false);
+            scaled = Sprite::createWithTexture(target->getSprite()->getTexture(), Rect(0, 0, size.width, size.height));
+            if (!scaled)
+            {
+                imageCallback(nullptr);
+                return;
+            }
+            scaled->setAnchorPoint(Point(0, 0));
+            // New sprites start unflipped. On Metal even setFlippedY(false)
+            // inverts render-target textures, so only request a required flip.
+            if (target->getSprite()->isFlippedY())
+                scaled->setFlippedY(true);
+            scaled->setScale(scale);
         }
-        startNode->setPosition(Point(size.width * anchor.x, size.height * anchor.y));
-        rtx->begin();
-        startNode->visit();
-        rtx->end();
-        startNode->setPosition(savedPos);
-
-        if (std::abs(scale - 1.0f) < 1e-6f /* no scale */)
-            finalRtx = rtx;
-        else
+        if (!finalTarget)
         {
-            /* scale */
-            auto finalRect = Rect(0, 0, size.width, size.height);
-            cc::IntrusivePtr<Sprite> sprite = Sprite::createWithTexture(rtx->getSprite()->getTexture(), finalRect);
-            sprite->setAnchorPoint(Point(0, 0));
-            sprite->setFlippedY(true);
-            finalRtx = RenderTexture::create(size.width * scale, size.height * scale, backend::PixelFormat::RGBA8,
-                                             PixelFormat::D24S8, false);
-
-            sprite->setScale(scale);  // or use finalRtx->setKeepMatrix(true);
-            finalRtx->begin();
-            sprite->visit();
-            finalRtx->end();
+            imageCallback(nullptr);
+            return;
         }
 
+        const Point savedPos = node->getPosition();
+        const Point anchor = node->isIgnoreAnchorPointForPosition() ? Point{} : node->getAnchorPoint();
+        node->setPosition(Point(size.width * anchor.x, size.height * anchor.y));
+        target->begin();
+        node->visit();
+        target->end();
+        node->setPosition(savedPos);
+
+        if (scaled)
+        {
+            finalTarget->begin();
+            scaled->visit();
+            finalTarget->end();
+        }
+
+        // Order the copy after the last draw, before another target can be bound.
+        // Keep the source node and both passes alive until delivery on the main thread.
+        const bool queued = detail::queueNodeCapture(finalTarget.get(),
+            [node, target, scaled, imageCallback](IntrusivePtr<Image> image) { imageCallback(std::move(image)); });
         director->getRenderer()->render();
-
-        finalRtx->newImage(imageCallback);
+        if (!queued)
+            imageCallback(nullptr);
     };
-
-    auto listener =
-        Director::getInstance()->getEventDispatcher()->addCustomEventListener(Director::EVENT_BEFORE_DRAW, callback);
-
-    s_captureNodeListener[startNode] = listener;
+    auto* listener = Director::getInstance()->getEventDispatcher()->addCustomEventListener(Director::EVENT_BEFORE_DRAW, callback);
+    if (listener)
+        s_captureNodeListener.emplace(startNode, listener);
 }
 
 static std::string screenCapturePath(std::string_view filename)
@@ -256,43 +332,48 @@ void captureScreen(std::function<void(bool, std::string_view)> afterCap, std::st
         return;
     }
 
-#ifdef CC_USE_VULKAN
-    auto* device = gfx::Device::getInstance();
-    if (!afterCap && device && device->getGfxAPI() == gfx::API::VULKAN)
+    try
     {
-        try
+        auto file = std::make_shared<detail::ScreenFile>(outfile);
+        if (afterCap)
         {
-            captureAfterDraw([path = std::move(outfile)](Renderer* renderer) mutable {
-                auto* buffer = static_cast<backend::CommandBufferGFX*>(renderer->getCommandBuffer());
-                buffer->captureScreenToFile(std::move(path));
-            }, true);
+            file->result = std::make_shared<std::atomic<detail::ScreenResult>>(detail::ScreenResult::PENDING);
+            s_screenCallbacks.push_back({file->result, outfile, afterCap});
+            afterCap = {};
         }
-        catch (const std::bad_alloc&)
-        {
-            CC_LOG_ERROR("Could not allocate the screenshot request.");
-        }
-        return;
-    }
-#endif
 
-    captureScreen([_afterCap = std::move(afterCap), _outfile = std::move(outfile)](cc::IntrusivePtr<Image> image) mutable {
-        if (!image)
-        {
-            if (_afterCap)
-                _afterCap(false, _outfile);
-            return;
-        }
-        AsyncTaskPool::getInstance()->enqueue(
-            AsyncTaskPool::TaskType::TASK_IO,
-            [_afterCap = std::move(_afterCap), image = std::move(image), _outfile = std::move(_outfile)]() mutable {
-                bool ok = image->saveToFile(_outfile);
-                Director::getInstance()->getScheduler()->performFunctionInCocosThread(
-                    [ok, _afterCap = std::move(_afterCap), _outfile = std::move(_outfile)] {
-                        if (_afterCap)
-                            _afterCap(ok, _outfile);
-                    });
-            });
-    });
+        captureAfterDraw([file](Renderer* renderer) {
+            try
+            {
+#ifdef CC_USE_VULKAN
+                auto* device = gfx::Device::getInstance();
+                if (device && device->getGfxAPI() == gfx::API::VULKAN)
+                {
+                    auto* buffer = static_cast<backend::CommandBufferGFX*>(renderer->getCommandBuffer());
+                    buffer->captureScreenToFile(file);
+                    return;
+                }
+#endif
+                readScreen(renderer, [file](IntrusivePtr<Image> image) {
+                    if (!image)
+                        return;
+                    AsyncTaskPool::getInstance()->enqueue(AsyncTaskPool::TaskType::TASK_IO,
+                        [file, image = std::move(image)] { file->finish(image->saveToFile(file->path)); });
+                });
+            }
+            catch (...)
+            {
+                file->finish(false);
+                CC_LOG_ERROR("Could not read or enqueue the screen capture.");
+            }
+        }, true);
+    }
+    catch (const std::bad_alloc&)
+    {
+        CC_LOG_ERROR("Could not allocate the screenshot request.");
+        if (afterCap)
+            afterCap(false, outfile);
+    }
 }
 
 std::vector<Node*> findChildren(const Node& node, std::string_view name)

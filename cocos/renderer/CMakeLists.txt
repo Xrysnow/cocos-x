@@ -1,5 +1,6 @@
 set(COCOS_RENDERER_HEADER
     renderer/CallbackCommand.h
+    renderer/Capture.h
     renderer/CustomCommand.h
     renderer/GroupCommand.h
     renderer/Material.h

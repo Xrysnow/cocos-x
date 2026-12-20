@@ -1,5 +1,6 @@
 #pragma once
 #include "renderer/backend/Macros.h"
+#include "renderer/Capture.h"
 #include "renderer/backend/CommandBuffer.h"
 #include "renderer/backend/VertexLayout.h"
 #include "renderer/backend/gfx/BufferGFX.h"
@@ -89,7 +90,7 @@ public:
     void readPixels(RenderTarget* rt, std::function<void(const PixelBufferDescriptor&)> callback) override;
 
 #ifdef CC_USE_VULKAN
-    void captureScreenToFile(std::string path);
+    void captureScreenToFile(std::shared_ptr<cc::detail::ScreenFile> file);
     void drainScreenCaptures();
 #endif
 
@@ -124,7 +125,7 @@ private:
 
     std::vector<cc::gfx::Swapchain*> swapchains;
 #ifdef CC_USE_VULKAN
-    std::string _screenCapturePath;
+    std::shared_ptr<cc::detail::ScreenFile> _screenCapture;
 #endif
 
     cc::gfx::CommandBuffer* _cb = nullptr;

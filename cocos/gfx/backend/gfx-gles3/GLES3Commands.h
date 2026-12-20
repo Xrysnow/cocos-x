@@ -299,7 +299,7 @@ void cmdFuncGLES3CopyBuffersToTexture(GLES3Device *device,
                                       GLES3GPUTexture *gpuTexture,
                                       const BufferTextureCopy *regions,
                                       uint32_t count);
-void cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device,
+bool cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device,
                                       GLES3GPUTextureView *gpuTextureView,
                                       uint8_t *const *buffers,
                                       const BufferTextureCopy *regions,

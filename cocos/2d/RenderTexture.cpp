@@ -36,6 +36,7 @@ THE SOFTWARE.
 #include "base/EventListenerCustom.h"
 #include "base/EventDispatcher.h"
 #include "renderer/Renderer.h"
+#include "renderer/Capture.h"
 #include "2d/Camera.h"
 #include "renderer/TextureCache.h"
 #include "renderer/backend/Device.h"
@@ -487,6 +488,8 @@ struct SaveFile
     bool rgba{};
     bool nonPMA{};
     bool premultiplied{};
+    // Node captures deliver pixels to the main thread instead of encoding a file.
+    std::unique_ptr<Image> image;
     std::atomic<SaveResult> result{SaveResult::PENDING};
 };
 
@@ -503,11 +506,12 @@ struct SaveDelivery
 
     void encode(const uint8_t* data, uint32_t w, uint32_t h, const std::atomic_bool* lost = nullptr)
     {
-        Image image;
+        Image encoded;
+        Image& image = file->image ? *file->image : encoded;
         bool ok = (!lost || !lost->load()) && image.initWithRawData(data, size_t(w) * h * 4, w, h, 8, file->premultiplied);
         if (ok && file->nonPMA && image.hasPremultipliedAlpha())
             image.reversePremultipliedAlpha();
-        if (ok)
+        if (ok && !file->image)
             ok = (!lost || !lost->load()) && image.saveToFile(file->path, !file->rgba);
         file->result.store(ok ? SaveResult::SAVED : SaveResult::FAILED);
     }
@@ -572,8 +576,64 @@ void recordFileSave(gfx::Texture* source, const std::shared_ptr<SaveDelivery>& d
         CC_LOG_ERROR("Offscreen save: could not enqueue copy");
     }
 }
+
+bool queueTargetCapture(RenderTexture* target, std::shared_ptr<SaveFile> file,
+                        RenderTexture::AsyncSaveFileCallback callback)
+{
+    auto* renderer = Director::getInstance()->getRenderer();
+    auto* renderTarget = target->getRenderTarget();
+    auto* texture = target->getSprite() ? target->getSprite()->getTexture() : nullptr;
+    auto* attachment = texture ? texture->getBackendTexture() : nullptr;
+    if (!renderTarget || !attachment || attachment->getTextureFormat() != backend::PixelFormat::RGBA8 ||
+        renderTarget->_color[0].texture != attachment || renderTarget->_color[0].level != 0)
+        return false;
+    auto* source = backend::UtilsGFX::getTexture(attachment);
+    if (!source || !gfx::hasAllFlags(source->getInfo().usage, gfx::TextureUsageBit::TRANSFER_SRC))
+        return false;
+
+    file->premultiplied = texture->hasPremultipliedAlpha();
+    auto delivery = std::make_shared<SaveDelivery>(file);
+    pendingSaves.push_back({target, attachment, file, std::move(callback)});
+    try
+    {
+        renderer->addOwnedCallbackCommand([source, delivery] { recordFileSave(source, delivery); },
+            std::make_shared<IntrusivePtr<backend::TextureBackend>>(attachment), target->getGlobalZOrder());
+    }
+    catch (...)
+    {
+        pendingSaves.pop_back();
+        throw;
+    }
+    return true;
+}
 } // namespace
 #endif
+
+bool detail::queueNodeCapture(RenderTexture* target, std::function<void(IntrusivePtr<Image>)> callback)
+{
+#if defined(CC_USE_VULKAN) || defined(CC_USE_METAL) || defined(CC_USE_GLES3)
+    auto* device = gfx::Device::getInstance();
+    if (!device || !supportsAsyncFileSave(device->getGfxAPI()))
+        return false;
+    try
+    {
+        auto file = std::make_shared<SaveFile>();
+        file->image = std::make_unique<Image>();
+        return queueTargetCapture(target, file,
+            [file, callback = std::move(callback)](RenderTexture*, std::string_view, bool ok) {
+                IntrusivePtr<Image> image;
+                if (ok)
+                    image = file->image.release();
+                callback(std::move(image));
+            });
+    }
+    catch (...)
+    {
+        CC_LOG_ERROR("Could not queue node capture");
+    }
+#endif
+    return false;
+}
 
 void RenderTexture::processFileSaves(bool closing)
 {
@@ -611,7 +671,7 @@ void RenderTexture::processFileSaves(bool closing)
     for (auto& request : ready)
     {
         const bool saved = request.file->result.load() == SaveResult::SAVED;
-        if (!saved)
+        if (!saved && !request.file->path.empty())
             CC_LOG_ERROR("Offscreen save failed: %s", request.file->path.c_str());
         if (request.callback)
         {
@@ -649,15 +709,6 @@ bool RenderTexture::queueAsyncFileSave(std::string_view name, bool isRGBA, bool 
 
     try
     {
-        auto* texture = _sprite ? _sprite->getTexture() : nullptr;
-        auto* attachment = texture ? texture->getBackendTexture() : nullptr;
-        if (!_renderTarget || !attachment || attachment->getTextureFormat() != backend::PixelFormat::RGBA8 ||
-            _renderTarget->_color[0].texture != attachment || _renderTarget->_color[0].level != 0)
-            return false;
-        auto* source = backend::UtilsGFX::getTexture(attachment);
-        if (!source || !gfx::hasAllFlags(source->getInfo().usage, gfx::TextureUsageBit::TRANSFER_SRC))
-            return false;
-
         auto* fs = FileUtils::getInstance();
         const auto ext = fs->getFileExtension(name);
         if (ext != ".png" && ext != ".jpg")
@@ -670,20 +721,7 @@ bool RenderTexture::queueAsyncFileSave(std::string_view name, bool isRGBA, bool 
         file->path = writablePath + std::string(name);
         file->rgba = isRGBA && ext == ".png";
         file->nonPMA = nonPMA;
-        file->premultiplied = texture->hasPremultipliedAlpha();
-        auto delivery = std::make_shared<SaveDelivery>(file);
-        pendingSaves.push_back({this, attachment, file, std::move(callback)});
-        try
-        {
-            renderer->addOwnedCallbackCommand([source, delivery] { recordFileSave(source, delivery); },
-                std::make_shared<IntrusivePtr<backend::TextureBackend>>(attachment), _globalZOrder);
-        }
-        catch (...)
-        {
-            pendingSaves.pop_back();
-            throw;
-        }
-        return true;
+        return queueTargetCapture(this, std::move(file), std::move(callback));
     }
     catch (...)
     {

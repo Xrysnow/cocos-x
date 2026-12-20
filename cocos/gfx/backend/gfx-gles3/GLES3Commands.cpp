@@ -3089,7 +3089,7 @@ void cmdFuncGLES3CopyBuffersToTexture(GLES3Device *device, const uint8_t *const 
     }
 }
 
-void cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device, GLES3GPUTextureView *gpuTextureView, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
+bool cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device, GLES3GPUTextureView *gpuTextureView, uint8_t *const *buffers, const BufferTextureCopy *regions, uint32_t count) {
     auto *gpuTexture = gpuTextureView->gpuTexture;
     // Textures that never went through cmdFuncGLES3CreateTexture (swapchain color/depth textures
     // own no GL texture object) may carry the struct defaults here; glReadPixels with format 0 /
@@ -3106,14 +3106,14 @@ void cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device, GLES3GPUTextureView *
         uint8_t *copyDst = buffers[i];
         const uint32_t width = region.texExtent.width;
         const uint32_t height = region.texExtent.height;
-        if (!width || !height) continue;
+        if (!width || !height || !copyDst) return false;
 
         // The caller's destination buffer is assumed tightly packed (region.buffStride is 0 in
         // every current caller); a padded pitch would need a row-by-row landing buffer.
         if (region.buffStride) {
             CC_LOG_ERROR("%s: non-zero BufferTextureCopy::buffStride (%u) is not supported, destination stays untouched",
                          __FUNCTION__, region.buffStride);
-            continue;
+            return false;
         }
 
         auto framebuffer = device->framebufferCacheMap()->getFramebufferFromTexture(gpuTextureView, region.texSubres);
@@ -3142,7 +3142,7 @@ void cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device, GLES3GPUTextureView *
             CC_LOG_ERROR("%s: glReadPixels(x=%d, y=%d, w=%u, h=%u, format=0x%x, type=0x%x, fbo=%u) failed: GL error 0x%x",
                          __FUNCTION__, region.texOffset.x, region.texOffset.y, width, height,
                          glFormat, glType, framebuffer, err);
-            continue;
+            return false;
         }
 
         for (uint32_t row = 0; row < height; ++row) {
@@ -3151,6 +3151,7 @@ void cmdFuncGLES3CopyTextureToBuffers(GLES3Device *device, GLES3GPUTextureView *
                    rowBytes);
         }
     }
+    return true;
 }
 
 void cmdFuncGLES3BlitTexture(GLES3Device *device, GLES3GPUTextureView *gpuTextureSrcView, GLES3GPUTextureView *gpuTextureDstView,
