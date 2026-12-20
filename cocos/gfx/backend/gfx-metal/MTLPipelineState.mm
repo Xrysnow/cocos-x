@@ -227,7 +227,7 @@ bool CCMTLPipelineState::setVertexDescriptor(MTLRenderPipelineDescriptor *descri
     bool res = true;
     auto activeAttributes = static_cast<CCMTLShader *>(_shader)->getAttributes();
     ccstd::vector<std::tuple<int /**vertexBufferBindingIndex*/, uint32_t /**stream*/>> layouts;
-    ccstd::unordered_map<int /**vertexBufferBindingIndex*/, std::tuple<uint32_t /**stride*/, bool /**isInstanced*/>> map;
+    ccstd::unordered_map<int /**vertexBufferBindingIndex*/, std::tuple<uint32_t /**explicitStride*/, bool /**isInstanced*/>> map;
     ccstd::vector<uint32_t> streamOffsets(CCMTLDevice::getInstance()->getCapabilities().maxVertexAttributes, 0u);
     ccstd::vector<bool> activeAttribIdx(activeAttributes.size(), false);
     for (const auto &inputAttrib : _inputState.attributes) {
@@ -237,7 +237,8 @@ bool CCMTLPipelineState::setVertexDescriptor(MTLRenderPipelineDescriptor *descri
             const auto &activeAttribute = activeAttributes[i];
             if (inputAttrib.name == activeAttribute.name) {
                 descriptor.vertexDescriptor.attributes[activeAttribute.location].format = mu::toMTLVertexFormat(inputAttrib.format, inputAttrib.isNormalized);
-                descriptor.vertexDescriptor.attributes[activeAttribute.location].offset = streamOffsets[inputAttrib.stream];
+                descriptor.vertexDescriptor.attributes[activeAttribute.location].offset =
+                    inputAttrib.stride ? inputAttrib.offset : streamOffsets[inputAttrib.stream];
                 descriptor.vertexDescriptor.attributes[activeAttribute.location].bufferIndex = bufferIndex;
                 auto tuple = std::make_tuple(bufferIndex, inputAttrib.stream);
                 if (std::find(layouts.begin(), layouts.end(), tuple) == layouts.end())
@@ -254,7 +255,12 @@ bool CCMTLPipelineState::setVertexDescriptor(MTLRenderPipelineDescriptor *descri
         }
 
         streamOffsets[inputAttrib.stream] += attributeSize;
-        map[bufferIndex] = std::make_tuple(streamOffsets[inputAttrib.stream], inputAttrib.isInstanced);
+        auto &[stride, isInstanced] = map[bufferIndex];
+        if (inputAttrib.stride) {
+            CC_ASSERT(stride == 0 || stride == inputAttrib.stride);
+            stride = inputAttrib.stride;
+        }
+        isInstanced = inputAttrib.isInstanced;
     }
 
     for (auto i = 0; i < activeAttribIdx.size(); i++) {
@@ -273,9 +279,10 @@ bool CCMTLPipelineState::setVertexDescriptor(MTLRenderPipelineDescriptor *descri
 
     // layouts
     for (const auto &layout : layouts) {
-        auto index = std::get<0>(layout);
-        descriptor.vertexDescriptor.layouts[index].stride = std::get<0>(map[index]);
-        descriptor.vertexDescriptor.layouts[index].stepFunction = std::get<1>(map[index]) ? MTLVertexStepFunctionPerInstance : MTLVertexStepFunctionPerVertex;
+        const auto &[index, stream] = layout;
+        const auto &[stride, isInstanced] = map[index];
+        descriptor.vertexDescriptor.layouts[index].stride = stride ? stride : streamOffsets[stream];
+        descriptor.vertexDescriptor.layouts[index].stepFunction = isInstanced ? MTLVertexStepFunctionPerInstance : MTLVertexStepFunctionPerVertex;
         descriptor.vertexDescriptor.layouts[index].stepRate = 1;
         //to improve performance: https://developer.apple.com/documentation/metal/mtlpipelinebufferdescriptor?language=objc
         if (@available(iOS 11.0, macOS 10.13, *)) {

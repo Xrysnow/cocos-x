@@ -1590,11 +1590,11 @@ void cmdFuncGLES3CreateInputAssembler(GLES3Device *device, GLES3GPUInputAssemble
         gpuAttribute.componentCount = glComponentCount(gpuAttribute.glType);
         gpuAttribute.isNormalized = attrib.isNormalized;
         gpuAttribute.isInstanced = attrib.isInstanced;
-        gpuAttribute.offset = streamOffsets[attrib.stream];
+        gpuAttribute.offset = attrib.stride ? attrib.offset : streamOffsets[attrib.stream];
 
         if (gpuVB) {
             gpuAttribute.glBuffer = gpuVB->glBuffer;
-            gpuAttribute.stride = gpuVB->stride;
+            gpuAttribute.stride = attrib.stride ? attrib.stride : gpuVB->stride;
         }
         streamOffsets[attrib.stream] += gpuAttribute.size;
     }

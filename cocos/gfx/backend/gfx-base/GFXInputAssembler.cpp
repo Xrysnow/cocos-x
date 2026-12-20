@@ -38,7 +38,7 @@ InputAssembler::InputAssembler()
 InputAssembler::~InputAssembler() = default;
 
 ccstd::hash_t InputAssembler::computeAttributesHash() const {
-    ccstd::hash_t seed = static_cast<uint32_t>(_attributes.size()) * 6;
+    ccstd::hash_t seed = static_cast<uint32_t>(_attributes.size()) * 8;
     for (const auto &attribute : _attributes) {
         ccstd::hash_combine(seed, attribute.name);
         ccstd::hash_combine(seed, attribute.format);
@@ -46,6 +46,8 @@ ccstd::hash_t InputAssembler::computeAttributesHash() const {
         ccstd::hash_combine(seed, attribute.stream);
         ccstd::hash_combine(seed, attribute.isInstanced);
         ccstd::hash_combine(seed, attribute.location);
+        ccstd::hash_combine(seed, attribute.offset);
+        ccstd::hash_combine(seed, attribute.stride);
     }
     return seed;
 }

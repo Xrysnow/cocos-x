@@ -1,6 +1,7 @@
 #pragma once
 #include "renderer/backend/Macros.h"
 #include "renderer/backend/CommandBuffer.h"
+#include "renderer/backend/VertexLayout.h"
 #include "renderer/backend/gfx/BufferGFX.h"
 #include "renderer/backend/gfx/RenderTargetGFX.h"
 #include "base/EventListenerCustom.h"
@@ -102,8 +103,12 @@ private:
     };
 
     void prepareDrawing(bool useIndex, const cc::gfx::DrawInfo& drawInfo, IndexFormat indexType = IndexFormat::U_SHORT);
-    cc::gfx::AttributeList getAttributesFromProgramState(ProgramState* state);
-    static cc::gfx::AttributeList generateAttributeList(ProgramState* state);
+    struct LayoutHash
+    {
+        size_t operator()(const VertexLayout& layout) const;
+    };
+    const cc::gfx::AttributeList& getAttributesFromProgramState(ProgramState* state);
+    static cc::gfx::AttributeList generateAttributeList(const VertexLayout& layout);
     void setUniforms(ProgramGFX* program);
     void cleanResources();
     void resetDefaultFBO();
@@ -152,7 +157,7 @@ private:
     std::unordered_map<ProgramState*, cc::IntrusivePtr<ProgramState>> _usedProgramStates;
     RenderPipelineGFX* _renderPipeline          = nullptr;
     DepthStencilStateGFX* _depthStencilStateGFX = nullptr;
-    std::unordered_map<const VertexLayout*, cc::gfx::AttributeList> _attributeLists;
+    std::unordered_map<VertexLayout, cc::gfx::AttributeList, LayoutHash> _attributeLists;
     cc::Vector<TextureBackend*> _tmpTextures;
 
     CullMode _cullMode   = CullMode::NONE;

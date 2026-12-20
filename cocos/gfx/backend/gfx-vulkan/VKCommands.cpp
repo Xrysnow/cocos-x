@@ -1175,11 +1175,22 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
         bindingDescriptions[i].stride = 0;
         bindingDescriptions[i].inputRate = VK_VERTEX_INPUT_RATE_VERTEX;
     }
-    for (size_t i = 0U; i < attributeCount; ++i) {
-        const Attribute &attr = attributes[i];
-        bindingDescriptions[attr.stream].stride += GFX_FORMAT_INFOS[toNumber(attr.format)].size;
+    offsets.assign(bindingCount, 0U);
+    for (const Attribute &attr : attributes) {
+        auto &binding = bindingDescriptions[attr.stream];
+        offsets[attr.stream] += GFX_FORMAT_INFOS[toNumber(attr.format)].size;
+        if (attr.stride) {
+            CC_ASSERT(binding.stride == 0 || binding.stride == attr.stride);
+            binding.stride = attr.stride;
+        }
         if (attr.isInstanced) {
-            bindingDescriptions[attr.stream].inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+            binding.inputRate = VK_VERTEX_INPUT_RATE_INSTANCE;
+        }
+    }
+    for (uint32_t i = 0U; i < bindingCount; ++i) {
+        auto &binding = bindingDescriptions[i];
+        if (!binding.stride) {
+            binding.stride = offsets[i];
         }
     }
 
@@ -1195,7 +1206,7 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
                 attributeDescriptions[i].location = shaderAttrs[i].location;
                 attributeDescriptions[i].binding = attr.stream;
                 attributeDescriptions[i].format = mapVkFormat(attr.format, device->gpuDevice());
-                attributeDescriptions[i].offset = offsets[attr.stream];
+                attributeDescriptions[i].offset = attr.stride ? attr.offset : offsets[attr.stream];
                 attributeFound = true;
                 break;
             }

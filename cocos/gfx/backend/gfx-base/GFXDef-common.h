@@ -1265,6 +1265,10 @@ struct Attribute {
     uint32_t stream{0};
     bool isInstanced{false};
     uint32_t location{0};
+    // A zero stride keeps the native packed layout. Otherwise both values
+    // describe the source buffer in bytes, including inactive attributes.
+    uint32_t offset{0};
+    uint32_t stride{0};
 
     EXPOSE_COPY_FN(Attribute)
 };

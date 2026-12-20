@@ -48,6 +48,7 @@ public:
     struct Attribute
     {
         Attribute() = default;
+        bool operator==(const Attribute&) const = default;
         Attribute(std::string_view _name,
                   std::size_t _index,
                   VertexFormat _format,
@@ -65,6 +66,7 @@ public:
 
     VertexLayout() = default;
     VertexLayout(const VertexLayout&) = default;
+    bool operator==(const VertexLayout&) const = default;
 
     /**
      * Set attribute values to name.

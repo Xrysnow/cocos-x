@@ -861,13 +861,11 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
     // Keep each recorded state's resources through the gfx agent's command flush.
     // Take the share before uniform callbacks can replace the submitting owner's state.
     _usedProgramStates.try_emplace(_programState, _programState);
-    _pstateinfo.inputState.attributes = getAttributesFromProgramState(_programState);
-    const void* layout = _programState->getVertexLayout();
-    if (_pstateinfo.inputState.attributes.empty())
-    {
-        _pstateinfo.inputState.attributes = _renderPipeline->getProgram()->getHandler()->getAttributes();
-        layout = _renderPipeline->getProgram()->getHandler();
-    }
+    // Intern by value. Both pipeline and input assembler can use the stable
+    // address of the immutable entry, even when a ProgramState edits its layout.
+    const auto& attributes = getAttributesFromProgramState(_programState);
+    _pstateinfo.inputState.attributes = attributes;
+    const auto* layout = &attributes;
     _pstateinfo.dynamicStates =
         // gfx::DynamicStateFlagBit::VIEWPORT |
         // gfx::DynamicStateFlagBit::SCISSOR |
@@ -934,7 +932,6 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
     auto* index  = useIndex ? _indexBuffer->getHandler() : nullptr;
     const void* bindings[] = {layout, vertex, index};
     const auto iaKey = XXH32(bindings, sizeof(bindings), static_cast<uint32_t>(indexType));
-    const auto& attributes = _pstateinfo.inputState.attributes;
     const auto [first, last] = _inputAssemblers.equal_range(iaKey);
     auto it = std::find_if(first, last, [&](const auto& entry) {
         const auto& cached = entry.second;
@@ -944,7 +941,8 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
         return std::equal(bound.begin(), bound.end(), attributes.begin(), attributes.end(),
                           [](const gfx::Attribute& a, const gfx::Attribute& b) {
             return a.name == b.name && a.format == b.format && a.isNormalized == b.isNormalized &&
-                   a.stream == b.stream && a.isInstanced == b.isInstanced && a.location == b.location;
+                   a.stream == b.stream && a.isInstanced == b.isInstanced && a.location == b.location &&
+                   a.offset == b.offset && a.stride == b.stride;
         });
     });
     if (it == last)
@@ -961,63 +959,59 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
     _cb->draw(drawInfo);
 }
 
-gfx::AttributeList CommandBufferGFX::getAttributesFromProgramState(ProgramState* state)
+size_t CommandBufferGFX::LayoutHash::operator()(const VertexLayout& layout) const
 {
-    // NOTE: layout is mutable for a state, so always use layout as key
-    if (!state)
-        return {};
-    const auto key = state->getVertexLayout();
-    const auto it  = _attributeLists.find(key);
-    if (it != _attributeLists.end())
-        return it->second;
-    const auto list      = generateAttributeList(state);
-    _attributeLists[key] = list;
-    return list;
+    // Attribute maps have no iteration order. Equality resolves hash collisions.
+    size_t hash = layout.getStride();
+    for (const auto& [name, attr] : layout.getAttributes())
+    {
+        uint64_t field = std::hash<std::string>{}(name);
+        ccstd::hash_combine(field, attr.index);
+        ccstd::hash_combine(field, attr.offset);
+        ccstd::hash_combine(field, static_cast<uint32_t>(attr.format));
+        ccstd::hash_combine(field, attr.needToBeNormallized);
+        hash ^= static_cast<size_t>(field);
+    }
+    return hash;
 }
 
-gfx::AttributeList CommandBufferGFX::generateAttributeList(ProgramState* state)
+const gfx::AttributeList& CommandBufferGFX::getAttributesFromProgramState(ProgramState* state)
 {
-    if (!state || !state->getVertexLayout())
-        return {};
-    const auto layout = state->getVertexLayout();
-    const auto& attrs = layout->getAttributes();
-    if (layout->isValid() && !attrs.empty())
+    if (const auto* layout = state->getVertexLayout(); layout && layout->isValid())
     {
-        // TODO: check stride and offset
-        // const auto stride = layout->getStride();
-        gfx::AttributeList dest;
-        std::map<size_t, gfx::Attribute> sorted;
-        for (auto& it : attrs)
-        {
-            const auto index = it.second.index;
-            if (index >= attrs.size())
-                continue;
-            gfx::Attribute a;
-            a.name                   = it.second.name;
-            a.location               = index;
-            a.format                 = UtilsGFX::toAttributeType(it.second.format);
-            a.isNormalized           = it.second.needToBeNormallized;
-            sorted[it.second.offset] = a;
-        }
-        for (auto& it : sorted)
-        {
-            dest.push_back(it.second);
-        }
-        bool ok = true;
-        for (auto& it : dest)
-        {
-            if (it.format == gfx::Format::UNKNOWN)
-            {
-                ok = false;
-                break;
-            }
-        }
-        if (ok)
-        {
-            return dest;
-        }
+        auto [it, inserted] = _attributeLists.try_emplace(*layout);
+        if (inserted)
+            it->second = generateAttributeList(*layout);
+        if (!it->second.empty())
+            return it->second;
     }
-    return {};
+    return _renderPipeline->getProgram()->getHandler()->getAttributes();
+}
+
+gfx::AttributeList CommandBufferGFX::generateAttributeList(const VertexLayout& layout)
+{
+    if (layout.getStride() > UINT32_MAX)
+        return {};
+    gfx::AttributeList attributes;
+    attributes.reserve(layout.getAttributes().size());
+    for (const auto& [name, attr] : layout.getAttributes())
+    {
+        // Locations may have holes when the shader omits an input.
+        if (attr.index > UINT32_MAX || attr.offset >= layout.getStride())
+            return {};
+        gfx::Attribute a;
+        a.name = name;
+        a.location = static_cast<uint32_t>(attr.index);
+        a.format = UtilsGFX::toAttributeType(attr.format);
+        a.isNormalized = attr.needToBeNormallized;
+        a.offset = static_cast<uint32_t>(attr.offset);
+        a.stride = static_cast<uint32_t>(layout.getStride());
+        attributes.emplace_back(std::move(a));
+    }
+    std::sort(attributes.begin(), attributes.end(), [](const auto& a, const auto& b) {
+        return a.offset == b.offset ? a.location < b.location : a.offset < b.offset;
+    });
+    return attributes;
 }
 
 void CommandBufferGFX::setUniforms(ProgramGFX* program)
