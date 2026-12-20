@@ -738,8 +738,6 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
         manuallyDeduce = dependencyCount == 0;
     }
     if (!manuallyDeduce) {
-        // offset = 0U;
-        ccstd::unordered_set<const GFXObject *> subpassExternalFilter;
         for (uint32_t i = 0U; i < dependencyCount; ++i) {
             const auto &dependency{gpuRenderPass->dependencies[i]};
             VkSubpassDependency2 vkDependency{VK_STRUCTURE_TYPE_SUBPASS_DEPENDENCY_2};
@@ -751,33 +749,21 @@ void cmdFuncCCVKCreateRenderPass(CCVKDevice *device, CCVKGPURenderPass *gpuRende
                 gpuRenderPass->hasSelfDependency[dependency.srcSubpass] = true;
             }
 
-            auto addStageAccessMask = [&vkDependency](const SubpassDependency &deps) {
-                ccstd::vector<ThsvsAccessType> prevAccesses;
-                ccstd::vector<ThsvsAccessType> nextAccesses;
-                getAccessTypes(deps.prevAccesses, prevAccesses);
-                getAccessTypes(deps.nextAccesses, nextAccesses);
-
-                ThsvsImageBarrier imageBarrier = {};
-                imageBarrier.prevAccessCount = utils::toUint(prevAccesses.size());
-                imageBarrier.pPrevAccesses = prevAccesses.data();
-                imageBarrier.nextAccessCount = utils::toUint(nextAccesses.size());
-                imageBarrier.pNextAccesses = nextAccesses.data();
-                imageBarrier.srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                imageBarrier.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
-                imageBarrier.prevLayout = getAccessLayout(deps.prevAccesses);
-                imageBarrier.nextLayout = getAccessLayout(deps.nextAccesses);
-
-                VkImageMemoryBarrier vkImageBarrier = {};
-                thsvsGetVulkanImageMemoryBarrier(imageBarrier, &vkDependency.srcStageMask, &vkDependency.dstStageMask, &vkImageBarrier);
-
-                vkDependency.srcAccessMask = vkImageBarrier.srcAccessMask;
-                vkDependency.dstAccessMask = vkImageBarrier.dstAccessMask;
-                dependencyManager.append(vkDependency);
-            };
-            if (vkDependency.srcStageMask == 0) {
-                vkDependency.srcStageMask = VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
-            }
-            addStageAccessMask(dependency);
+            // A single dependency can cover different images, e.g. color and
+            // depth/stencil. Layouts belong to the attachment references. Only
+            // stage and access masks are shared by the dependency.
+            ccstd::vector<ThsvsAccessType> prevAccesses;
+            ccstd::vector<ThsvsAccessType> nextAccesses;
+            getAccessTypes(dependency.prevAccesses, prevAccesses);
+            getAccessTypes(dependency.nextAccesses, nextAccesses);
+            const ThsvsGlobalBarrier barrier{
+                utils::toUint(prevAccesses.size()), prevAccesses.data(),
+                utils::toUint(nextAccesses.size()), nextAccesses.data()};
+            VkMemoryBarrier memoryBarrier{};
+            thsvsGetVulkanMemoryBarrier(barrier, &vkDependency.srcStageMask, &vkDependency.dstStageMask, &memoryBarrier);
+            vkDependency.srcAccessMask = memoryBarrier.srcAccessMask;
+            vkDependency.dstAccessMask = memoryBarrier.dstAccessMask;
+            dependencyManager.append(vkDependency);
         }
 
     } else {
