@@ -1,3 +1,33 @@
+# Physics
+
+Both modules are enabled by default. Set `CC_USE_PHYSICS_2D=OFF` to omit
+Chipmunk and `cc::physics2d`. Set `CC_ENABLE_PHYSX=OFF` to omit the 3D
+sources, Lua bindings and the entire PhysX build. Consumers inherit the
+numeric macros `CC_USE_PHYSICS_2D` and `CC_USE_PHYSICS` from the core target.
+
+## Bundled PhysX-Cross
+
+Initialize the [PhysX-Cross submodule](../external/.gitmodules) at
+`external/PhysX-Cross` using the revision recorded by cocos-x-external.
+This is the only supported SDK. Configuration fails if the submodule is
+missing with 3D enabled. No installed SDK, archive, environment override or
+network download is used.
+
+[The build module](Modules/CocosPhysX.cmake) configures the bundled sources
+in an isolated `physx-cross/` directory under the core build. This keeps
+the SDK's configuration names and compiler settings out of the application
+cache. The `cocos_physx_sdk` target builds six CPU static libraries, including
+the character controller, before the core. Public SDK headers come from
+the submodule and the matching generated headers come from that build.
+Applications link the core target and do not configure PhysX separately.
+
+Debug and Release use their matching SDK configurations. RelWithDebInfo
+and MinSizeRel use the release SDK. Visual Studio uses the dynamic CRT (/MDd or /MD).
+Android inherits the NDK toolchain, ABI, API level and STL from the app.
+Xcode builds use one architecture per build directory and inherit the
+target SDK and deployment target. Use separate build trees for different
+platforms and ABIs. Gradle accepts `-PCC_ENABLE_PHYSX=OFF` to skip 3D.
+
 # Linux AppImage packaging
 
 On native Linux with CMake 3.28 or newer, `CC_BUILD_APPIMAGE` registers the

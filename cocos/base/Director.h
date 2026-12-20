@@ -145,6 +145,13 @@ public:
     /** Gets the current running Scene. Director can only run one Scene at a time. */
     Scene* getRunningScene() { return _runningScene; }
 
+#if CC_USE_PHYSICS
+    bool hasPendingSceneChange() const
+    {
+        return _nextScene || _purgeDirectorInNextLoop || _restartDirectorInNextLoop;
+    }
+#endif
+
     /** Gets the FPS value. */
     float getAnimationInterval() { return _animationInterval; }
     /** Sets the FPS value. FPS = 1/interval. */

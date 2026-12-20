@@ -339,9 +339,12 @@ void Director::drawScene()
         setNextScene();
     }
 
-#if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH)
+#if CC_USE_PHYSICS_2D || CC_USE_PHYSICS || CC_USE_NAVMESH
     if (_runningScene)
-        _runningScene->stepPhysicsAndNavigation(_deltaTime);
+    {
+        cc::IntrusivePtr<Scene> scene{_runningScene};
+        scene->stepPhysicsAndNavigation(_deltaTime);
+    }
 #endif
     if (_fontRendering)
     {
@@ -1079,6 +1082,9 @@ void Director::reset()
             sEngine->releaseScriptObject(this, _runningScene);
         }
 #endif  // CC_ENABLE_GC_FOR_NATIVE_OBJECTS
+#if CC_USE_PHYSICS
+        _runningScene->deactivatePhysics3D();
+#endif
         _runningScene->onExit();
         _runningScene->cleanup();
         _runningScene->release();
@@ -1227,6 +1233,11 @@ void Director::setNextScene()
     bool runningIsTransition = dynamic_cast<TransitionScene*>(_runningScene) != nullptr;
     bool newIsTransition     = dynamic_cast<TransitionScene*>(_nextScene) != nullptr;
 
+#if CC_USE_PHYSICS
+    if (_runningScene)
+        _runningScene->deactivatePhysics3D();
+#endif
+
     // If it is not a transition, call onExit/cleanup
     if (!newIsTransition)
     {
@@ -1252,6 +1263,10 @@ void Director::setNextScene()
     _nextScene->retain();
     _nextScene = nullptr;
 
+#if CC_USE_PHYSICS
+    _runningScene->activatePhysics3D();
+#endif
+
     if ((!runningIsTransition) && _runningScene)
     {
         _runningScene->onEnter();
@@ -1275,6 +1290,10 @@ void Director::pause()
     setAnimationInterval(1 / 4.0, SetIntervalReason::BY_DIRECTOR_PAUSE);
 #endif
     _paused = true;
+#if CC_USE_PHYSICS
+    if (_runningScene)
+        _runningScene->resetPhysics3DTime();
+#endif
     _gamepads->setFocused(false);
 }
 
@@ -1290,6 +1309,10 @@ void Director::resume()
 #endif
 
     _paused    = false;
+#if CC_USE_PHYSICS
+    if (_runningScene)
+        _runningScene->resetPhysics3DTime();
+#endif
     updateGamepadFocus();
     _deltaTime = 0;
     // fix issue #3509, skip one fps to avoid incorrect time calculation.

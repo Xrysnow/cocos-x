@@ -8,7 +8,7 @@
 #include "detail/cocos/render_types.hpp"
 #include "detail/cocos/particle_types.hpp"
 #include "detail/cocos/terrain.hpp"
-#include "detail/cocos/physics.hpp"
+#include "detail/cocos/physics2d.hpp"
 #include "detail/cocos/navmesh.hpp"
 #include "detail/cocos/assets_manager.hpp"
 #include "detail/cocos/app_directories.hpp"

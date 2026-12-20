@@ -251,37 +251,13 @@ THE SOFTWARE.
     #define CC_LUA_ENGINE_DEBUG 0
 #endif
 
-/** Use physics integration API. */
-//  It works with:
-// Chipmunk2D or Box2D
+/** Use the Chipmunk-based 2D physics integration API. */
+#ifndef CC_USE_PHYSICS_2D
+    #define CC_USE_PHYSICS_2D 1
+#endif
+/** The CMake core target defines this for the native 3D physics module. */
 #ifndef CC_USE_PHYSICS
-    #define CC_USE_PHYSICS 1
-#endif
-#if (CC_USE_PHYSICS)
-/** Use Chipmunk2D physics 2d engine on physics integration API. */
-    #ifndef CC_ENABLE_CHIPMUNK_INTEGRATION
-        #define CC_ENABLE_CHIPMUNK_INTEGRATION 0
-    #endif
-/** or use Box2D physics 2d engine on physics integration API. */
-    #ifndef CC_ENABLE_BOX2D_INTEGRATION
-        #define CC_ENABLE_BOX2D_INTEGRATION 1
-    #endif
-#endif  // CC_USE_PHYSICS
-
-/** Use 3d physics integration API. */
-#ifndef CC_USE_3D_PHYSICS
-    #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_MAC ||       \
-         CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID || \
-         CC_TARGET_PLATFORM == CC_PLATFORM_LINUX)
-        #define CC_USE_3D_PHYSICS 1
-    #endif
-#endif
-
-#if (CC_USE_3D_PHYSICS)
-/** Use bullet physics engine. */
-    #ifndef CC_ENABLE_BULLET_INTEGRATION
-        #define CC_ENABLE_BULLET_INTEGRATION 1
-    #endif
+    #define CC_USE_PHYSICS 0
 #endif
 
 /** Use 3D navigation API */

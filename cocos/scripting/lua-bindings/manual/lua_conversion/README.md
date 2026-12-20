@@ -162,19 +162,17 @@ These adapters use shared invocation and `LUA_INVOKE_FOOTER`; Geometry's
 generated methods also use the shared default footer. `cc.Ray:intersects` is
 not registered. Native C++ geometry APIs and value ownership are unchanged.
 
-## Physics3D generated invocation
+## 3D physics handles
 
-Physics3D generated wrappers include the shared conversion header directly.
-Receiver handling, scalar/enum/Vec3/Mat4 conversion, overload isolation, void
-self returns and invocation errors use the common binding implementation and
-CC_LUA_BINDING_CHECKS policy. There are no module-local macro overrides or
-argument-rewriting prepasses.
+`cc.physics` receivers store the scene generation and component identifier.
+Generated methods resolve them through the host and check every argument.
+Geometry and query results are Lua value tables. Native pointers and reused
+query buffers stay inside the engine.
 
-Collision callbacks use shared owned-callback conversion: function installs or
-replaces the callable, nil clears it, and other values are rejected in both
-check modes. Clearing releases the Lua capture when the last native copy is
-released. Native signatures, feature guards and retained registration order
-continue to define the module's public surface.
+`World:setEventCallback` uses the shared owned-callback conversion. A function
+installs or replaces the callback, and nil clears it. Event snapshots are
+delivered after simulation. Leaving the scene clears the callback and
+invalidates the old handles.
 
 ## Value userdata ownership
 

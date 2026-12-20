@@ -30,6 +30,7 @@ THE SOFTWARE.
 #ifndef __CCSCENE_H__
 #define __CCSCENE_H__
 
+#include <memory>
 #include <string>
 #include "2d/Node.h"
 
@@ -40,11 +41,21 @@ class BaseLight;
 class Renderer;
 class EventListenerCustom;
 class EventCustom;
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
+namespace physics2d
+{
 class PhysicsWorld;
+}
 #endif
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-class Physics3DWorld;
+#if CC_USE_PHYSICS
+namespace physics
+{
+class World;
+namespace host
+{
+class ScenePhysics;
+}
+}
 #endif
 #if CC_USE_NAVMESH
 class NavMesh;
@@ -153,51 +164,33 @@ protected:
 private:
     CC_DISALLOW_COPY_AND_ASSIGN(Scene);
 
-#if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION))
+#if CC_USE_PHYSICS_2D
 public:
-    #if CC_USE_PHYSICS
-    /** Get the physics world of the scene.
-     * @return The physics world of the scene.
-     * @js NA
-     */
-    PhysicsWorld* getPhysicsWorld() const { return _physicsWorld; }
-    #endif
-
-    #if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    /** Get the 3d physics world of the scene.
-     * @return The 3d physics world of the scene.
-     * @js NA
-     */
-    Physics3DWorld* getPhysics3DWorld() { return _physics3DWorld; }
-
-    /**
-     * Set Physics3D debug draw camera.
-     */
-    void setPhysics3DDebugCamera(Camera* camera);
-    #endif
-
-    /** Create a scene with physics.
-     * @return An owned Scene object with physics.
-     * @js NA
-     */
+    physics2d::PhysicsWorld* getPhysicsWorld() const { return _physicsWorld; }
     static cc::IntrusivePtr<Scene> createWithPhysics();
-
     bool initWithPhysics();
-
     bool initPhysicsWorld();
 
 protected:
     void addChildToPhysicsWorld(Node* child);
+    physics2d::PhysicsWorld* _physicsWorld = nullptr;
+#endif
 
-    #if CC_USE_PHYSICS
-    PhysicsWorld* _physicsWorld = nullptr;
-    #endif
+#if CC_USE_PHYSICS
+public:
+    // An inactive scene records the request and creates the world when it becomes active.
+    bool enablePhysics3D();
+    physics::World* getPhysics3DWorld() const;
+    physics::host::ScenePhysics* getPhysics3DContext() const { return _physics3D.get(); }
 
-    #if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    cc::IntrusivePtr<Physics3DWorld> _physics3DWorld{};
-    Camera* _physics3dDebugCamera   = nullptr;
-    #endif
-#endif  // (CC_USE_PHYSICS || CC_USE_3D_PHYSICS)
+private:
+    friend class Director;
+    void activatePhysics3D();
+    void deactivatePhysics3D();
+    void resetPhysics3DTime();
+    std::unique_ptr<physics::host::ScenePhysics> _physics3D;
+    bool _physics3DSceneActive{false};
+#endif
 
 #if CC_USE_NAVMESH
 public:
@@ -215,7 +208,7 @@ protected:
     Camera* _navMeshDebugCamera = nullptr;
 #endif
 
-#if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH)
+#if CC_USE_PHYSICS_2D || CC_USE_PHYSICS || CC_USE_NAVMESH
 public:
     void stepPhysicsAndNavigation(float deltaTime);
 #endif

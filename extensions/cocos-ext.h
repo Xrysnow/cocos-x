@@ -27,14 +27,6 @@
 
 #include "ExtensionMacros.h"
 
-// Physics integration
-#include "physics-nodes/CCPhysicsDebugNode.h"
-#include "physics-nodes/CCPhysicsDebugNodeBox2D.h"
-#include "physics-nodes/CCPhysicsDebugNodeChipmunk2D.h"
-#include "physics-nodes/CCPhysicsSprite.h"
-#include "physics-nodes/CCPhysicsSpriteBox2D.h"
-#include "physics-nodes/CCPhysicsSpriteChipmunk2D.h"
-
 #include "assets-manager/AssetsManager.h"
 #include "assets-manager/AssetsManagerEx.h"
 #include "assets-manager/CCEventAssetsManagerEx.h"

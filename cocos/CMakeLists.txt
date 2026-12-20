@@ -62,7 +62,6 @@ endif()
 option(CC_ENABLE_EXT_GUI "Build extension GUI" ON)
 option(CC_ENABLE_EXT_ASSETMANAGER "Build extension asset-manager" ON)
 option(CC_ENABLE_EXT_PARTICLE3D "Build extension Particle3D" ON)
-option(CC_ENABLE_EXT_PHYSICS_NODE "Build extension physics-nodes" ON)
 option(CC_ENABLE_EXT_SPINE "Build extension spine" ON)
 option(CC_ENABLE_EXT_DRAGONBONES "Build extension DragonBones" ON)
 option(CC_ENABLE_EXT_FAIRYGUI "Build extension FairyGUI" ON)
@@ -93,8 +92,12 @@ endif()
 include(2d/CMakeLists.txt)
 include(3d/CMakeLists.txt)
 include(platform/CMakeLists.txt)
-include(physics/CMakeLists.txt)
-include(physics3d/CMakeLists.txt)
+if(CC_USE_PHYSICS_2D)
+    include(physics2d/CMakeLists.txt)
+endif()
+if(CC_ENABLE_PHYSX)
+    include(physics/CMakeLists.txt)
+endif()
 include(math/CMakeLists.txt)
 include(navmesh/CMakeLists.txt)
 include(renderer/CMakeLists.txt)
@@ -111,8 +114,8 @@ set(COCOS_HEADER cocos.h
     ${COCOS_2D_HEADER}
     ${COCOS_3D_HEADER}
     ${COCOS_PLATFORM_HEADER}
+    ${COCOS_PHYSICS2D_HEADER}
     ${COCOS_PHYSICS_HEADER}
-    ${COCOS_PHYSICS3D_HEADER}
     ${COCOS_MATH_HEADER}
     ${COCOS_NAVMESH_HEADER}
     ${COCOS_RENDERER_HEADER}
@@ -129,8 +132,8 @@ set(COCOS_SRC cocos.cpp
     ${COCOS_2D_SRC}
     ${COCOS_3D_SRC}
     ${COCOS_PLATFORM_SRC}
+    ${COCOS_PHYSICS2D_SRC}
     ${COCOS_PHYSICS_SRC}
-    ${COCOS_PHYSICS3D_SRC}
     ${COCOS_MATH_SRC}
     ${COCOS_NAVMESH_SRC}
     ${COCOS_RENDERER_SRC}
@@ -166,7 +169,9 @@ if(CC_ENABLE_FILE_DIALOG)
     endif()
 endif()
 target_compile_definitions(${COCOS_CORE_LIB} PUBLIC
-    CC_ENABLE_VIDEO_PLATFORM=$<BOOL:${CC_ENABLE_VIDEO_PLATFORM}>)
+    CC_ENABLE_VIDEO_PLATFORM=$<BOOL:${CC_ENABLE_VIDEO_PLATFORM}>
+    CC_USE_PHYSICS=$<BOOL:${CC_ENABLE_PHYSX}>
+    CC_USE_PHYSICS_2D=$<BOOL:${CC_USE_PHYSICS_2D}>)
 
 # Hosts should provide a stable product ID before adding cocos-x. Do not derive
 # application storage identity from the executable name, CWD or release version.
@@ -199,7 +204,13 @@ if(AUDIO_USE_LIBVORBIS)
     target_compile_definitions(${COCOS_CORE_LIB} PRIVATE AUDIO_USE_LIBVORBIS)
 endif()
 
+if(CC_ENABLE_PHYSX)
+    include(CocosPhysX)
+    cocos_link_physx(${COCOS_CORE_LIB})
+endif()
+
 # use external libs
+set(BUILD_EXT_CHIPMUNK ${CC_USE_PHYSICS_2D})
 add_subdirectory(${COCOS_ROOT_PATH}/external ${ENGINE_BINARY_PATH}/external)
 if(LINUX)
     include(platform/linux/TextInput-deps.cmake)

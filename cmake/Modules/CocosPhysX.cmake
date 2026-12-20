@@ -1,0 +1,110 @@
+# The SDK has no size-optimized or release-with-symbols configuration.
+# Both non-debug application variants use the release runtime and libraries.
+function(_cocos_physx_config input output)
+    string(TOLOWER "${input}" config)
+    if(config MATCHES "^(minsizerel|relwithdebinfo)$")
+        set(config release)
+    endif()
+    set(${output} "${config}" PARENT_SCOPE)
+endfunction()
+
+# PhysX-Cross changes the configuration list and compiler flags in the cache.
+# Keep its project isolated, and consume only targets exported by this build.
+function(cocos_link_physx core_target)
+    set(wrapper "${CMAKE_CURRENT_FUNCTION_LIST_DIR}/PhysXPackage")
+    set(source "${COCOS_ROOT_PATH}/external/PhysX-Cross")
+    if(NOT EXISTS "${source}/cmake/package/CMakeLists.txt")
+        message(FATAL_ERROR
+            "The bundled cocos-x/external/PhysX-Cross submodule is missing. "
+            "Initialize it at the recorded revision or configure with CC_ENABLE_PHYSX=OFF.")
+    endif()
+
+    set(build "${CMAKE_CURRENT_BINARY_DIR}/physx-cross")
+    set(configure "${CMAKE_COMMAND}" -S "${wrapper}" -B "${build}" -G "${CMAKE_GENERATOR}")
+    if(CMAKE_GENERATOR_PLATFORM)
+        list(APPEND configure -A "${CMAKE_GENERATOR_PLATFORM}")
+    endif()
+    if(CMAKE_GENERATOR_TOOLSET)
+        list(APPEND configure -T "${CMAKE_GENERATOR_TOOLSET}")
+    endif()
+    if(CMAKE_GENERATOR_INSTANCE)
+        list(APPEND configure "-DCMAKE_GENERATOR_INSTANCE=${CMAKE_GENERATOR_INSTANCE}")
+    endif()
+    if(CMAKE_TOOLCHAIN_FILE)
+        list(APPEND configure "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}")
+    endif()
+    if(CMAKE_GENERATOR MATCHES "Ninja|Makefiles")
+        list(APPEND configure "-DCMAKE_MAKE_PROGRAM=${CMAKE_MAKE_PROGRAM}")
+    endif()
+    if(MSVC)
+        list(APPEND configure -DNV_USE_STATIC_WINCRT=OFF -DNV_USE_DEBUG_WINCRT=ON)
+    elseif(ANDROID)
+        if(ANDROID_PLATFORM)
+            set(platform "${ANDROID_PLATFORM}")
+        elseif(CMAKE_ANDROID_API)
+            set(platform "android-${CMAKE_ANDROID_API}")
+        elseif(ANDROID_PLATFORM_LEVEL)
+            set(platform "android-${ANDROID_PLATFORM_LEVEL}")
+        else()
+            message(FATAL_ERROR "The Android API level is required to build PhysX-Cross.")
+        endif()
+        list(APPEND configure "-DANDROID_ABI=${CMAKE_ANDROID_ARCH_ABI}"
+            "-DANDROID_PLATFORM=${platform}" "-DANDROID_STL=${CMAKE_ANDROID_STL_TYPE}")
+    elseif(APPLE)
+        if(IOS OR CMAKE_SYSTEM_NAME STREQUAL "iOS")
+            list(APPEND configure -DCMAKE_SYSTEM_NAME=iOS)
+        endif()
+        list(APPEND configure "-DCMAKE_OSX_SYSROOT=${CMAKE_OSX_SYSROOT}"
+            "-DCMAKE_OSX_ARCHITECTURES=${CMAKE_OSX_ARCHITECTURES}"
+            "-DCMAKE_OSX_DEPLOYMENT_TARGET=${CMAKE_OSX_DEPLOYMENT_TARGET}"
+            -DCMAKE_XCODE_ATTRIBUTE_CODE_SIGNING_ALLOWED=NO)
+    else()
+        list(APPEND configure "-DCMAKE_C_COMPILER=${CMAKE_C_COMPILER}"
+            "-DCMAKE_CXX_COMPILER=${CMAKE_CXX_COMPILER}" -DCMAKE_POSITION_INDEPENDENT_CODE=ON)
+    endif()
+    if(CMAKE_CONFIGURATION_TYPES)
+        set(configurations ${CMAKE_CONFIGURATION_TYPES})
+    elseif(CMAKE_BUILD_TYPE)
+        set(configurations "${CMAKE_BUILD_TYPE}")
+        _cocos_physx_config("${CMAKE_BUILD_TYPE}" config)
+        list(APPEND configure "-DCMAKE_BUILD_TYPE=${config}")
+    else()
+        message(FATAL_ERROR "Select a build configuration for PhysX-Cross.")
+    endif()
+
+    message(STATUS "Building bundled PhysX-Cross from ${source}")
+    execute_process(COMMAND ${configure} COMMAND_ERROR_IS_FATAL ANY)
+    set(libraries PhysX PhysXExtensions PhysXCommon PhysXFoundation PhysXPvdSDK PhysXCharacterKinematic)
+    foreach(name IN LISTS libraries)
+        if(TARGET PhysX::${name})
+            message(FATAL_ERROR "An existing PhysX::${name} conflicts with bundled PhysX-Cross.")
+        endif()
+    endforeach()
+    include("${build}/CocosPhysXTargets.cmake")
+    set(artifacts)
+    set(sdk_config)
+    foreach(config IN LISTS configurations)
+        _cocos_physx_config("${config}" variant)
+        string(APPEND sdk_config "$<$<CONFIG:${config}>:${variant}>")
+        string(TOUPPER "${variant}" key)
+        string(TOUPPER "${config}" app_key)
+        foreach(name IN LISTS libraries)
+            get_target_property(archive PhysX::${name} "IMPORTED_LOCATION_${key}")
+            if(NOT archive)
+                message(FATAL_ERROR "Bundled PhysX-Cross has no ${config} output for ${name}.")
+            endif()
+            set_property(TARGET PhysX::${name} PROPERTY "MAP_IMPORTED_CONFIG_${app_key}" "${variant}")
+            list(APPEND artifacts "$<$<CONFIG:${config}>:${archive}>")
+        endforeach()
+    endforeach()
+
+    add_custom_target(cocos_physx_sdk
+        COMMAND "${CMAKE_COMMAND}" --build "${build}" --config "${sdk_config}"
+                --target physx_sdk_libs --parallel 4
+        BYPRODUCTS ${artifacts}
+        COMMENT "Building bundled PhysX-Cross CPU libraries"
+        VERBATIM)
+    add_dependencies(${core_target} cocos_physx_sdk)
+    target_link_libraries(${core_target} PRIVATE
+        PhysX::PhysX PhysX::PhysXExtensions PhysX::PhysXCharacterKinematic)
+endfunction()

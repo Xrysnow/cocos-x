@@ -29,6 +29,8 @@ message(STATUS "PYTHON_COMMAND: ${PYTHON_COMMAND}")
 message(STATUS "HOST_SYSTEM:" ${CMAKE_HOST_SYSTEM_NAME})
 option(BUILD_LUA_LIBS "Build lua libraries" OFF)
 option(CC_BUILD_SHARED_LIBS "Build the cocos core as a shared library with embedded gfx" OFF)
+option(CC_USE_PHYSICS_2D "Build the 2D physics module" ON)
+option(CC_ENABLE_PHYSX "Build the 3D physics backend with PhysX-Cross" ON)
 option(CC_BUILD_APPIMAGE "Enable AppImage packaging targets on native Linux" ON)
 if(CC_BUILD_APPIMAGE AND CMAKE_HOST_SYSTEM_NAME STREQUAL "Linux" AND
         CMAKE_SYSTEM_NAME STREQUAL "Linux" AND NOT CMAKE_CROSSCOMPILING)

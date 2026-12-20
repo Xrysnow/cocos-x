@@ -9,9 +9,6 @@
 #include "renderer/backend/RenderTarget.h"
 #include "renderer/backend/ShaderCache.h"
 #include "renderer/backend/Buffer.h"
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-#include "physics3d/Physics3DWorld.h"
-#endif
 #if CC_USE_NAVMESH
 #include "navmesh/NavMesh.h"
 #endif

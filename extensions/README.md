@@ -32,13 +32,6 @@
 - Version: 3.0.0
 - License: MIT
 
-
-## physics-nodes
-
-- Upstream: https://github.com/axmolengine/axmol
-- Version: axmol-1.0
-- License: MIT
-
 ## spine
 
 - Upstream: https://github.com/EsotericSoftware/spine-runtimes

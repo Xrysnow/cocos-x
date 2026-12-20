@@ -39,10 +39,12 @@
 #include "3d/Bundle3D.h"
 #include "base/Value.h"
 #include "base/ccTypes.h"
-#include "physics/PhysicsContact.h"
-#include "physics/PhysicsJoint.h"
-#include "physics/PhysicsShape.h"
-#include "physics/PhysicsWorld.h"
+#if CC_USE_PHYSICS_2D
+#include "physics2d/PhysicsContact.h"
+#include "physics2d/PhysicsJoint.h"
+#include "physics2d/PhysicsShape.h"
+#include "physics2d/PhysicsWorld.h"
+#endif
 #include "renderer/backend/Types.h"
 #include "renderer/backend/VertexLayout.h"
 #include "ui/GUIDefine.h"

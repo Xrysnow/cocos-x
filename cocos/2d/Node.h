@@ -48,11 +48,18 @@
 #include "2d/ComponentContainer.h"
 #include "2d/Component.h"
 
-#if CC_USE_PHYSICS
-    #include "physics/PhysicsBody.h"
+#if CC_USE_PHYSICS_2D
+    #include "physics2d/PhysicsBody.h"
 #endif
 
 NS_CC_BEGIN
+
+#if CC_USE_PHYSICS
+namespace physics::host
+{
+class ScenePhysics;
+}
+#endif
 
 class GridBase;
 class Touch;
@@ -68,7 +75,6 @@ class Renderer;
 class Director;
 class Material;
 class Camera;
-class PhysicsBody;
 
 namespace backend
 {
@@ -2025,10 +2031,14 @@ protected:
 
 // Physics:remaining backwardly compatible
 #if CC_USE_PHYSICS
-    PhysicsBody* _physicsBody;
+    friend class physics::host::ScenePhysics;
+    physics::host::ScenePhysics* _registeredPhysics3D{nullptr};
+#endif
+#if CC_USE_PHYSICS_2D
+    physics2d::PhysicsBody* _physicsBody;
 
 public:
-    void setPhysicsBody(PhysicsBody* physicsBody)
+    void setPhysicsBody(physics2d::PhysicsBody* physicsBody)
     {
         if (_physicsBody != nullptr)
         {
@@ -2037,9 +2047,9 @@ public:
 
         addComponent(physicsBody);
     }
-    PhysicsBody* getPhysicsBody() const { return _physicsBody; }
+    physics2d::PhysicsBody* getPhysicsBody() const { return _physicsBody; }
 
-    friend class PhysicsBody;
+    friend class physics2d::PhysicsBody;
 #endif
 
     static int __attachedNodeCount;

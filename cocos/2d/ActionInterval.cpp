@@ -894,7 +894,7 @@ void RotateTo::update(float time)
         }
         else
         {
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
             if (_startAngle.x == _startAngle.y && _diffAngle.x == _diffAngle.y)
             {
                 _target->setRotation(_startAngle.x + _diffAngle.x * time);
@@ -907,7 +907,7 @@ void RotateTo::update(float time)
 #else
             _target->setRotationSkewX(_startAngle.x + _diffAngle.x * time);
             _target->setRotationSkewY(_startAngle.y + _diffAngle.y * time);
-#endif  // CC_USE_PHYSICS
+#endif  // CC_USE_PHYSICS_2D
         }
     }
 }
@@ -1032,7 +1032,7 @@ void RotateBy::update(float time)
         }
         else
         {
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
             if (_startAngle.x == _startAngle.y && _deltaAngle.x == _deltaAngle.y)
             {
                 _target->setRotation(_startAngle.x + _deltaAngle.x * time);
@@ -1045,7 +1045,7 @@ void RotateBy::update(float time)
 #else
             _target->setRotationSkewX(_startAngle.x + _deltaAngle.x * time);
             _target->setRotationSkewY(_startAngle.y + _deltaAngle.y * time);
-#endif  // CC_USE_PHYSICS
+#endif  // CC_USE_PHYSICS_2D
         }
     }
 }

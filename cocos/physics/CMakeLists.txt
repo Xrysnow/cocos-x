@@ -1,17 +1,81 @@
+# cocos/cocos4 4.0.0-alpha.35 (47ebc462e51dc768c6e7f005f29ccc577080de40).
+# Keep host changes separate from the native/cocos/physics file list.
 set(COCOS_PHYSICS_HEADER
-    physics/PhysicsContact.h
-    physics/PhysicsWorld.h
-    physics/PhysicsBody.h
-    physics/cpCompat62.h
-    physics/PhysicsShape.h
-    physics/PhysicsHelper.h
-    physics/PhysicsJoint.h
-    )
+    physics/PhysicsSDK.h
+    physics/PhysicsSelector.h
+    physics/physx/PhysX.h
+    physics/physx/PhysXEventManager.h
+    physics/physx/PhysXFilterShader.h
+    physics/physx/PhysXInc.h
+    physics/physx/PhysXRigidBody.h
+    physics/physx/PhysXSharedBody.h
+    physics/physx/PhysXUtils.h
+    physics/physx/PhysXWorld.h
+    physics/physx/character-controllers/PhysXBoxCharacterController.h
+    physics/physx/character-controllers/PhysXCapsuleCharacterController.h
+    physics/physx/character-controllers/PhysXCharacterController.h
+    physics/physx/joints/PhysXFixedJoint.h
+    physics/physx/joints/PhysXGenericJoint.h
+    physics/physx/joints/PhysXJoint.h
+    physics/physx/joints/PhysXRevolute.h
+    physics/physx/joints/PhysXSpherical.h
+    physics/physx/shapes/PhysXBox.h
+    physics/physx/shapes/PhysXCapsule.h
+    physics/physx/shapes/PhysXCone.h
+    physics/physx/shapes/PhysXCylinder.h
+    physics/physx/shapes/PhysXPlane.h
+    physics/physx/shapes/PhysXShape.h
+    physics/physx/shapes/PhysXSphere.h
+    physics/physx/shapes/PhysXTerrain.h
+    physics/physx/shapes/PhysXTrimesh.h
+    physics/sdk/CharacterController.h
+    physics/sdk/Joint.h
+    physics/sdk/RigidBody.h
+    physics/sdk/Shape.h
+    physics/sdk/World.h
+    physics/spec/IBody.h
+    physics/spec/ICharacterController.h
+    physics/spec/IJoint.h
+    physics/spec/ILifecycle.h
+    physics/spec/IShape.h
+    physics/spec/IWorld.h
+    physics/host/Geometry.h
+    physics/host/NodeTransform.h
+    physics/host/ScenePhysics.h
+)
 
 set(COCOS_PHYSICS_SRC
-    physics/PhysicsBody.cpp
-    physics/PhysicsContact.cpp
-    physics/PhysicsJoint.cpp
-    physics/PhysicsShape.cpp
-    physics/PhysicsWorld.cpp
-    )
+    physics/physx/PhysXEventManager.cpp
+    physics/physx/PhysXFilterShader.cpp
+    physics/physx/PhysXRigidBody.cpp
+    physics/physx/PhysXSharedBody.cpp
+    physics/physx/PhysXUtils.cpp
+    physics/physx/PhysXWorld.cpp
+    physics/physx/character-controllers/PhysXBoxCharacterController.cpp
+    physics/physx/character-controllers/PhysXCapsuleCharacterController.cpp
+    physics/physx/character-controllers/PhysXCharacterController.cpp
+    physics/physx/joints/PhysXFixedJoint.cpp
+    physics/physx/joints/PhysXGenericJoint.cpp
+    physics/physx/joints/PhysXJoint.cpp
+    physics/physx/joints/PhysXRevolute.cpp
+    physics/physx/joints/PhysXSpherical.cpp
+    physics/physx/shapes/PhysXBox.cpp
+    physics/physx/shapes/PhysXCapsule.cpp
+    physics/physx/shapes/PhysXCone.cpp
+    physics/physx/shapes/PhysXCylinder.cpp
+    physics/physx/shapes/PhysXPlane.cpp
+    physics/physx/shapes/PhysXShape.cpp
+    physics/physx/shapes/PhysXSphere.cpp
+    physics/physx/shapes/PhysXTerrain.cpp
+    physics/physx/shapes/PhysXTrimesh.cpp
+    physics/sdk/CharacterController.cpp
+    physics/sdk/Joint.cpp
+    physics/sdk/RigidBody.cpp
+    physics/sdk/Shape.cpp
+    physics/sdk/World.cpp
+    physics/host/NodeTransform.cpp
+    physics/host/ScenePhysics.cpp
+)
+
+# The upstream geometry renderer depends on the Creator rendering pipeline.
+set_source_files_properties(${COCOS_PHYSICS_SRC} PROPERTIES COMPILE_DEFINITIONS CC_USE_GEOMETRY_RENDERER=0)

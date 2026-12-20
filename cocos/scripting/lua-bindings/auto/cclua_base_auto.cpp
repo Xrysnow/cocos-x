@@ -9,9 +9,6 @@
 #include "renderer/backend/RenderTarget.h"
 #include "renderer/backend/ShaderCache.h"
 #include "renderer/backend/Buffer.h"
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-#include "physics3d/Physics3DWorld.h"
-#endif
 #if CC_USE_NAVMESH
 #include "navmesh/NavMesh.h"
 #endif
@@ -980,11 +977,11 @@ int lua_cc_Node_getParentToNodeTransform(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Node::getParentToNodeTransform);
 	LUA_INVOKE_FOOTER("0");
 }
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
 int lua_cc_Node_getPhysicsBody_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Node", "cc.Node:getPhysicsBody");
-	LUA_TRY_INVOKE_R(0, static_cast<cc::PhysicsBody*(cc::Node::*)()const>(&cc::Node::getPhysicsBody));
+	LUA_TRY_INVOKE_R(0, static_cast<cc::physics2d::PhysicsBody*(cc::Node::*)()const>(&cc::Node::getPhysicsBody));
 	LUA_INVOKE_FOOTER("0");
 }
 #endif
@@ -1385,11 +1382,11 @@ int lua_cc_Node_setParent(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Node::setParent);
 	LUA_INVOKE_FOOTER("1");
 }
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
 int lua_cc_Node_setPhysicsBody_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Node", "cc.Node:setPhysicsBody");
-	LUA_TRY_INVOKE(1, static_cast<void(cc::Node::*)(cc::PhysicsBody*)>(&cc::Node::setPhysicsBody));
+	LUA_TRY_INVOKE(1, static_cast<void(cc::Node::*)(cc::physics2d::PhysicsBody*)>(&cc::Node::setPhysicsBody));
 	LUA_INVOKE_FOOTER("1");
 }
 #endif
@@ -1677,7 +1674,7 @@ int luaReg_Core_ccNode(lua_State* lua_S)
 	LUA_METHOD("getParent", lua_cc_Node_getParent);
 	LUA_METHOD("getParentToNodeAffineTransform", lua_cc_Node_getParentToNodeAffineTransform);
 	LUA_METHOD("getParentToNodeTransform", lua_cc_Node_getParentToNodeTransform);
-	#if CC_USE_PHYSICS
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("getPhysicsBody", lua_cc_Node_getPhysicsBody_1);
 #endif
 	LUA_METHOD("getPosition", lua_cc_Node_getPosition_1);
@@ -1745,7 +1742,7 @@ LUA_METHOD("getPhysicsBody", lua_cc_Node_getPhysicsBody_1);
 	LUA_METHOD("setOpacity", lua_cc_Node_setOpacity);
 	LUA_METHOD("setOpacityModifyRGB", lua_cc_Node_setOpacityModifyRGB);
 	LUA_METHOD("setParent", lua_cc_Node_setParent);
-	#if CC_USE_PHYSICS
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("setPhysicsBody", lua_cc_Node_setPhysicsBody_1);
 #endif
 	LUA_METHOD("setPosition", lua_cc_Node_setPosition);
@@ -1804,23 +1801,15 @@ int lua_cc_Scene_getNavMesh_1(lua_State* lua_S)
 	LUA_INVOKE_FOOTER("0");
 }
 #endif
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-int lua_cc_Scene_getPhysics3DWorld_1(lua_State* lua_S)
-{
-	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:getPhysics3DWorld");
-	LUA_TRY_INVOKE_R(0, static_cast<cc::Physics3DWorld*(cc::Scene::*)()>(&cc::Scene::getPhysics3DWorld));
-	LUA_INVOKE_FOOTER("0");
-}
-#endif
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
 int lua_cc_Scene_getPhysicsWorld_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:getPhysicsWorld");
-	LUA_TRY_INVOKE_R(0, static_cast<cc::PhysicsWorld*(cc::Scene::*)()const>(&cc::Scene::getPhysicsWorld));
+	LUA_TRY_INVOKE_R(0, static_cast<cc::physics2d::PhysicsWorld*(cc::Scene::*)()const>(&cc::Scene::getPhysicsWorld));
 	LUA_INVOKE_FOOTER("0");
 }
 #endif
-#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+#if CC_USE_PHYSICS_2D
 int lua_cc_Scene_initPhysicsWorld_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:initPhysicsWorld");
@@ -1828,7 +1817,7 @@ int lua_cc_Scene_initPhysicsWorld_1(lua_State* lua_S)
 	LUA_INVOKE_FOOTER("0");
 }
 #endif
-#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+#if CC_USE_PHYSICS_2D
 int lua_cc_Scene_initWithPhysics_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:initWithPhysics");
@@ -1870,29 +1859,13 @@ int lua_cc_Scene_setNavMeshDebugCamera_1(lua_State* lua_S)
 	LUA_INVOKE_FOOTER("1");
 }
 #endif
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-int lua_cc_Scene_setPhysics3DDebugCamera_1(lua_State* lua_S)
-{
-	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:setPhysics3DDebugCamera");
-	LUA_TRY_INVOKE(1, static_cast<void(cc::Scene::*)(cc::Camera*)>(&cc::Scene::setPhysics3DDebugCamera));
-	LUA_INVOKE_FOOTER("1");
-}
-#endif
-#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH
-int lua_cc_Scene_stepPhysicsAndNavigation_1(lua_State* lua_S)
-{
-	LUA_INVOKE_HEADER("cc.Scene", "cc.Scene:stepPhysicsAndNavigation");
-	LUA_TRY_INVOKE(1, static_cast<void(cc::Scene::*)(float)>(&cc::Scene::stepPhysicsAndNavigation));
-	LUA_INVOKE_FOOTER("1");
-}
-#endif
 int lua_cc_Scene_create(lua_State* lua_S)
 {
 	LUA_SINVOKE_HEADER("cc.Scene", "cc.Scene:create");
 	LUA_TRY_INVOKE_R(0, &cc::Scene::create);
 	LUA_SINVOKE_FOOTER("0");
 }
-#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+#if CC_USE_PHYSICS_2D
 int lua_cc_Scene_createWithPhysics_1(lua_State* lua_S)
 {
 	LUA_SINVOKE_HEADER("cc.Scene", "cc.Scene:createWithPhysics");
@@ -1916,16 +1889,13 @@ int luaReg_Core_ccScene(lua_State* lua_S)
 	#if CC_USE_NAVMESH
 LUA_METHOD("getNavMesh", lua_cc_Scene_getNavMesh_1);
 #endif
-	#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-LUA_METHOD("getPhysics3DWorld", lua_cc_Scene_getPhysics3DWorld_1);
-#endif
-	#if CC_USE_PHYSICS
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("getPhysicsWorld", lua_cc_Scene_getPhysicsWorld_1);
 #endif
-	#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("initPhysicsWorld", lua_cc_Scene_initPhysicsWorld_1);
 #endif
-	#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("initWithPhysics", lua_cc_Scene_initWithPhysics_1);
 #endif
 	LUA_METHOD("initWithSize", lua_cc_Scene_initWithSize);
@@ -1937,14 +1907,8 @@ LUA_METHOD("setNavMesh", lua_cc_Scene_setNavMesh_1);
 	#if CC_USE_NAVMESH
 LUA_METHOD("setNavMeshDebugCamera", lua_cc_Scene_setNavMeshDebugCamera_1);
 #endif
-	#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-LUA_METHOD("setPhysics3DDebugCamera", lua_cc_Scene_setPhysics3DDebugCamera_1);
-#endif
-	#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH
-LUA_METHOD("stepPhysicsAndNavigation", lua_cc_Scene_stepPhysicsAndNavigation_1);
-#endif
 	LUA_METHOD("create", lua_cc_Scene_create);
-	#if CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION)
+	#if CC_USE_PHYSICS_2D
 LUA_METHOD("createWithPhysics", lua_cc_Scene_createWithPhysics_1);
 #endif
 	LUA_METHOD("createWithSize", lua_cc_Scene_createWithSize);

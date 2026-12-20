@@ -25,6 +25,7 @@
  ****************************************************************************/
 #include "lua.hpp"
 
+#include "base/ccConfig.h"
 #include "scripting/lua-bindings/manual/lua_module_register.h"
 
 #ifdef CC_ENABLE_VIDEO_TEXTURE
@@ -36,7 +37,9 @@
 #include "scripting/lua-bindings/manual/ui/cclua_ui_manual.hpp"
 #include "scripting/lua-bindings/manual/spine/cclua_spine_manual.hpp"
 #include "scripting/lua-bindings/manual/3d/cclua_3d_manual.h"
-#include "scripting/lua-bindings/manual/physics3d/cclua_physics3d_manual.h"
+#if CC_USE_PHYSICS
+    #include "scripting/lua-bindings/manual/physics/cclua_physics.h"
+#endif
 #include "scripting/lua-bindings/auto/cclua_navmesh_auto.hpp"
 #include "lua_cjson.h"
 #include "yasio_cclua.hpp"
@@ -73,8 +76,8 @@ int lua_module_register(lua_State* L)
     register_spine_module(L);
 #endif
     register_cocos3d_module(L);
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    register_physics3d_module(L);
+#if CC_USE_PHYSICS
+    register_cc_physics(L);
 #endif
 #if CC_USE_NAVMESH
     lua_getglobal(L, "_G");

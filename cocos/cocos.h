@@ -167,12 +167,19 @@ THE SOFTWARE.
 #include "renderer/TrianglesCommand.h"
 #include "renderer/ccShaders.h"
 
-// physics
-#include "physics/PhysicsBody.h"
-#include "physics/PhysicsContact.h"
-#include "physics/PhysicsJoint.h"
-#include "physics/PhysicsShape.h"
-#include "physics/PhysicsWorld.h"
+// 2D physics
+#if CC_USE_PHYSICS_2D
+    #include "physics2d/PhysicsBody.h"
+    #include "physics2d/PhysicsContact.h"
+    #include "physics2d/PhysicsJoint.h"
+    #include "physics2d/PhysicsShape.h"
+    #include "physics2d/PhysicsWorld.h"
+#endif
+
+#if CC_USE_PHYSICS
+    #include "physics/PhysicsSDK.h"
+    #include "physics/host/ScenePhysics.h"
+#endif
 
 // platform
 #include "platform/Common.h"

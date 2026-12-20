@@ -34,7 +34,6 @@ set(lua_bindings_manual_headers
     manual/lua_conversion/detail/cocos/render_types.hpp
     manual/lua_conversion/detail/cocos/particle_types.hpp
     manual/lua_conversion/detail/cocos/geometry.hpp
-    manual/lua_conversion/detail/cocos/physics.hpp
     manual/lua_conversion/detail/cocos/assets_manager.hpp
     manual/lua_conversion/detail/cocos/app_directories.hpp
     manual/platform/ios/LuaObjcBridge.h
@@ -48,7 +47,6 @@ set(lua_bindings_manual_headers
     manual/base/cclua_file_read.hpp
     manual/CcluaLoader.h
     manual/LuaValue.h
-    manual/physics3d/cclua_physics3d_manual.h
     manual/ui/cclua_ui_manual.hpp
     manual/ui/cclua_ui_values.hpp
     )
@@ -71,14 +69,11 @@ set(lua_bindings_manual_files
     manual/base/cclua_font_manual.cpp
     manual/base/cclua_file_read.cpp
     manual/base/cclua_zip.cpp
-    manual/physics/cclua_physics_manual.cpp
     manual/3d/cclua_3d_manual.cpp
     manual/network/cclua_network_manual.cpp
     manual/network/lua_xml_http_request.cpp
     manual/network/lua_downloader.cpp
     manual/ui/cclua_ui_manual.cpp
-    manual/physics3d/cclua_physics3d_manual.cpp
-    manual/physics3d/cclua_physics3d_retained.cpp
     )
 
 set(lua_bindings_auto_headers
@@ -89,9 +84,7 @@ set(lua_bindings_auto_headers
     auto/cclua_geometry_auto.hpp
     auto/cclua_base_auto.hpp
     auto/cclua_navmesh_auto.hpp
-    auto/cclua_physics3d_auto.hpp
     auto/cclua_ui_auto.hpp
-    auto/cclua_physics_auto.hpp
     auto/cclua_extension_auto.hpp
     auto/cclua_backend_auto.hpp
     )
@@ -111,15 +104,30 @@ set(lua_bindings_auto_files
     auto/cclua_base_auto06.cpp
     auto/cclua_base_retained.cpp
     auto/cclua_extension_auto.cpp
-    auto/cclua_physics_auto.cpp
     auto/cclua_ui_auto.cpp
     auto/cclua_ui_auto01.cpp
     auto/cclua_ui_auto02.cpp
-    auto/cclua_physics3d_auto.cpp
     auto/cclua_navmesh_auto.cpp
     auto/cclua_backend_auto.cpp
     manual/backend/cclua_backend_manual.cpp
     )
+
+if(CC_USE_PHYSICS_2D)
+    list(APPEND lua_bindings_manual_headers
+        manual/lua_conversion/detail/cocos/physics2d.hpp
+        manual/physics2d/cclua_physics2d_manual.hpp)
+    list(APPEND lua_bindings_manual_files manual/physics2d/cclua_physics2d_manual.cpp)
+    list(APPEND lua_bindings_auto_headers auto/cclua_physics2d_auto.hpp)
+    list(APPEND lua_bindings_auto_files auto/cclua_physics2d_auto.cpp)
+endif()
+
+if(CC_ENABLE_PHYSX)
+    list(APPEND lua_bindings_manual_headers manual/physics/cclua_physics.h)
+    list(APPEND lua_bindings_auto_headers
+        auto/cclua_physics_classes.inc
+        auto/cclua_physics_methods.inc)
+    list(APPEND lua_bindings_manual_files manual/physics/cclua_physics.cpp)
+endif()
 
 if(CC_ENABLE_EXT_SPINE)
     list(APPEND lua_bindings_manual_headers

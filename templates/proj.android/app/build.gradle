@@ -24,7 +24,7 @@ android {
                 // Forward engine tool overrides without changing its features.
                 project.properties.findAll { key, value ->
                     key.startsWith('CC_OPENSSL_') || key.startsWith('CC_LUAJIT_') ||
-                            key == 'CC_ENABLE_VIDEO_TEXTURE'
+                            key in ['CC_ENABLE_VIDEO_TEXTURE', 'CC_USE_PHYSICS_2D', 'CC_ENABLE_PHYSX']
                 }.each { key, value -> arguments "-D${key}=${value}" }
             }
         }

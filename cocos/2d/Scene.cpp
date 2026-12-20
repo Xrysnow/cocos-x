@@ -34,13 +34,12 @@ THE SOFTWARE.
 #include "base/ccUTF8.h"
 #include "renderer/Renderer.h"
 
-#if CC_USE_PHYSICS
-    #include "physics/PhysicsWorld.h"
+#if CC_USE_PHYSICS_2D
+    #include "physics2d/PhysicsWorld.h"
 #endif
 
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    #include "physics3d/Physics3DWorld.h"
-    #include "physics3d/Physics3DComponent.h"
+#if CC_USE_PHYSICS
+    #include "physics/host/ScenePhysics.h"
 #endif
 
 #if CC_USE_NAVMESH
@@ -64,9 +63,8 @@ Scene::Scene()
 
 Scene::~Scene()
 {
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    _physics3DWorld.reset();
-    CC_SAFE_RELEASE(_physics3dDebugCamera);
+#if CC_USE_PHYSICS
+    _physics3D.reset();
 #endif
 #if CC_USE_NAVMESH
     CC_SAFE_RELEASE(_navMesh);
@@ -74,7 +72,7 @@ Scene::~Scene()
     _director->getEventDispatcher()->removeEventListener(_event);
     CC_SAFE_RELEASE(_event);
 
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
     delete _physicsWorld;
 #endif
 
@@ -228,30 +226,6 @@ void Scene::render(Renderer* renderer, const Mat4& eyeTransform, const Mat4* eye
         //        camera->setNodeToParentTransform(eyeCopy);
     }
 
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    if (_physics3DWorld && _physics3DWorld->isDebugDrawEnabled())
-    {
-        Camera* physics3dDebugCamera = _physics3dDebugCamera != nullptr ? _physics3dDebugCamera : defaultCamera;
-
-        if (eyeProjection)
-            physics3dDebugCamera->setAdditionalProjection(*eyeProjection *
-                                                          physics3dDebugCamera->getProjectionMatrix().getInversed());
-
-        physics3dDebugCamera->setAdditionalTransform(eyeTransform.getInversed());
-        _director->pushMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
-        _director->loadMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION,
-                              physics3dDebugCamera->getViewProjectionMatrix());
-
-        physics3dDebugCamera->apply();
-        physics3dDebugCamera->clearBackground();
-
-        _physics3DWorld->debugDraw(renderer);
-        renderer->render();
-
-        _director->popMatrix(MATRIX_STACK_TYPE::MATRIX_STACK_PROJECTION);
-    }
-#endif
-
     Camera::_visitingCamera = nullptr;
 }
 
@@ -269,15 +243,6 @@ void Scene::removeAllChildren()
     }
 }
 
-#if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-void Scene::setPhysics3DDebugCamera(Camera* camera)
-{
-    CC_SAFE_RETAIN(camera);
-    CC_SAFE_RELEASE(_physics3dDebugCamera);
-    _physics3dDebugCamera = camera;
-}
-#endif
-
 #if CC_USE_NAVMESH
 void Scene::setNavMeshDebugCamera(Camera* camera)
 {
@@ -288,7 +253,7 @@ void Scene::setNavMeshDebugCamera(Camera* camera)
 
 #endif
 
-#if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION))
+#if CC_USE_PHYSICS_2D
 
 cc::IntrusivePtr<Scene> Scene::createWithPhysics()
 {
@@ -311,42 +276,61 @@ bool Scene::initWithPhysics()
 
 bool Scene::initPhysicsWorld()
 {
-    #if CC_USE_PHYSICS
-    _physicsWorld = PhysicsWorld::construct(this);
-    #endif
-
-    bool ret = false;
-    do
-    {
-        this->setContentSize(_director->getWinSize());
-
-    #if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-        Physics3DWorldDes info;
-        CC_BREAK_IF(!(_physics3DWorld = Physics3DWorld::create(&info)));
-    #endif
-
-        // success
-        ret = true;
-    } while (0);
-    return ret;
+    _physicsWorld = physics2d::PhysicsWorld::construct(this);
+    if (!_physicsWorld)
+        return false;
+    setContentSize(_director->getWinSize());
+    return true;
 }
-
 #endif
 
-#if (CC_USE_PHYSICS || (CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION) || CC_USE_NAVMESH)
+#if CC_USE_PHYSICS
+bool Scene::enablePhysics3D()
+{
+    if (!_physics3D)
+        _physics3D = std::make_unique<physics::host::ScenePhysics>(*this);
+    return !_physics3DSceneActive || _physics3D->activate();
+}
+
+physics::World* Scene::getPhysics3DWorld() const
+{
+    return _physics3D ? _physics3D->world() : nullptr;
+}
+
+void Scene::activatePhysics3D()
+{
+    _physics3DSceneActive = true;
+    if (_physics3D)
+        _physics3D->activate();
+}
+
+void Scene::deactivatePhysics3D()
+{
+    _physics3DSceneActive = false;
+    if (_physics3D)
+        _physics3D->deactivate();
+}
+
+void Scene::resetPhysics3DTime()
+{
+    if (_physics3D)
+        _physics3D->resetTime();
+}
+#endif
+
+#if CC_USE_PHYSICS_2D || CC_USE_PHYSICS || CC_USE_NAVMESH
 void Scene::stepPhysicsAndNavigation(float deltaTime)
 {
-    #if CC_USE_PHYSICS
+    #if CC_USE_PHYSICS_2D
     if (_physicsWorld && _physicsWorld->isAutoStep())
         _physicsWorld->update(deltaTime);
     #endif
 
-    #if CC_USE_3D_PHYSICS && CC_ENABLE_BULLET_INTEGRATION
-    if (_physics3DWorld)
-    {
-        _physics3DWorld->stepSimulate(deltaTime);
-    }
+    #if CC_USE_PHYSICS
+    if (_physics3D)
+        _physics3D->step(deltaTime, _director->isPaused());
     #endif
+
     #if CC_USE_NAVMESH
     if (_navMesh)
     {

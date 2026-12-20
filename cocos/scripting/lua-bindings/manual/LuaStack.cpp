@@ -52,8 +52,8 @@ extern "C" {
 #include "scripting/lua-bindings/manual/gamepad/cclua_gamepad.hpp"
 #include "scripting/lua-bindings/manual/haptics/cclua_haptics.hpp"
 #include "scripting/lua-bindings/manual/LuaBasicConversions.h"
-#include "scripting/lua-bindings/auto/cclua_physics_auto.hpp"
-#include "scripting/lua-bindings/manual/physics/cclua_physics_manual.hpp"
+#include "scripting/lua-bindings/auto/cclua_physics2d_auto.hpp"
+#include "scripting/lua-bindings/manual/physics2d/cclua_physics2d_manual.hpp"
 #include "scripting/lua-bindings/auto/cclua_backend_auto.hpp"
 #include "io/core/FileStream.h"
 #include "io/zip/ZipReader.h"
@@ -165,9 +165,9 @@ bool LuaStack::init()
 
     tolua_luanode_open(_state);
     register_luanode_manual(_state);
-#if CC_USE_PHYSICS
-    register_all_cc_physics(_state);
-    register_all_cc_physics_manual(_state);
+#if CC_USE_PHYSICS_2D
+    register_all_cc_physics2d(_state);
+    register_all_cc_physics2d_manual(_state);
 #endif
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_IOS || CC_TARGET_PLATFORM == CC_PLATFORM_MAC)

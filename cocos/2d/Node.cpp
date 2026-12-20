@@ -42,6 +42,9 @@ THE SOFTWARE.
 #include "2d/Camera.h"
 #include "2d/ActionManager.h"
 #include "2d/Scene.h"
+#if CC_USE_PHYSICS
+    #include "physics/host/ScenePhysics.h"
+#endif
 #include "2d/Component.h"
 #include "renderer/Material.h"
 #include "math/TransformUtils.h"
@@ -123,7 +126,7 @@ Node::Node()
     , _onExitCallback(nullptr)
     , _onEnterTransitionDidFinishCallback(nullptr)
     , _onExitTransitionDidStartCallback(nullptr)
-#if CC_USE_PHYSICS
+#if CC_USE_PHYSICS_2D
     , _physicsBody(nullptr)
 #endif
 {
@@ -149,6 +152,10 @@ cc::IntrusivePtr<Node> Node::create()
 
 Node::~Node()
 {
+#if CC_USE_PHYSICS
+    if (_registeredPhysics3D)
+        _registeredPhysics3D->onNodeDestroyed(*this);
+#endif
     CCLOGINFO("deallocing Node: %p - tag: %i", this, _tag);
 
     CC_SAFE_DELETE(_childrenIndexer);
@@ -666,8 +673,25 @@ void Node::setParent(Node* parent)
 {
     if (_parent != parent)
     {
+#if CC_USE_PHYSICS
+        auto* previousScene = getScene();
+        auto* previousContext = previousScene ? previousScene->getPhysics3DContext() : nullptr;
+#endif
         _parent = parent;
         ++_parentRevision;
+        _normalizedPositionDirty = true;
+        _transformUpdated = _transformDirty = _inverseDirty = true;
+#if CC_USE_PHYSICS
+        auto* newScene = getScene();
+        auto* newContext = newScene ? newScene->getPhysics3DContext() : nullptr;
+        if (previousContext && previousContext != newContext)
+            previousContext->onHierarchyChanged();
+        if (newScene && newScene != previousScene)
+            physics::host::ScenePhysics::onSubtreeAttached(*this, *newScene);
+        if (newContext && newContext != previousContext)
+            newContext->onHierarchyChanged();
+#endif
+        return;
     }
     _normalizedPositionDirty = true;
     _transformUpdated = _transformDirty = _inverseDirty = true;
