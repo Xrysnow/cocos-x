@@ -156,12 +156,13 @@ void CCVKSwapchain::doInit(const SwapchainInfo &info) {
             VkPhysicalDeviceSurfaceInfo2KHR surfaceInfo{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SURFACE_INFO_2_KHR};
             surfaceInfo.surface = _gpuSwapchain->vkSurface;
 #ifdef VK_USE_PLATFORM_WIN32_KHR
+            // Both pNext nodes must outlive the conditional and remain valid for the query.
+            VkSurfaceFullScreenExclusiveInfoEXT fullScreenExclusiveInfo{VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
+            VkSurfaceFullScreenExclusiveWin32InfoEXT fullScreenExclusiveWin32Info{VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT};
             if (_gpuSwapchain->fullScreenExclusiveAllowed) {
-                VkSurfaceFullScreenExclusiveInfoEXT fullScreenExclusiveInfo{VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_INFO_EXT};
                 fullScreenExclusiveInfo.fullScreenExclusive = _gpuSwapchain->fullScreenExclusiveMode;
                 // VUID-VkPhysicalDeviceSurfaceInfo2KHR-pNext-02672: win32 monitor struct required
                 // for APPLICATION_CONTROLLED / ALLOWED on a Win32 surface
-                VkSurfaceFullScreenExclusiveWin32InfoEXT fullScreenExclusiveWin32Info{VK_STRUCTURE_TYPE_SURFACE_FULL_SCREEN_EXCLUSIVE_WIN32_INFO_EXT};
                 fullScreenExclusiveWin32Info.hmonitor = _windowHandle ? MonitorFromWindow(static_cast<HWND>(_windowHandle), MONITOR_DEFAULTTONEAREST) : VK_NULL_HANDLE;
                 fullScreenExclusiveInfo.pNext = &fullScreenExclusiveWin32Info;
                 surfaceInfo.pNext = &fullScreenExclusiveInfo;
