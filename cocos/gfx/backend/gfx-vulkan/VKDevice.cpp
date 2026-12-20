@@ -1275,6 +1275,11 @@ bool CCVKDevice::copyTextureToBuffers(Texture *srcTexture, uint8_t *const *buffe
             swapchain->curImageIndex >= gpuTexture->swapchainVkImages.size()) return false;
     } else {
         const bool imported = hasAnyFlags(gpuTexture->flags, TextureFlagBit::EXTERNAL_NORMAL | TextureFlagBit::EXTERNAL_OES);
+        // A VkImage handle and usage flags do not identify the current layout.
+        // An owner handing off populated data must first submit a full-range
+        // texture barrier with the actual previous access, or populate through
+        // gfx. Starting a readback at UNDEFINED would discard its input.
+        if (imported && gpuTexture->currentAccessTypes.empty()) return false;
         const auto flags = imported ? TextureFlagBit::NONE : gpuTexture->flags;
         if (!gpuTexture->vkImage || !(mapVkImageUsageFlags(gpuTexture->usage, flags) & VK_IMAGE_USAGE_TRANSFER_SRC_BIT))
             return false;
