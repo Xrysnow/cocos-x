@@ -207,7 +207,7 @@ bool writeThumbnail(std::string_view pngBytes)
 }
 ```
 
-The example replaces a regenerable thumbnail and checks both the write and close results. For nonempty strings or `cc::Data`, `writeStringToFile` and `writeDataToFile` are convenience calls. Their shared implementation reports success once the output stream opens. Use an explicit stream when the caller needs to detect a short write or a close error. [FileUtils write helpers](../cocos/platform/FileUtils.cpp) · [Byte streams](../cocos/io/core/README.md)
+The example replaces a regenerable thumbnail and checks both the write and close results. For nonempty strings or `cc::Data`, `writeStringToFile` and `writeDataToFile` also return false when the stream fails to open, writes fewer bytes than requested, or fails to close. A failed write can leave a partial file. [FileUtils write helpers](../cocos/platform/FileUtils.cpp) · [Byte streams](../cocos/io/core/README.md)
 
 | Platform | Default persistent root | Default transient root |
 | --- | --- | --- |

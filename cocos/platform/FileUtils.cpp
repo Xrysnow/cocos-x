@@ -656,18 +656,23 @@ bool FileUtils::writeBinaryToFile(const void* data, size_t dataSize, std::string
 {
     CCASSERT(!fullPath.empty() && dataSize > 0, "Invalid parameters.");
 
-    auto* fileUtils = FileUtils::getInstance();
-    do
+    if (fullPath.empty() || (!data && dataSize))
+        return false;
+    auto fileStream = FileUtils::getInstance()->openFileStream(fullPath, FileStream::Mode::WRITE);
+    if (!fileStream)
+        return false;
+
+    // FileStream returns a signed byte count, even for an unsigned request.
+    auto* bytes = static_cast<const unsigned char*>(data);
+    while (dataSize)
     {
-        auto fileStream = fileUtils->openFileStream(fullPath, FileStream::Mode::WRITE);
-        // Read the file from hardware
-        CC_BREAK_IF(!fileStream);
-
-        fileStream->write(data, static_cast<unsigned int>(dataSize));
-        return true;
-    } while (0);
-
-    return false;
+        const auto count = static_cast<unsigned int>(std::min<size_t>(dataSize, INT_MAX));
+        if (fileStream->write(bytes, count) != static_cast<int>(count))
+            break;
+        bytes += count;
+        dataSize -= count;
+    }
+    return fileStream->close() == 0 && dataSize == 0;
 }
 
 bool FileUtils::init()

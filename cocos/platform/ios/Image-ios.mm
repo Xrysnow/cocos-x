@@ -111,7 +111,10 @@ bool cc::Image::saveToFile(std::string_view filename, bool isToRGB)
             return false;
 
         auto outStream = FileUtils::getInstance()->openFileStream(filename, FileStream::Mode::WRITE);
-        return outStream && outStream->write(data.bytes, static_cast<unsigned int>(data.length)) == static_cast<int>(data.length);
+        if (!outStream)
+            return false;
+        const bool written = outStream->write(data.bytes, static_cast<unsigned int>(data.length)) == static_cast<int>(data.length);
+        return outStream->close() == 0 && written;
     }
 }
 

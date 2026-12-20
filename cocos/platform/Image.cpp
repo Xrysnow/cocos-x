@@ -2269,8 +2269,6 @@ bool Image::saveImageToPNG(std::string_view filePath, bool isToRGB)
     {
         png_structp png_ptr;
         png_infop info_ptr;
-        png_bytep* row_pointers;
-
         auto outStream = FileUtils::getInstance()->openFileStream(filePath, FileStream::Mode::WRITE);
 
         CC_BREAK_IF(nullptr == outStream);
@@ -2315,87 +2313,19 @@ bool Image::saveImageToPNG(std::string_view filePath, bool isToRGB)
 
         png_set_packing(png_ptr);
 
-        row_pointers = (png_bytep*)malloc(_height * sizeof(png_bytep));
-        if (row_pointers == nullptr)
-        {
-            outStream.reset();
-            png_destroy_write_struct(&png_ptr, &info_ptr);
-            break;
-        }
-
-        if (!hasAlpha())
-        {
-            for (int i = 0; i < (int)_height; i++)
-            {
-                row_pointers[i] = (png_bytep)_data + i * _width * 3;
-            }
-
-            png_write_image(png_ptr, row_pointers);
-
-            free(row_pointers);
-            row_pointers = nullptr;
-        }
-        else
-        {
-            if (isToRGB)
-            {
-                uint8_t* tempData = static_cast<uint8_t*>(malloc(_width * _height * 3));
-                if (nullptr == tempData)
-                {
-                    outStream.reset();
-                    png_destroy_write_struct(&png_ptr, &info_ptr);
-
-                    free(row_pointers);
-                    row_pointers = nullptr;
-                    break;
-                }
-
-                for (int i = 0; i < _height; ++i)
-                {
-                    for (int j = 0; j < _width; ++j)
-                    {
-                        tempData[(i * _width + j) * 3]     = _data[(i * _width + j) * 4];
-                        tempData[(i * _width + j) * 3 + 1] = _data[(i * _width + j) * 4 + 1];
-                        tempData[(i * _width + j) * 3 + 2] = _data[(i * _width + j) * 4 + 2];
-                    }
-                }
-
-                for (int i = 0; i < (int)_height; i++)
-                {
-                    row_pointers[i] = (png_bytep)tempData + i * _width * 3;
-                }
-
-                png_write_image(png_ptr, row_pointers);
-
-                free(row_pointers);
-                row_pointers = nullptr;
-
-                if (tempData != nullptr)
-                {
-                    free(tempData);
-                }
-            }
-            else
-            {
-                for (int i = 0; i < (int)_height; i++)
-                {
-                    row_pointers[i] = (png_bytep)_data + i * _width * 4;
-                }
-
-                png_write_image(png_ptr, row_pointers);
-
-                free(row_pointers);
-                row_pointers = nullptr;
-            }
-        }
+        // Let libpng strip alpha for RGB output. No scratch buffers need to
+        // survive a longjmp from the stream's write callback.
+        if (isToRGB && hasAlpha())
+            png_set_filler(png_ptr, 0, PNG_FILLER_AFTER);
+        const size_t stride = static_cast<size_t>(_width) * (hasAlpha() ? 4 : 3);
+        for (int i = 0; i < _height; ++i)
+            png_write_row(png_ptr, _data + i * stride);
 
         png_write_end(png_ptr, info_ptr);
 
         png_destroy_write_struct(&png_ptr, &info_ptr);
 
-        outStream.reset();
-
-        ret = true;
+        ret = outStream->close() == 0;
     } while (0);
     return ret;
 #else
@@ -2412,16 +2342,15 @@ bool Image::saveImageToJPG(std::string_view filePath)
     {
         struct jpeg_compress_struct cinfo;
         struct jpeg_error_mgr jerr;
-        std::unique_ptr<FileStream> outfile; /* target file */
-        JSAMPROW row_pointer[1];             /* pointer to JSAMPLE row[s] */
-        int row_stride;                      /* physical row width in image buffer */
+        JSAMPROW row_pointer[1]; /* pointer to JSAMPLE row[s] */
+        int row_stride;          /* physical row width in image buffer */
+
+        auto outfile = FileUtils::getInstance()->openFileStream(filePath, FileStream::Mode::WRITE);
+        CC_BREAK_IF(nullptr == outfile);
 
         cinfo.err = jpeg_std_error(&jerr);
         /* Now we can initialize the JPEG compression object. */
         jpeg_create_compress(&cinfo);
-
-        outfile = FileUtils::getInstance()->openFileStream(filePath, FileStream::Mode::WRITE);
-        CC_BREAK_IF(nullptr == outfile);
 
         unsigned char* outputBuffer = nullptr;
         unsigned long outputSize    = 0;
@@ -2444,15 +2373,8 @@ bool Image::saveImageToJPG(std::string_view filePath)
             uint8_t* tempData = static_cast<uint8_t*>(malloc(_width * _height * 3));
             if (nullptr == tempData)
             {
-                jpeg_finish_compress(&cinfo);
                 jpeg_destroy_compress(&cinfo);
-
-                outfile.reset();
-                if (outputBuffer)
-                {
-                    free(outputBuffer);
-                    outputBuffer = nullptr;
-                }
+                free(outputBuffer);
                 break;
             }
 
@@ -2488,19 +2410,13 @@ bool Image::saveImageToJPG(std::string_view filePath)
         }
 
         jpeg_finish_compress(&cinfo);
-
-        outfile->write(outputBuffer, static_cast<unsigned int>(outputSize));
-        outfile.reset();
-
-        if (outputBuffer)
-        {
-            free(outputBuffer);
-            outputBuffer = nullptr;
-        }
-
         jpeg_destroy_compress(&cinfo);
 
-        ret = true;
+        std::unique_ptr<unsigned char, decltype(&free)> encoded(outputBuffer, &free);
+        // FileStream::write returns a signed byte count.
+        const bool written = encoded && outputSize > 0 && outputSize <= std::numeric_limits<int>::max() &&
+            outfile->write(encoded.get(), static_cast<unsigned int>(outputSize)) == static_cast<int>(outputSize);
+        ret = outfile->close() == 0 && written;
     } while (0);
     return ret;
 #else

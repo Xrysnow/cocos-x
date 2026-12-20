@@ -61,7 +61,7 @@ The asynchronous methods support Vulkan, Metal and GLES 3. They require a copyab
 
 On GLES 3 the first request starts a worker that initializes a shared EGL context. The device copies each snapshot to a separate texture and flushes a fence. A dedicated thread waits for the fence and reads the pixels. A serial writer flips the rows and encodes the file. The snapshot, CPU pixels and queued writes can use substantial memory when requests arrive faster than the writer can finish.
 
-The success flag reflects the image encoder's return value. In particular, [the JPEG writer](../cocos/platform/Image.cpp) does not check for short writes. A successful callback cannot guarantee durability or atomic replacement.
+The success flag reflects the image encoder's return value. The [libpng and libjpeg writers](../cocos/platform/Image.cpp) and the [iOS image writer](../cocos/platform/ios/Image-ios.mm) report short writes and errors when closing the file. A failed save can leave a partial file. A successful callback cannot guarantee durability or atomic replacement.
 
 ## Screen and node captures
 
