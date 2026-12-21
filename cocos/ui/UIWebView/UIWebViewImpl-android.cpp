@@ -25,6 +25,7 @@
  ****************************************************************************/
 #include "ui/UIWebView/UIWebViewImpl-android.h"
 
+#include <cctype>
 #include <unordered_map>
 #include <stdlib.h>
 #include <string>
@@ -47,37 +48,27 @@ static constexpr std::string_view s_sdRootBaseUrl  = "file://"sv;
 
 static std::string getFixedBaseUrl(std::string_view baseUrl)
 {
+    // A URL may include a document name, query or fragment. Only plain paths
+    // and legacy file:// directories need a trailing slash.
+    constexpr auto schemeChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+.-"sv;
+    const auto colon = baseUrl.find_first_not_of(schemeChars);
     std::string fixedBaseUrl;
-    if (baseUrl.empty())
-    {
-        fixedBaseUrl = s_assetsBaseUrl;
-    }
-    else if (baseUrl.find(s_sdRootBaseUrl) != std::string::npos)
-    {
+    if (baseUrl.starts_with(s_sdRootBaseUrl) && baseUrl.find_first_of("?#") == std::string_view::npos)
         fixedBaseUrl = baseUrl;
-    }
-    else if (baseUrl[0] != '/')
-    {
-        using namespace std::literals;  // for std::string_view literal
-        if (baseUrl.starts_with("assets/"sv))
-        {
-            fixedBaseUrl.assign(s_assetsBaseUrl).push_back(baseUrl[7]);
-        }
-        else
-        {
-            fixedBaseUrl.assign(s_assetsBaseUrl).append(baseUrl);
-        }
-    }
+    else if (colon != std::string_view::npos && colon > 0 && baseUrl[colon] == ':' &&
+             std::isalpha(static_cast<unsigned char>(baseUrl.front())))
+        return std::string(baseUrl);
     else
     {
-        fixedBaseUrl.assign(s_sdRootBaseUrl).append(baseUrl);
+        fixedBaseUrl = baseUrl.starts_with('/') ? s_sdRootBaseUrl : s_assetsBaseUrl;
+        constexpr auto assetsPrefix = "assets/"sv;
+        if (baseUrl.starts_with(assetsPrefix))
+            baseUrl.remove_prefix(assetsPrefix.size());
+        fixedBaseUrl.append(baseUrl);
     }
 
-    if (fixedBaseUrl.c_str()[fixedBaseUrl.length() - 1] != '/')
-    {
+    if (fixedBaseUrl.back() != '/')
         fixedBaseUrl.push_back('/');
-    }
-
     return fixedBaseUrl;
 }
 
