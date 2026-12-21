@@ -29,6 +29,7 @@ THE SOFTWARE.
 #include "ui/UIHelper.h"
 #include "base/ccUTF8.h"
 #include "2d/Camera.h"
+#include <utility>
 
 NS_CC_BEGIN
 
@@ -48,6 +49,7 @@ UICCTextField::UICCTextField()
     , _editingEnded(false)
     , _insertText(false)
     , _deleteBackward(false)
+    , _deleteForward(false)
 {}
 
 UICCTextField::~UICCTextField() {}
@@ -103,6 +105,20 @@ bool UICCTextField::onTextFieldDeleteBackward(TextFieldTTF* /*pSender*/, const c
 {
     setDeleteBackward(true);
     return false;
+}
+
+void UICCTextField::controlKey(EventKeyboard::KeyCode keyCode)
+{
+    using Key = EventKeyboard::KeyCode;
+    const auto before = getCharCount();
+    TextFieldTTF::controlKey(keyCode);
+    if ((keyCode == Key::KEY_DELETE || keyCode == Key::KEY_KP_DELETE) && getCharCount() < before)
+        _deleteForward = true;
+}
+
+bool UICCTextField::consumeDeleteForward()
+{
+    return std::exchange(_deleteForward, false);
 }
 
 void UICCTextField::didEndEditing()
@@ -486,7 +502,7 @@ std::string_view TextField::getString() const
 
 int TextField::getStringLength() const
 {
-    return _textFieldRenderer->getStringLength();
+    return static_cast<int>(_textFieldRenderer->getCharCount());
 }
 
 bool TextField::onTouchBegan(Touch* touch, Event* unusedEvent)
@@ -575,6 +591,15 @@ void TextField::update(float /*dt*/)
 
         deleteBackwardEvent();
         setDeleteBackward(false);
+    }
+
+    if (_textFieldRenderer->consumeDeleteForward())
+    {
+        _textFieldRendererAdaptDirty = true;
+        updateContentSizeWithTextureSize(_textFieldRenderer->getContentSize());
+
+        if (auto callback = _eventCallback)
+            callback(this, EventType::DELETE_FORWARD);
     }
 
     if (getInsertText())

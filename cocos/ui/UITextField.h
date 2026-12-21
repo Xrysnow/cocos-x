@@ -197,13 +197,18 @@ public:
      */
     bool getDeleteBackward() const;
 
+    bool consumeDeleteForward();
+
 protected:
+    void controlKey(EventKeyboard::KeyCode keyCode) override;
+
     bool _maxLengthEnabled;
     int _maxLength;
     bool _editingBegan;
     bool _editingEnded;
     bool _insertText;
     bool _deleteBackward;
+    bool _deleteForward;
 };
 
 /**
@@ -228,6 +233,7 @@ public:
         EDITING_ENDED,
         INSERT_TEXT,
         DELETE_BACKWARD,
+        DELETE_FORWARD,
     };
     /**
      * A callback which would be called when a TextField event happens.
