@@ -859,6 +859,7 @@ void Renderer::clean()
         }
     }
     _ownedCommands.clear();
+    _commandOwners.clear();
 }
 
 void Renderer::setDepthTest(bool value)

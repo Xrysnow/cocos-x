@@ -1797,10 +1797,14 @@ void Label::drawSelf(bool visibleByCamera, Renderer* renderer, uint32_t flags)
 {
     if (_textSprite)
     {
+        // A later draw callback can rebuild this system-font label before the
+        // renderer consumes the commands embedded in the current sprites.
         if (_shadowNode)
         {
+            renderer->retainCommandOwner(_shadowNode.get());
             _shadowNode->visit(renderer, _modelViewTransform, flags);
         }
+        renderer->retainCommandOwner(_textSprite.get());
         _textSprite->visit(renderer, _modelViewTransform, flags);
     }
     else if (visibleByCamera && !_utf8Text.empty())

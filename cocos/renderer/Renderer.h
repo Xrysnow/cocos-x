@@ -158,6 +158,9 @@ public:
     /** Adds a `RenderComamnd` into the renderer specifying a particular render queue ID */
     void addCommand(RenderCommand* command, int renderQueueID);
 
+    // Keep node-owned commands valid through queue consumption or cancellation.
+    void retainCommandOwner(Ref* owner) { _commandOwners.emplace_back(owner); }
+
     // The owner keeps the command, its draw data and any texture-region lease alive.
     void addOwnedCommand(RenderCommand* command, std::shared_ptr<void> lifetime);
 
@@ -494,6 +497,7 @@ protected:
     std::stack<int> _commandGroupStack;
 
     std::vector<RenderQueue> _renderGroups;
+    std::vector<cc::IntrusivePtr<Ref>> _commandOwners;
 
     struct TextureUpload
     {
