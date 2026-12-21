@@ -2211,6 +2211,32 @@ static void extendEventListenerAcceleration(lua_State* tolua_S)
     lua_pop(tolua_S, 1);
 }
 
+static int tocclua_EventDispatcher_dispatchKeyboardEvent(lua_State* L)
+{
+    tolua_Error error;
+    if (lua_gettop(L) != 3 || !tolua_isusertype(L, 1, "cc.EventDispatcher", 0, &error))
+        return luaL_error(L, "expected cc.EventDispatcher:dispatchKeyboardEvent(keyCode, isPressed)");
+
+    auto* dispatcher = static_cast<EventDispatcher*>(tolua_tousertype(L, 1, nullptr));
+    if (!dispatcher)
+        return luaL_error(L, "invalid cc.EventDispatcher");
+    const auto key = luaL_checkinteger(L, 2);
+    luaL_checktype(L, 3, LUA_TBOOLEAN);
+
+    // Match native input. The event lives only for this synchronous dispatch.
+    EventKeyboard event(static_cast<EventKeyboard::KeyCode>(key), lua_toboolean(L, 3) != 0);
+    dispatcher->dispatchEvent(&event);
+    return 0;
+}
+
+static void extendEventDispatcher(lua_State* L)
+{
+    lua_getfield(L, LUA_REGISTRYINDEX, "cc.EventDispatcher");
+    if (lua_istable(L, -1))
+        tolua_function(L, "dispatchKeyboardEvent", tocclua_EventDispatcher_dispatchKeyboardEvent);
+    lua_pop(L, 1);
+}
+
 static void cloneKeyboardHandler(const EventListenerKeyboard* src,
                                  EventListenerKeyboard* dst,
                                  ScriptHandlerMgr::HandlerType type)
@@ -3589,6 +3615,7 @@ int register_all_cc_manual(lua_State* tolua_S)
     extendDrawNode(tolua_S);
     extendLayerMultiplex(tolua_S);
     extendFileUtils(tolua_S);
+    extendEventDispatcher(tolua_S);
     extendEventListenerKeyboard(tolua_S);
     extendEventListenerTouchOneByOne(tolua_S);
     extendEventListenerTouchAllAtOnce(tolua_S);
