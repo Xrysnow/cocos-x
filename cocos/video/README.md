@@ -105,10 +105,12 @@ underruns, seek target/landing, and structured decoder/output failures.
 
 The worker owns joint FFmpeg demuxing/decoding and a private OpenAL QUEUE source.
 PCM is converted to 48 kHz stereo S16, in blocks of at most 20 ms. Start and
-underrun recovery prebuffer 100 ms, with a 200 ms combined PCM limit and ten AL
-buffers. Compressed packets have a separate 16 MiB/512-packet limit. Oversized
-frames, pathological interleaving and unsupported timestamps/formats fail
-explicitly instead of creating unbounded queues or silently disabling audio.
+underrun recovery normally prebuffer 100 ms. Playback can start sooner with a
+nonempty queue if the track ends or short blocks fill all ten AL buffers.
+The combined PCM limit is 200 ms. Compressed packets have a separate
+16 MiB/512-packet limit. Oversized frames, pathological interleaving and
+unsupported timestamps/formats fail explicitly instead of creating unbounded
+queues or silently disabling audio.
 No-track input is valid; a selected track that cannot decode or output is an
 error. Codec and resampler tails drain before audio completion is reported.
 

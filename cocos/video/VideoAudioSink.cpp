@@ -317,9 +317,12 @@ namespace video
 		}
 		state.ended = eos && state.bufferedFrames == 0 && !tailActive;
 		state.buffering = !state.ended && rebuffering;
+		// Short blocks after a seek can fill every AL buffer before 100 ms.
+		// Only playback can free a slot for the next block in that case.
 		if (mayStart && allowed && !sample.suspended && !state.ended && !state.playing &&
 			((!rebuffering && sample.state == AL_PAUSED) ||
-			 (rebuffering && (state.bufferedFrames >= 4800 || (eos && state.bufferedFrames > 0)))))
+			 (rebuffering && state.bufferedFrames > 0 &&
+			  (state.bufferedFrames >= SampleRate / 10 || eos || source->getFreeBufferCount() == 0))))
 		{
 			if (sample.state == AL_PAUSED)
 			{
