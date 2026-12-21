@@ -145,6 +145,7 @@ cc::IntrusivePtr<RemoveSelf> RemoveSelf::create(bool isNeedCleanUp /*= true*/)
 
     if (!ret->init(isNeedCleanUp))
         return nullptr;
+    return ret;
 }
 
 bool RemoveSelf::init(bool isNeedCleanUp)

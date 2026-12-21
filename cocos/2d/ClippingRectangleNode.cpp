@@ -35,10 +35,9 @@ cc::IntrusivePtr<ClippingRectangleNode> ClippingRectangleNode::create(const Rect
     if (node->init())
     {
         node->setClippingRegion(clippingRegion);
-
+        return node;
     }
-    else
-        return nullptr;
+    return nullptr;
 }
 
 cc::IntrusivePtr<ClippingRectangleNode> ClippingRectangleNode::create()
@@ -46,6 +45,7 @@ cc::IntrusivePtr<ClippingRectangleNode> ClippingRectangleNode::create()
     cc::IntrusivePtr node{new ClippingRectangleNode()};
     if (!node->init())
         return nullptr;
+    return node;
 }
 
 void ClippingRectangleNode::setClippingRegion(const Rect& clippingRegion)
