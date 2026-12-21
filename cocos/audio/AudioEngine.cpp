@@ -1,5 +1,8 @@
 #include "AudioEngine.h"
 #include "AudioALSupport.h"
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+#include "platform/android/jni/JniHelper.h"
+#endif
 #include "platform/AudioPlatform.h"
 #include "output/AudioOutputEndpoints.h"
 #include "output/AudioOutputIntegration.h"
@@ -39,6 +42,23 @@ namespace
 	std::atomic<int> sOutputRevision{ 0 };
 	bool sAppBackground = false;
 	bool sSessionInterrupted = false;
+	struct PendingResume
+	{
+		IntrusivePtr<AudioSource> source;
+		bool cancelled = false;
+	};
+	std::vector<PendingResume> sPendingResume;
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+	constexpr auto kFocusClass = "org/cocos/lib/CocosAudioFocus";
+	bool sNativePlaybackActive = false;
+	void releasePlaybackFocus()
+	{
+		if (!sNativePlaybackActive)
+			return;
+		sNativePlaybackActive = false;
+		JniHelper::callStaticVoidMethod(kFocusClass, "endNativePlayback");
+	}
+#endif
 	std::atomic<bool> sSuspended{ false };
 	std::mutex sPlaybackClockMutex;
 	std::chrono::steady_clock::time_point sSuspendedAt;
@@ -219,7 +239,6 @@ ALCdevice* AudioEngine::device = nullptr;
 ALCcontext* AudioEngine::context = nullptr;
 AudioPool* AudioEngine::pool = nullptr;
 cc::Vector<AudioRecordingDevice*> AudioEngine::capture{};
-cc::Vector<AudioSource*> AudioEngine::tempSources{};
 AudioEngine::DistanceModel AudioEngine::distanceModel = DistanceModel::INVERSE_CLAMPED;
 
 std::map<std::string, struct AudioEngine::EffectMapStorage> AudioEngine::effectmap{};
@@ -628,6 +647,32 @@ bool AudioEngine::getEffectID(const std::string& name, ALuint &id)
 	return true;
 }
 
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+extern "C" JNIEXPORT void JNICALL Java_org_cocos_lib_CocosAudioFocus_nativeSetInterrupted(
+	JNIEnv*, jclass, jboolean interrupted)
+{
+	AudioEngine::onAudioSessionInterruption(interrupted == JNI_TRUE);
+}
+
+bool AudioEngine::requestPlaybackFocus()
+{
+	if (isSuspended())
+		return false;
+	// Standalone native consumers have no Activity or JVM.
+	if (sNativePlaybackActive || !JniHelper::getJavaVM())
+		return true;
+	sNativePlaybackActive = JniHelper::callStaticBooleanMethod(kFocusClass, "beginNativePlayback");
+	return sNativePlaybackActive;
+}
+#endif
+
+void AudioEngine::cancelResume(AudioSource* source)
+{
+	for (auto& pending : sPendingResume)
+		if (pending.source.get() == source)
+			pending.cancelled = true;
+}
+
 void AudioEngine::onEnterBackground()
 {
 	sAppBackground = true;
@@ -664,7 +709,7 @@ void AudioEngine::updateSuspension()
 					continue;
 				source->pauseAtomic();
 				if (!source->sessionControlled)
-					tempSources.pushBack(source);
+					sPendingResume.push_back({source});
 			}
 		}
 #if CC_TARGET_PLATFORM == CC_PLATFORM_IOS && defined(ALC_SOFT_pause_device)
@@ -678,15 +723,19 @@ void AudioEngine::updateSuspension()
 		if (sResumeDevice)
 			sResumeDevice(device);
 #endif
+		// Decide and resume under the same lock as a user pause or stop.
+		// Drop retained references only after unlocking (destructors stop sources).
+		std::vector<PendingResume> pending;
+		auto lock = pool->lock();
+		pending.swap(sPendingResume);
 		std::vector<AudioSource*> sources;
-		for (auto* source : tempSources)
+		for (const auto& item : pending)
 		{
-			// A source explicitly stopped while suspended must stay stopped.
-			if (!source->sessionControlled && pool->isPlaying(source))
+			auto* source = item.source.get();
+			if (!item.cancelled && !source->sessionControlled && pool->playing.count(source))
 				sources.push_back(source);
 		}
-		AudioSource::playBatch(sources);
-		tempSources.clear();
+		AudioSource::playBatchAtomic(pool, sources);
 	}
 }
 
@@ -840,7 +889,16 @@ void AudioEngine::end()
 	if (pool && context)
 		pool->end();
 
-	tempSources.clear(); // release the retained paused Sources (refcounted)
+	std::vector<PendingResume> pending;
+	if (pool)
+	{
+		auto lock = pool->lock();
+		pending.swap(sPendingResume);
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+		releasePlaybackFocus();
+#endif
+	}
+	pending.clear();
 
 	capture.clear();
 
@@ -969,7 +1027,7 @@ void AudioEngine::initializeDeviceEvents()
 
 void AudioEngine::checkDeviceChange()
 {
-	if (!valid || !device || sSuspended.load(std::memory_order_acquire))
+	if (!valid || !device)
 		return;
 
 	// Throttle (also safe when called from other places than the AudioPoolThread).
@@ -977,6 +1035,21 @@ void AudioEngine::checkDeviceChange()
 	if (now - sLastDeviceCheck < sDeviceCheckInterval)
 		return;
 	sLastDeviceCheck = now;
+
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+	// Release idle mixes, including after a natural end. Do not poll Java.
+	{
+		auto lock = pool->lock();
+		// During an interruption the mix is paused. Keep its focus request
+		// until all clients stop, so a subsequent GAIN can still resume it.
+		if (sNativePlaybackActive && (pool->playing.empty() ||
+			(!isSuspended() && std::none_of(pool->playing.begin(), pool->playing.end(),
+				[](const auto& entry) { return entry.first->isPlaying(); }))))
+			releasePlaybackFocus();
+	}
+#endif
+	if (isSuspended())
+		return;
 
 	bool changed = false;
 	bool disconnected = false;

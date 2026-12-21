@@ -27,9 +27,12 @@ full-screen display, looping, and optional tap-to-pause/resume. Android's Back
 button exits full screen before leaving the activity. Cocos clipping, opacity,
 rotation, shaders and texture capture do not apply to this native surface;
 use the FFmpeg sprite player when those features are needed. Playback rate is
-1x. The system player owns its audio output and synchronization. Hosts remain
-responsible for coordinating audio focus and game music; the helper does not
-alter cocos audio's master volume.
+1x. The system player owns its audio output and synchronization. Its volume
+is independent of the cocos master volume. Audible video shares one Android
+audio focus request with the native mixer. Silent video requires no focus.
+Transient focus loss, including a request to duck, pauses audible video.
+Focus gain restores playback only if the user still intends to play and
+the view is active. Permanent loss does not trigger an immediate retry.
 
 `play()` starts from the beginning; `resume()` continues a paused position and
 restarts completed playback. `stop()` pauses and rewinds, without emitting a

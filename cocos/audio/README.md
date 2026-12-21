@@ -97,6 +97,19 @@ consumers must be rebuilt. Lua generator instructions live in the workspace's
 
 Android assets require the normal cocos AssetManager setup; OpenAL runtime
 deployment and the recording-permission callback remain host/platform duties.
+The Android host requests audio focus when the OpenAL mix starts. Game sources
+and FFmpeg queues use the same listener gain. A system video with an audio
+track shares their focus request but has its own volume. The Activity routes
+volume keys to the system media stream. Silent system video needs no focus.
+
+Transient focus loss, including a request to duck, suspends playback. Focus gain
+resumes only sources that were playing and have not since been paused or
+stopped by the user. FFmpeg sessions control their own queue restart. New
+OpenAL play requests return false during suspension or when focus is denied.
+Permanent loss leaves playback paused until the next foreground session or
+until all clients stop and a new playback starts. The Activity releases focus
+on pause. An idle OpenAL mix releases its share on the next device check.
+
 Apple session/background handling is connected through `platform/AudioPlatformApple.mm`.
 Platform wiring is not a claim of device validation. The workspace's P4 report in
 `_research/audio-migration_2026-10-28` records actual Windows/Android build and

@@ -474,6 +474,10 @@ bool AudioSource::play()
 		(!queuePlaybackAllowed || AudioEngine::isSuspended() ||
 		 bufferGeneration != AudioEngine::getDeviceGeneration()))
 		return false;
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+	if (!AudioEngine::requestPlaybackFocus())
+		return false;
+#endif
 	ALuint out;
 	char wasPlaying;
 	if (!pool->assignSource(this, out, wasPlaying))
@@ -518,6 +522,7 @@ void AudioSource::pause()
 	if (!pool)
 		return;
 	auto lock = pool->lock();
+	AudioEngine::cancelResume(this);
 	if (bufferGeneration == AudioEngine::getDeviceGeneration())
 		pauseAtomic();
 }
@@ -1677,6 +1682,10 @@ bool AudioSource::playBatchAtomic(AudioPool* pool, const std::vector<AudioSource
 			 source->bufferGeneration != AudioEngine::getDeviceGeneration()))
 			return false;
 
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+	if (!AudioEngine::requestPlaybackFocus())
+		return false;
+#endif
 	// NOTE: not bool, because std::vector<bool> is implemented as a bitvector
 	// which means no bool references can be created.
 	std::vector<char> wasPlaying(sources.size());
@@ -1781,6 +1790,7 @@ void AudioSource::pauseBatch(const std::vector<AudioSource*> &sources)
 	sourceIds.reserve(sources.size());
 	for (auto& source : sources)
 	{
+		AudioEngine::cancelResume(source);
 		if (source->valid)
 			sourceIds.push_back(source->source);
 	}
@@ -1797,6 +1807,7 @@ std::vector<AudioSource*> AudioSource::pauseAll()
 	auto sources = pool->getPlayingSources();
 
 	const auto newend = std::remove_if(sources.begin(), sources.end(), [](AudioSource* s) {
+		AudioEngine::cancelResume(s);
 		return !s->isPlaying();
 	});
 	sources.erase(newend, sources.end());

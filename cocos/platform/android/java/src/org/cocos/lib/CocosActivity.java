@@ -220,6 +220,7 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         if (mGamepads != null) mGamepads.setResumed(true);
         CocosFileDialog.setResumed(this, true);
         CocosEngine.onResume();
+        CocosAudioFocus.resume(this);
         if (mRenderSurfaceView != null) mRenderSurfaceView.handleOnResume();
         if (mWebViewHelper != null) WebViewHelper.setResumed(this, true);
         VideoHelper.setResumed(this, true);
@@ -236,7 +237,10 @@ public abstract class CocosActivity extends Activity implements CocosEngineListe
         if (mWebViewHelper != null) WebViewHelper.setResumed(this, false);
         VideoHelper.setResumed(this, false);
         if (mRenderSurfaceView != null) mRenderSurfaceView.handleOnPause();
-        if (sContext == this) CocosEngine.onPause();
+        if (sContext == this) {
+            CocosAudioFocus.pause();
+            CocosEngine.onPause();
+        }
 
         super.onPause();
     }

@@ -58,6 +58,7 @@ public final class VideoHelper {
         Long pendingSeek;
         boolean seekInFlight;
         boolean prepared;
+        boolean hasAudio;
         boolean wantsPlay;
         boolean completed;
         boolean failed;
@@ -128,6 +129,10 @@ public final class VideoHelper {
     static void setResumed(Activity owner, boolean value) {
         if (activity != owner) return;
         resumed = value;
+        for (int i = 0; i < entries.size(); ++i) applyPlayback(entries.valueAt(i));
+    }
+
+    static void onAudioFocusChanged() {
         for (int i = 0; i < entries.size(); ++i) applyPlayback(entries.valueAt(i));
     }
 
@@ -405,6 +410,11 @@ public final class VideoHelper {
                         return;
                     }
                     entry.prepared = true;
+                    entry.hasAudio = false;
+                    for (MediaPlayer.TrackInfo track : player.getTrackInfo()) {
+                        if (track.getTrackType() == MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_AUDIO)
+                            entry.hasAudio = true;
+                    }
                     player.setLooping(entry.looping);
                     entry.videoWidth = player.getVideoWidth();
                     entry.videoHeight = player.getVideoHeight();
@@ -432,6 +442,7 @@ public final class VideoHelper {
                 try {
                     entry.wantsPlay = false;
                     entry.completed = true;
+                    CocosAudioFocus.setVideoActive(entry, false);
                     entry.positionMs = Math.max(0, player.getDuration());
                     if (entry.view != null) entry.view.setKeepScreenOn(false);
                     emit(entry, COMPLETED);
@@ -470,8 +481,10 @@ public final class VideoHelper {
 
     private static boolean applyPlayback(Entry entry) {
         if (!entry.prepared || entry.player == null) return false;
-        final boolean shouldPlay = resumed && entry.visible && entry.wantsPlay && !entry.seekInFlight
-                && entry.pendingSeek == null && entry.view != null && entry.view.surfaceAlive;
+        final boolean wantsOutput = resumed && entry.visible && entry.wantsPlay
+                && entry.view != null && entry.view.surfaceAlive;
+        final boolean hasFocus = !entry.hasAudio || CocosAudioFocus.setVideoActive(entry, wantsOutput);
+        final boolean shouldPlay = wantsOutput && hasFocus && !entry.seekInFlight && entry.pendingSeek == null;
         // A newer native control may be queued behind a MediaPlayer callback.
         // Keep preparation/seek bookkeeping, but do not start its older intent.
         // Lifecycle and scene gates can still pause output immediately.
@@ -511,6 +524,7 @@ public final class VideoHelper {
         }
         entry.prepared = false;
         entry.seekInFlight = false;
+        CocosAudioFocus.setVideoActive(entry, false);
         if (entry.view != null) entry.view.setKeepScreenOn(false);
     }
 

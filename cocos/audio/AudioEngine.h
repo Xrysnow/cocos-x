@@ -366,7 +366,12 @@ NS_CC_BEGIN
 		// The AudioPool.
 		static AudioPool *pool;
 
-		static cc::Vector<AudioSource*> tempSources;
+		friend class AudioSource;
+		// Called with the pool lock held.
+		static void cancelResume(AudioSource* source);
+#if CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
+		static bool requestPlaybackFocus();
+#endif
 
 		static DistanceModel distanceModel;
 		//static float metersPerUnit = 1.0;
