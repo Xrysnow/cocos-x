@@ -275,10 +275,12 @@ void VideoPlayer::stop()
 
 void VideoPlayer::seekTo(float seconds)
 {
-    if (!std::isfinite(seconds) || seconds < 0 ||
-        static_cast<double>(seconds) * 1000.0 >= static_cast<double>(std::numeric_limits<jlong>::max())) return;
+    if (!std::isfinite(seconds) || seconds < 0) return;
+    // Truncating a float just below a sync frame can seek back an entire GOP.
+    const double milliseconds = std::round(static_cast<double>(seconds) * 1000.0);
+    if (milliseconds >= static_cast<double>(std::numeric_limits<jlong>::max())) return;
     JniHelper::callStaticVoidMethod(videoHelperClassName, "seekVideoTo", _videoPlayerIndex,
-                                    nextGeneration(_videoPlayerIndex), static_cast<jlong>(seconds * 1000.0));
+                                    nextGeneration(_videoPlayerIndex), static_cast<jlong>(milliseconds));
 }
 
 bool VideoPlayer::isPlaying() const { return _isPlaying; }

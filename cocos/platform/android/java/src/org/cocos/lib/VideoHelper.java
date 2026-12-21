@@ -340,6 +340,15 @@ public final class VideoHelper {
         for (int i = 0; i < entries.size(); ++i) updateLayout(entries.valueAt(i));
     }
 
+    private static void applyLayout(View view, FrameLayout.LayoutParams params) {
+        // The root's layout listener also runs on child layout requests. Submitting
+        // identical parameters here would schedule another layout on every frame.
+        final FrameLayout.LayoutParams current = (FrameLayout.LayoutParams) view.getLayoutParams();
+        if (current.width == params.width && current.height == params.height && current.gravity == params.gravity
+                && current.leftMargin == params.leftMargin && current.topMargin == params.topMargin) return;
+        view.setLayoutParams(params);
+    }
+
     private static void updateLayout(Entry entry) {
         if (entry.view == null || layout == null || activity == null) return;
         final FrameLayout.LayoutParams params;
@@ -355,7 +364,7 @@ public final class VideoHelper {
             params.leftMargin = entry.x + renderOrigin[0] - rootOrigin[0];
             params.topMargin = entry.y + renderOrigin[1] - rootOrigin[1];
         }
-        entry.view.setLayoutParams(params);
+        applyLayout(entry.view, params);
         entry.view.updateSurfaceLayout();
     }
 
@@ -389,6 +398,12 @@ public final class VideoHelper {
             player.setOnPreparedListener(prepared -> {
                 if (!current(entry, player, serial, epoch)) return;
                 try {
+                    // A container with an unsupported video codec can still prepare
+                    // and play its audio track. Do not report that as video playback.
+                    if (player.getSelectedTrack(MediaPlayer.TrackInfo.MEDIA_TRACK_TYPE_VIDEO) < 0) {
+                        fail(entry, "No playable video track", null);
+                        return;
+                    }
                     entry.prepared = true;
                     player.setLooping(entry.looping);
                     entry.videoWidth = player.getVideoWidth();
@@ -576,9 +591,9 @@ public final class VideoHelper {
                 final double scale = Math.min((double) width / entry.videoWidth, (double) height / entry.videoHeight);
                 width = Math.max(1, (int) Math.round(entry.videoWidth * scale));
                 height = Math.max(1, (int) Math.round(entry.videoHeight * scale));
-                surface.setLayoutParams(new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
+                applyLayout(surface, new FrameLayout.LayoutParams(width, height, Gravity.CENTER));
             } else {
-                surface.setLayoutParams(new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
+                applyLayout(surface, new FrameLayout.LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
             }
         }
 

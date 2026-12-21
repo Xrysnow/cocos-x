@@ -18,7 +18,9 @@ with an ordinary local file accessible to the application, then `play()`.
 FileUtils resolves the path; Java verifies that the opened descriptor is a
 regular file. URLs, APK assets, resource packages and arbitrary cocos streams
 are outside this entry point. Unsupported inputs report `EventType::ERROR`
-without a network request or automatic backend fallback.
+without a network request or automatic backend fallback. If Android prepares
+only the audio track of a file with an unsupported video codec, the helper
+reports an error before starting audio. Silent video is supported.
 
 The overlay supports a rectangular region, aspect-ratio preservation,
 full-screen display, looping, and optional tap-to-pause/resume. Android's Back
@@ -31,10 +33,18 @@ alter cocos audio's master volume.
 
 `play()` starts from the beginning; `resume()` continues a paused position and
 restarts completed playback. `stop()` pauses and rewinds, without emitting a
-completion event. `seekTo()` accepts finite nonnegative seconds. A paused seek
-keeps playback paused, and consecutive requests finish at the latest target.
+completion event. `seekTo()` accepts finite nonnegative seconds and rounds
+to the nearest millisecond. Values outside the signed 64-bit millisecond
+range are ignored. A paused seek keeps playback paused, and consecutive
+requests finish at the latest target.
 Preparation and seeking are asynchronous. `isPlaying()` reflects delivered
 player state, rather than merely accepting a play request.
+
+On API 24 and 25, seeking uses the legacy `MediaPlayer.seekTo(int)` and may
+land on an earlier sync frame. This also applies when restoring a position
+after surface recreation. While paused, the reported position may reflect
+the requested time even when the displayed frame is earlier. API 26 and
+later use `SEEK_CLOSEST`.
 
 All player and view operations execute on Android's UI thread. Events return
 through the CocosEngine dispatcher before touching C++ or Lua. Independent
