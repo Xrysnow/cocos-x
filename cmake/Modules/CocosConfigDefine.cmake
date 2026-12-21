@@ -92,14 +92,7 @@ function(use_cocos_compile_define target)
             PUBLIC _CRT_SECURE_NO_WARNINGS
             PUBLIC _SCL_SECURE_NO_WARNINGS
         )
-        if(CC_BUILD_SHARED_LIBS)
-            # All core sources, including gfx, are built into the same DLL.
-            # Consumers must see dllimport, never the producer definitions.
-            target_compile_definitions(${target} 
-                PRIVATE _USRDLL
-                PRIVATE _USEGUIDLL
-            )
-        else()
+        if(NOT CC_BUILD_SHARED_LIBS)
             target_compile_definitions(${target} PUBLIC CC_STATIC)
         endif()
     endif()

@@ -36,7 +36,7 @@ CC_BACKEND_BEGIN
 class ShaderModuleGFX;
 class ProgramStateGFX;
 
-class ProgramGFX final : public Program
+class CC_DLL ProgramGFX final : public Program
 {
 public:
     ProgramGFX(const cc::gfx::ShaderInfo& shaderInfo);
@@ -148,7 +148,7 @@ protected:
     friend class CommandBufferGFX;
 };
 
-class ProgramStateGFX : public Ref
+class CC_DLL ProgramStateGFX : public Ref
 {
 public:
     ProgramStateGFX(ProgramGFX* program_, const cc::Map<std::string, BufferGFX*>& buffers_ = {});

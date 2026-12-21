@@ -5,7 +5,7 @@
 
 CC_BACKEND_BEGIN
 
-class Texture2DGFX : public Texture2DBackend
+class CC_DLL Texture2DGFX : public Texture2DBackend
 {
 public:
     Texture2DGFX(const TextureDescriptor& descriptor);

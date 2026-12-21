@@ -150,6 +150,8 @@ list(APPEND COCOS_SRC ${COCOS_HEADER})
 
 if(CC_BUILD_SHARED_LIBS)
     add_library(${COCOS_CORE_LIB} SHARED ${COCOS_SRC})
+    # Only the core produces DLL exports. Static consumers such as x_math import them.
+    target_compile_definitions(${COCOS_CORE_LIB} PRIVATE _USRDLL _USEGUIDLL)
     set(_cc_core_link_scope PRIVATE)
 else()
     add_library(${COCOS_CORE_LIB} STATIC ${COCOS_SRC})
