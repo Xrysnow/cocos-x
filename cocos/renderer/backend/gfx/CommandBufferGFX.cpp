@@ -429,7 +429,7 @@ void CommandBufferGFX::beginRenderPass(const RenderTarget* renderTarget, const R
     rect.y      = _viewPort.top;
     rect.width  = _viewPort.width;
     rect.height = _viewPort.height;
-#ifdef CC_PLATFORM_PC
+#if defined(CC_PLATFORM_PC) || (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     // The window clear also initializes pixels outside the camera viewport.
     if (defaultTarget && bitmask::any(descriptor.flags.clear, TargetBufferFlags::COLOR))
         rect = {0, 0, rtWidth, rtHeight};
