@@ -1056,9 +1056,8 @@ ProgramStateGFX::ProgramStateGFX(ProgramGFX* program_, const cc::Map<std::string
             info.size     = program->getUniformBlockSize(name);
             info.stride   = info.size;
             //info.flags    = gfx::BufferFlags::ENABLE_STAGING_WRITE;
-            buffer        = cc::IntrusivePtr{new BufferGFX(info)}.detach();  // owned by this
-            buffer->autorelease();
-            buffers.insert(name, buffer);
+            // Shutdown can create a state after the last autorelease pool drain.
+            buffers.insert(name, cc::IntrusivePtr{new BufferGFX(info)});
         }
         // offsets
         allBufferOffsets.emplace_back(allOffset);
