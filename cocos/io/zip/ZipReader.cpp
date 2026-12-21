@@ -3,6 +3,7 @@
 #include "io/core/FileStream.h"
 #include "io/core/MemoryStream.h"
 #include "platform/PosixFileStream.h"
+#include <algorithm>
 #include <array>
 #include <atomic>
 #include <limits>
@@ -291,14 +292,23 @@ Result<Bytes> ZipReader::readEntry(EntryId id, const EntryReadOptions& options) 
 {
     auto sequential = options;
     sequential.access = EntryAccess::Sequential;
-    sequential.maxBytes = std::min(options.maxBytes, options.maxMemoryBytes);
+    sequential.maxBytes = std::min<uint64_t>({options.maxBytes, options.maxMemoryBytes,
+        std::vector<uint8_t>().max_size()});
     auto stream = openEntry(id, sequential);
     if (!stream) return Result<Bytes>::failure(stream.error);
-    auto bytes = stream.value->readAll(static_cast<size_t>(std::min<uint64_t>(sequential.maxBytes, SIZE_MAX)));
-    if (!bytes) return Result<Bytes>::failure(bytes.error);
+    // openEntry validated the advertised size against both budgets. Allocate
+    // once so geometric growth and the EOF probe cannot double cached capacity.
+    const auto size = static_cast<size_t>(*_state->entries[static_cast<size_t>(id.index)].size);
+    auto bytes = std::make_shared<std::vector<uint8_t>>(size);
+    for (size_t offset = 0; offset < size;) {
+        const auto chunk = std::min<size_t>(size - offset, 64 * 1024);
+        const auto read = stream.value->readExact(bytes->data() + offset, chunk);
+        if (!read) return Result<Bytes>::failure(read.error ? read.error : StreamError{ErrorCode::CorruptData});
+        offset += chunk;
+    }
     auto status = drain(*stream.value, nullptr);
     if (!status) return Result<Bytes>::failure(status.error);
-    return Result<Bytes>::success(std::make_shared<const std::vector<uint8_t>>(std::move(bytes.value)));
+    return Result<Bytes>::success(std::move(bytes));
 }
 catch (const std::bad_alloc&) { return Result<Bytes>::failure({ErrorCode::OutOfMemory}); }
 
