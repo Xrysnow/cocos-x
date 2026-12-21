@@ -219,10 +219,7 @@ void Player::onEnter()
 {
 	cc::Sprite::onEnter();
 	if (playback)
-	{
-		playback->setSceneActive(true);
 		syncPlaybackSchedule();
-	}
 }
 
 void Player::onExit()
@@ -244,7 +241,12 @@ void Player::syncPlaybackSchedule()
 		schedule([this](float dt)
 		{
 			if (isRunning() && (!getDecoder() || playback->getState() == VideoPlayback::State::Playing))
+			{
+				// Scene entry may precede the first render tick by hundreds of ms.
+				// Keep prefetching, but do not let the device clock skip the opening.
+				playback->setSceneActive(true);
 				applyPlaybackUpdate(playback->tick(dt));
+			}
 		}, playbackKey);
 	}
 }

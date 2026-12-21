@@ -58,6 +58,8 @@ shutdown waits for the worker. File opening is performed by the caller before
 passing its stream to `createAsync()`.
 Node cleanup also closes the session. Detaching without cleanup pauses delivery
 and audio output, and reattaching preserves the user's play/pause intent.
+The scene enables playback on the first scheduled tick after entry. Prefetch
+can run earlier without advancing the device clock during scene startup.
 
 The RGBA pool shares a limit of three slots and 64 MiB across ready,
 converting and last presented frames. The last frame supports screenshots,
@@ -126,6 +128,10 @@ Close video sessions and release their workers before `AudioEngine::end()`.
 The cancellation hook is needed if a custom stream can remain blocked during
 shutdown. Engine end/init is not a session restart interface. This host ordering
 is required; device-generation checks protect late source destruction but do
-not replace closing video sessions. A custom read that blocks across an entire
-background/foreground cycle can hide suspension history from the worker; hosts
-using such streams must explicitly freeze the session before suspending it.
+not replace closing video sessions.
+
+The monotonic clock and worker starvation timers exclude time spent in
+app or audio-session suspension. The engine records the combined suspension
+interval even if a read spans both transitions. Foreground time blocked in
+I/O still counts, so real-time playback may skip overdue frames on return.
+The suspension flag in the snapshot follows the engine while the worker sleeps.

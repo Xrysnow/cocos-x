@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <functional>
 #include <thread>
+#include <mutex>
 
 using namespace std;
 NS_CC_BEGIN
@@ -39,6 +40,23 @@ namespace
 	bool sAppBackground = false;
 	bool sSessionInterrupted = false;
 	std::atomic<bool> sSuspended{ false };
+	std::mutex sPlaybackClockMutex;
+	std::chrono::steady_clock::time_point sSuspendedAt;
+	std::chrono::steady_clock::duration sSuspendedDuration{};
+
+	// Record both edges even if a decoder is blocked for the entire interval.
+	bool setSuspended(bool suspended)
+	{
+		std::lock_guard lock(sPlaybackClockMutex);
+		if (sSuspended.exchange(suspended, std::memory_order_acq_rel) == suspended)
+			return false;
+		const auto now = std::chrono::steady_clock::now();
+		if (suspended)
+			sSuspendedAt = now;
+		else
+			sSuspendedDuration += now - sSuspendedAt;
+		return true;
+	}
 	bool sMainFrontStereo = false;
 	std::atomic<bool> sMainMuted{ false };
 	std::atomic<float> sMainVolume{ 1.f };
@@ -252,6 +270,13 @@ int AudioEngine::getMaxSourceCount()
 int AudioEngine::getDeviceGeneration()
 {
 	return sDeviceGeneration.load(std::memory_order_acquire);
+}
+
+std::chrono::steady_clock::time_point AudioInternal::playbackTime()
+{
+	std::lock_guard lock(sPlaybackClockMutex);
+	const auto now = AudioEngine::isSuspended() ? sSuspendedAt : std::chrono::steady_clock::now();
+	return now - sSuspendedDuration;
 }
 
 bool AudioEngine::isSuspended()
@@ -626,7 +651,7 @@ void AudioEngine::updateSuspension()
 	if (!valid)
 		return;
 	const bool suspended = sAppBackground || sSessionInterrupted;
-	if (sSuspended.exchange(suspended, std::memory_order_acq_rel) == suspended)
+	if (!setSuspended(suspended))
 		return;
 	if (suspended)
 	{
@@ -872,7 +897,7 @@ void AudioEngine::end()
 	sRecoveryFailures = 0;
 	sAppBackground = false;
 	sSessionInterrupted = false;
-	sSuspended.store(false, std::memory_order_release);
+	setSuspended(false);
 #if CC_TARGET_PLATFORM == CC_PLATFORM_IOS && defined(ALC_SOFT_pause_device)
 	sPauseDevice = nullptr;
 	sResumeDevice = nullptr;

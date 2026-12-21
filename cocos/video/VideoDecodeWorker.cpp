@@ -4,6 +4,7 @@
 #include "VideoAVDecoder.h"
 #include "VideoAudioSink.h"
 #include "audio/AudioEngine.h"
+#include "audio/platform/AudioPlatform.h"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -77,7 +78,7 @@ struct VideoDecodeWorker::State
 
 	void updateMonotonic()
 	{
-		const auto now = std::chrono::steady_clock::now();
+		const auto now = AudioInternal::playbackTime();
 		if (monotonic && monotonicAdvancing)
 			info.mediaSeconds += std::chrono::duration<double>(now - monotonicStamp).count();
 		monotonicStamp = now;
@@ -99,7 +100,7 @@ struct VideoDecodeWorker::State
 	double frameRate = 0.0;
 	std::shared_ptr<VideoAudioSink> sink;
 	bool monotonic = false, monotonicAdvancing = false;
-	std::chrono::steady_clock::time_point monotonicStamp = std::chrono::steady_clock::now();
+	std::chrono::steady_clock::time_point monotonicStamp = AudioInternal::playbackTime();
 	std::optional<Seek> pendingSeek;
 	uint64_t generation = 0;
 	bool opened = false;
@@ -349,7 +350,7 @@ void VideoDecodeWorker::setPlaybackActive(bool active)
 		state->updateMonotonic();
 		state->playbackActive = active;
 		state->monotonicAdvancing = state->monotonic && active &&
-			state->mode == PlayMode::REALTIME && !state->info.audioSuspended;
+			state->mode == PlayMode::REALTIME;
 		output = state->sink;
 		allowed = active && state->mode == PlayMode::REALTIME && !state->stop;
 	}
@@ -446,6 +447,9 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 {
 	std::lock_guard lock(state->mutex);
 	auto info = state->info;
+	// A paused or blocked worker need not wake up on a focus transition.
+	if (state->audioEnabled)
+		info.audioSuspended = AudioEngine::isSuspended();
 	info.generation = state->generation;
 	info.bufferedFrames = state->ready.size();
 	info.error = state->error;
@@ -631,7 +635,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 	uint64_t generation = 0;
 	double targetSeconds = 0.0;
 	uint64_t markedEos = std::numeric_limits<uint64_t>::max();
-	auto lastProgress = std::chrono::steady_clock::now();
+	auto lastProgress = AudioInternal::playbackTime();
 	auto lastVideoProgress = lastProgress;
 	for (;;)
 	{
@@ -697,7 +701,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				}
 			}
 			markedEos = std::numeric_limits<uint64_t>::max();
-			lastProgress = lastVideoProgress = std::chrono::steady_clock::now();
+			lastProgress = lastVideoProgress = AudioInternal::playbackTime();
 			continue;
 		}
 
@@ -771,11 +775,11 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					if (!state.monotonic)
 					{
 						state.info.mediaSeconds = output ? audio.mediaSeconds : targetSeconds;
-						state.monotonicStamp = std::chrono::steady_clock::now();
+						state.monotonicStamp = AudioInternal::playbackTime();
 						state.monotonic = true;
 					}
 					state.updateMonotonic();
-					state.monotonicAdvancing = state.playbackActive && !state.info.audioSuspended;
+					state.monotonicAdvancing = state.playbackActive;
 					state.info.clock = MediaClock::Monotonic;
 					state.info.clockValid = true;
 					state.info.latencyValid = false;
@@ -894,7 +898,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			if (!converted)
 				failDecoder(generation);
 			progress = true;
-			lastVideoProgress = std::chrono::steady_clock::now();
+			lastVideoProgress = AudioInternal::playbackTime();
 		}
 
 		if (output && realtime)
@@ -910,14 +914,14 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		}
 		progress = progress || result == VideoAVDecoder::Step::Progress;
 		if (decoder.hasVideo())
-			lastVideoProgress = std::chrono::steady_clock::now();
+			lastVideoProgress = AudioInternal::playbackTime();
 		if (realtime && output && decoder.audioEnded() && markedEos != generation)
 		{
 			output->markEndOfStream(generation);
 			markedEos = generation;
 			progress = true;
 		}
-		const auto now = std::chrono::steady_clock::now();
+		const auto now = AudioInternal::playbackTime();
 		{
 			std::unique_lock lock(state.mutex);
 			if (state.generation != generation)

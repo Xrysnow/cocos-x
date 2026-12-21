@@ -160,6 +160,8 @@ void VideoPlayback::syncPlaybackPermission()
 
 void VideoPlayback::setSceneActive(bool active)
 {
+	if (sceneActive == active)
+		return;
 	sceneActive = active;
 	syncPlaybackPermission();
 }
