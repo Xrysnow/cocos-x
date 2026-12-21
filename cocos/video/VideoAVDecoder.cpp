@@ -10,6 +10,7 @@ namespace { constexpr int codecAgain = EAGAIN; constexpr int ioNotImplemented = 
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <cstdio>
 #include <deque>
 #include <limits>
 #include <string>
@@ -127,25 +128,31 @@ struct VideoAVDecoder::Impl
 		return true;
 	}
 
+	int probe(AVFormatContext*& context)
+	{
+		context = avformat_alloc_context();
+		if (!context)
+			return AVERROR(ENOMEM);
+		context->pb = input->get();
+		context->flags |= AVFMT_FLAG_CUSTOM_IO;
+		context->interrupt_callback.callback = [](void* opaque) {
+			return static_cast<ffmpeg::AvioInput*>(opaque)->isCancelled() ? 1 : 0;
+		};
+		context->interrupt_callback.opaque = input.get();
+		context->io_open = [](AVFormatContext*, AVIOContext**, const char*, int, AVDictionary**) {
+			return AVERROR(ioNotImplemented);
+		};
+		const int result = avformat_open_input(&context, nullptr, nullptr, nullptr);
+		return result < 0 ? result : avformat_find_stream_info(context, nullptr);
+	}
+
 	bool open(cc::io::StreamPtr source, const std::atomic<bool>* cancellation)
 	{
 		stop = cancellation;
 		input = ffmpeg::AvioInput::create(std::move(source), stop);
-		format = avformat_alloc_context();
-		if (!input || !format)
-			return fail(AsyncVideoError::Open, "open", "Could not allocate demuxer");
-		format->pb = input->get();
-		format->flags |= AVFMT_FLAG_CUSTOM_IO;
-		format->interrupt_callback.callback = [](void* opaque) {
-			return static_cast<ffmpeg::AvioInput*>(opaque)->isCancelled() ? 1 : 0;
-		};
-		format->interrupt_callback.opaque = input.get();
-		format->io_open = [](AVFormatContext*, AVIOContext**, const char*, int, AVDictionary**) {
-			return AVERROR(ioNotImplemented);
-		};
-		int result = avformat_open_input(&format, nullptr, nullptr, nullptr);
-		if (result >= 0)
-			result = avformat_find_stream_info(format, nullptr);
+		if (!input)
+			return fail(AsyncVideoError::Open, "open", "Could not allocate media input");
+		const int result = probe(format);
 		if (result < 0)
 			return fail(AsyncVideoError::Open, "probe", "Could not probe media", result);
 		const auto vi = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
@@ -478,14 +485,11 @@ struct VideoAVDecoder::Impl
 		}
 		if (expectedAudio == AV_NOPTS_VALUE)
 		{
-			outputPosition = start;
-			// The queue is anchored at the requested time. Known late audio starts
-			// become small silence blocks; negative preroll is trimmed at delivery.
+			// The queue is anchored at the requested time. A known late start
+			// can exceed the limit for discontinuities in the middle of a track.
+			outputPosition = std::min(start, targetSample);
 			if (start > targetSample)
-			{
-				silence = start - targetSample;
-				silencePosition = targetSample;
-			}
+				discontinuity = start - targetSample;
 		}
 		else
 		{
@@ -494,12 +498,12 @@ struct VideoAVDecoder::Impl
 				return fail(AsyncVideoError::Timestamp, "audio timestamp", "Audio timestamp discontinuity exceeds one second");
 			if (difference > 1)
 			{
-				pendingGap = difference;
+				discontinuity = difference;
 				gap += static_cast<uint64_t>(difference);
 			}
 			else if (difference < -1)
 			{
-				pendingOverlap = -difference;
+				discontinuity = difference;
 				overlap += static_cast<uint64_t>(-difference);
 			}
 		}
@@ -512,23 +516,17 @@ struct VideoAVDecoder::Impl
 		return error == AsyncVideoError::None;
 	}
 
-	bool emitConverted(int converted, bool applyOverlap = true)
+	bool emitConverted(int converted)
 	{
 		if (converted < 0)
 			return fail(AsyncVideoError::AudioDecode, "resample", "Audio conversion failed", converted);
-		const int trimBeforeTarget = outputPosition >= targetSample ? 0 :
-			outputPosition < targetSample - converted ? converted : static_cast<int>(targetSample - outputPosition);
-		int trim = trimBeforeTarget;
+		// Never enqueue samples before the seek target or replay a part of the
+		// timeline already delivered. This also trims gaps inside seek preroll.
+		const int trim = outputPosition >= deliveredUntil ? 0 :
+			outputPosition < deliveredUntil - converted ? converted : static_cast<int>(deliveredUntil - outputPosition);
 		if (!checkedAdd(outputPosition, converted, outputPosition))
 			return fail(AsyncVideoError::Timestamp, "resample timestamp", "Converted sample endpoint overflow");
-		if (applyOverlap && pendingOverlap)
-		{
-			const auto count = std::min<int64_t>(converted - trim, pendingOverlap);
-			trim += static_cast<int>(count);
-			pendingOverlap -= count;
-			// Overlapping samples do not advance the media output timeline.
-			outputPosition -= count;
-		}
+		deliveredUntil = std::max(deliveredUntil, outputPosition);
 		pcmFrames = converted - trim;
 		if (trim && pcmFrames)
 			std::move(pcm.begin() + trim * 2, pcm.begin() + converted * 2, pcm.begin());
@@ -539,15 +537,6 @@ struct VideoAVDecoder::Impl
 	{
 		if (pcmFrames)
 			return true;
-		if (silence)
-		{
-			pcmFrames = static_cast<int>(std::min<int64_t>(silence, chunkFrames));
-			std::fill_n(pcm.begin(), pcmFrames * 2, int16_t{});
-			silence -= pcmFrames;
-			silencePosition += pcmFrames;
-			progress = true;
-			return true;
-		}
 		if (!audio.ready)
 		{
 			if (audio.ended && swr && !resamplerEnded)
@@ -565,14 +554,12 @@ struct VideoAVDecoder::Impl
 		}
 		if (!prepareAudio())
 			return false;
-		if (silence)
-			return convertAudio(progress);
 		// Drain an old format before changing it. The new frame remains held.
-		if (!audioDiscontinuityHandled && swr && (!sameAudioFormat(audio.frame.get()) || pendingGap || pendingOverlap))
+		if (!audioDiscontinuityHandled && swr && (!sameAudioFormat(audio.frame.get()) || discontinuity))
 		{
 			uint8_t* output[] = {reinterpret_cast<uint8_t*>(pcm.data())};
 			const int converted = swr_convert(swr, output, chunkFrames, nullptr, 0);
-			if (!emitConverted(converted, false))
+			if (!emitConverted(converted))
 				return false;
 			progress = true;
 			if (converted)
@@ -580,15 +567,19 @@ struct VideoAVDecoder::Impl
 			swr_free(&swr);
 		}
 		audioDiscontinuityHandled = true;
-		if (pendingGap)
+		if (discontinuity < 0)
 		{
-			pcmFrames = static_cast<int>(std::min<int64_t>(pendingGap, chunkFrames));
-			std::fill_n(pcm.begin(), pcmFrames * 2, int16_t{});
-			pendingGap -= pcmFrames;
-			if (!checkedAdd(outputPosition, pcmFrames, outputPosition))
-				return fail(AsyncVideoError::Timestamp, "audio gap", "Gap sample endpoint overflow");
+			if (!checkedAdd(outputPosition, discontinuity, outputPosition))
+				return fail(AsyncVideoError::Timestamp, "audio overlap", "Overlap sample position overflow");
+			discontinuity = 0;
+		}
+		if (discontinuity > 0)
+		{
+			const int count = static_cast<int>(std::min<int64_t>(discontinuity, chunkFrames));
+			std::fill_n(pcm.begin(), count * 2, int16_t{});
+			discontinuity -= count;
 			progress = true;
-			return true;
+			return emitConverted(count);
 		}
 		if (!swr && !buildResampler(audio.frame.get()))
 			return false;
@@ -662,19 +653,38 @@ struct VideoAVDecoder::Impl
 			videoIndex = videoIndex < std::numeric_limits<int64_t>::max() ? videoIndex + 1 : -1;
 	}
 
-	bool seek(double seconds, bool enableAudio)
+	bool rewindInput()
 	{
-		error = AsyncVideoError::None;
-		backend = 0;
-		stage.clear();
-		detail.clear();
-		if (!std::isfinite(seconds) || seconds < 0 || seconds > static_cast<double>(std::numeric_limits<int64_t>::max() / AV_TIME_BASE) ||
-			metadata.duration > 0 && seconds > metadata.duration)
-			return fail(AsyncVideoError::Seek, "seek", "Invalid media seek target");
-		const int64_t time = static_cast<int64_t>(std::llround(seconds * AV_TIME_BASE));
-		int64_t absolute;
-		if (!checkedAdd(origin, time, absolute))
-			return fail(AsyncVideoError::Seek, "seek", "Media seek timestamp overflow");
+		// Some demuxers index only nonnegative timestamps. A successful seek
+		// there can still omit the first video frame and audio priming packet.
+		// Reopen from byte zero to reset demuxer EOF and retain the fixed origin.
+		if (avio_seek(input->get(), 0, SEEK_SET) != 0)
+			return fail(AsyncVideoError::Seek, "rewind", "Could not rewind media input");
+		AVFormatContext* fresh = nullptr;
+		const int result = probe(fresh);
+		const auto matches = [&](const Track& track) {
+			if (!track.stream)
+				return true;
+			const auto index = static_cast<unsigned int>(track.stream->index);
+			return index < fresh->nb_streams &&
+				fresh->streams[index]->codecpar->codec_id == track.stream->codecpar->codec_id &&
+				av_cmp_q(fresh->streams[index]->time_base, track.stream->time_base) == 0;
+		};
+		if (result < 0 || !matches(video) || !matches(audio))
+		{
+			avformat_close_input(&fresh);
+			return fail(AsyncVideoError::Seek, "rewind", "Could not reopen selected media streams", result);
+		}
+		for (auto* track : {&video, &audio})
+			if (track->stream)
+				track->stream = fresh->streams[track->stream->index];
+		avformat_close_input(&format);
+		format = fresh;
+		return true;
+	}
+
+	bool seekDemuxer(int64_t absolute, bool enableAudio)
+	{
 		// Seek the shared demuxer before the target, preserving audio decoder preroll.
 		const auto preroll = std::max<int64_t>(0, audio.codec ? av_rescale_q(audio.codec->seek_preroll,
 			AVRational{1, std::max(1, audio.codec->sample_rate)}, microBase) : 0);
@@ -682,6 +692,8 @@ struct VideoAVDecoder::Impl
 		int64_t position;
 		if (!checkedSubtract(absolute, requiredPreroll, position))
 			position = std::numeric_limits<int64_t>::min() + 1;
+		if (origin < 0 && position <= origin)
+			return rewindInput();
 		// Do not clamp this to the common origin: MOV/AAC may carry a negative
 		// priming packet even when both stream start_time values are zero.
 		// Selecting the audio stream is also essential: a global seek may choose
@@ -715,11 +727,37 @@ struct VideoAVDecoder::Impl
 		}
 		if (result < 0)
 			return fail(AsyncVideoError::Seek, "seek", "Demuxer could not seek to requested media time", result);
+		return true;
+	}
+
+	bool seek(double seconds, bool enableAudio)
+	{
+		error = AsyncVideoError::None;
+		backend = 0;
+		stage.clear();
+		detail.clear();
+		if (!std::isfinite(seconds) || seconds < 0 || seconds > static_cast<double>(std::numeric_limits<int64_t>::max() / AV_TIME_BASE) ||
+			metadata.duration > 0 && seconds > metadata.duration)
+			return fail(AsyncVideoError::Seek, "seek", "Invalid media seek target");
+		const int64_t time = static_cast<int64_t>(std::llround(seconds * AV_TIME_BASE));
+		int64_t absolute;
+		if (!checkedAdd(origin, time, absolute))
+			return fail(AsyncVideoError::Seek, "seek", "Media seek timestamp overflow");
+		if (!seekDemuxer(absolute, enableAudio))
+			return false;
 		for (auto* track : {&video, &audio})
 		{
 			track->packets.clear();
 			av_frame_unref(track->frame.get());
-			if (track->codec)
+			// A flushed AAC decoder can produce different PCM on replay.
+			// Decode preroll from a fresh context as on first open.
+			if (track == &audio && track->seen && track->codec && track->codec->codec_id == AV_CODEC_ID_AAC)
+			{
+				avcodec_free_context(&track->codec);
+				if (!openTrack(*track, track->stream->index, AsyncVideoError::AudioDecode))
+					return false;
+			}
+			else if (track->codec)
 				avcodec_flush_buffers(track->codec);
 			track->ready = track->draining = track->seen = false;
 			track->ended = !track->codec;
@@ -731,12 +769,12 @@ struct VideoAVDecoder::Impl
 		audioEnabled = enableAudio;
 		audioPrepared = videoPrepared = resamplerEnded = false;
 		pcmFrames = audioOffset = 0;
-		silence = pendingGap = pendingOverlap = 0;
+		discontinuity = 0;
 		expectedAudio = lastVideoTime = AV_NOPTS_VALUE;
 		lastVideoDuration = videoEnd = 0;
 		target = time;
 		targetSample = av_rescale_q(time, microBase, sampleBase);
-		outputPosition = targetSample;
+		outputPosition = deliveredUntil = targetSample;
 		videoIndex = 0;
 		indexAfterSeek = true;
 		error = AsyncVideoError::None;
@@ -765,7 +803,7 @@ struct VideoAVDecoder::Impl
 	int64_t videoTime = 0, videoDuration = 0, videoIndex = 0, videoEnd = 0;
 	int64_t lastVideoTime = AV_NOPTS_VALUE, lastVideoDuration = 0;
 	int64_t expectedAudio = AV_NOPTS_VALUE, outputPosition = 0;
-	int64_t silence = 0, silencePosition = 0, pendingGap = 0, pendingOverlap = 0;
+	int64_t discontinuity = 0, deliveredUntil = 0;
 	uint64_t gap = 0, overlap = 0;
 	int audioOffset = 0, pcmFrames = 0;
 	std::array<int16_t, chunkFrames * 2> pcm{};
