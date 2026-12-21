@@ -36,6 +36,7 @@ THE SOFTWARE.
 #include "GFXDeviceManager.h"
 #include "renderer/backend/gfx/DeviceGFX.h"
 
+#include <algorithm>
 #include <stdlib.h>
 #include <android/log.h>
 
@@ -154,6 +155,10 @@ Size RenderViewImpl::getNativeSurfaceSize() const
 Rect RenderViewImpl::getSafeAreaRect() const
 {
     Rect safeAreaRect       = RenderView::getSafeAreaRect();
+    if (_screenSize.width <= 0 || _screenSize.height <= 0 || _scaleX <= 0 || _scaleY <= 0 ||
+        safeAreaRect.size.width <= 0 || safeAreaRect.size.height <= 0)
+        return safeAreaRect;
+
     float deviceAspectRatio = 0;
     if (safeAreaRect.size.height > safeAreaRect.size.width)
     {
@@ -206,11 +211,6 @@ Rect RenderViewImpl::getSafeAreaRect() const
         // cornerRadii is only available in API31+ (Android 12+)
         if (cornerRadii.size() >= 4)
         {
-            float radiiBottom = cornerRadii[0] / _scaleY;
-            float radiiLeft   = cornerRadii[1] / _scaleX;
-            float radiiRight  = cornerRadii[2] / _scaleX;
-            float radiiTop    = cornerRadii[3] / _scaleY;
-
             if (safeAreaRect.size.width < safeAreaRect.size.height)
             {
                 if (hasSoftKeys)
@@ -220,14 +220,14 @@ Rect RenderViewImpl::getSafeAreaRect() const
                 }
 
                 // portrait
-                insetTop = radiiTop;
-                insetBottom = radiiBottom;
+                insetTop = isCutoutEnabled ? cornerRadii[3] : 0;
+                insetBottom = isCutoutEnabled ? cornerRadii[0] : 0;
             }
             else
             {
                 // landscape
-                insetLeft = radiiLeft;
-                insetRight = radiiRight;
+                insetLeft = isCutoutEnabled ? cornerRadii[1] : 0;
+                insetRight = isCutoutEnabled ? cornerRadii[2] : 0;
             }
         }
         else
@@ -263,31 +263,22 @@ Rect RenderViewImpl::getSafeAreaRect() const
         }
     }
 
-    if (isCutoutEnabled)
+    // WindowInsets describe actual occlusion even when the window uses the default cutout mode.
+    // Convert the unobscured surface bounds to design units before intersecting with the visible
+    // rect. A letterbox or an existing margin may already cover some or all of an inset.
+    const auto safeInsets = JniHelper::callStaticIntArrayMethod("org/cocos/lib/CocosEngine", "getSafeInsets");
+    if (safeInsets.size() >= 4)
     {
-        // screen with enabled cutout area (ex. Google Pixel 3 XL, Huawei P20, Asus ZenFone 5, etc)
-        const ccstd::pod_vector<int32_t> safeInsets =
-                JniHelper::callStaticIntArrayMethod("org/cocos/lib/CocosEngine", "getSafeInsets");
+        const float left   = (std::max<float>(safeInsets[1], insetLeft) - _viewPortRect.origin.x) / _scaleX;
+        const float bottom = (std::max<float>(safeInsets[0], insetBottom) - _viewPortRect.origin.y) / _scaleY;
+        const float right  = (_screenSize.width - std::max<float>(safeInsets[2], insetRight) - _viewPortRect.origin.x) / _scaleX;
+        const float top    = (_screenSize.height - std::max<float>(safeInsets[3], insetTop) - _viewPortRect.origin.y) / _scaleY;
 
-        if (safeInsets.size() >= 4)
-        {
-            float safeInsetBottom = safeInsets[0] / _scaleY;
-            float safeInsetLeft   = safeInsets[1] / _scaleX;
-            float safeInsetRight  = safeInsets[2] / _scaleX;
-            float safeInsetTop    = safeInsets[3] / _scaleY;
-
-            // fit safe area rect with safe insets
-            auto maxInsetBottom = std::max(safeInsetBottom, insetBottom);
-            safeAreaRect.origin.y += maxInsetBottom;
-            safeAreaRect.size.height -= maxInsetBottom;
-
-            auto maxInsetLeft = std::max(safeInsetLeft, insetLeft);
-            safeAreaRect.origin.x += maxInsetLeft;
-            safeAreaRect.size.width -= maxInsetLeft;
-
-            safeAreaRect.size.width -= std::max(safeInsetRight, insetRight);
-            safeAreaRect.size.height -= std::max(safeInsetTop, insetTop);
-        }
+        const float x = std::max(safeAreaRect.getMinX(), left);
+        const float y = std::max(safeAreaRect.getMinY(), bottom);
+        const float w = std::max(0.f, std::min(safeAreaRect.getMaxX(), right) - x);
+        const float h = std::max(0.f, std::min(safeAreaRect.getMaxY(), top) - y);
+        safeAreaRect.setRect(x, y, w, h);
     }
 
     return safeAreaRect;
