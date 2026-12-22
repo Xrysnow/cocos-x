@@ -121,7 +121,6 @@ OutputRouter::OutputRouter(DeviceRegistry& registry, ReportQueue& queue, Gamepad
 
 void OutputRouter::publishBodyRoutes()
 {
-    std::map<DeviceId,EndpointKey> current;
     std::erase_if(_unconfirmedBody,[&](auto id){return !_registry.find(id);});
     std::erase_if(_retiredBody,[&](auto id){
         if(_registry.find(id))return false;
@@ -134,26 +133,41 @@ void OutputRouter::publishBodyRoutes()
         if(paired!=_hapticRoutes.end() && device.endpoints.contains(paired->second.hid) &&
            device.endpoints.at(paired->second.hid).descriptor.capabilities.features.test(static_cast<unsigned>(Feature::BodyRumble)))
             key=paired->second.hid;
-        if(key && !_unconfirmedBody.contains(id) && device.endpoints.at(*key).descriptor.capabilities.mobileHaptics){
-            if(_bodyRoutes.contains(id) && _bodyRoutes.at(id)==*key)current.emplace(id,*key);
-            else if(auto mobile=_backend->mobileOutput(*key)){
-                _control.publishMobile(std::move(mobile),id,*key);current.emplace(id,*key);_retiredBody.erase(id);
+        if (key && !_unconfirmedBody.contains(id)) {
+            const auto& caps = device.endpoints.at(*key).descriptor.capabilities;
+            const auto previous = _bodyRoutes.find(id);
+            const bool unchanged = previous != _bodyRoutes.end() && previous->second == *key;
+            if (caps.mobileHaptics) {
+                if (unchanged)
+                    continue;
+                if (auto mobile = _backend->mobileOutput(*key)) {
+                    _control.publishMobile(std::move(mobile), id, *key);
+                    _bodyRoutes.insert_or_assign(id, *key);
+                    _retiredBody.erase(id);
+                    continue;
+                }
+            } else if (caps.acknowledgedBodyStop) {
+                if (!unchanged) {
+                    _control.publishGamepad(id, *key);
+                    _bodyRoutes.insert_or_assign(id, *key);
+                    _retiredBody.erase(id);
+                }
+                _control.pairPcm(id, paired != _hapticRoutes.end() && paired->second.hid == *key
+                                         ? std::optional{paired->second.endpoint} : std::nullopt);
+                continue;
             }
-        } else if(key && !_unconfirmedBody.contains(id) && device.endpoints.at(*key).descriptor.capabilities.acknowledgedBodyStop) {
-            current.emplace(id,*key);
-            _retiredBody.erase(id);
-            if(!_bodyRoutes.contains(id) || _bodyRoutes.at(id)!=*key)
-                _control.publishGamepad(id,*key);
-            _control.pairPcm(id, paired != _hapticRoutes.end() && paired->second.hid == *key
-                                     ? std::optional{paired->second.endpoint} : std::nullopt);
+        }
+        if (_bodyRoutes.erase(id)) {
+            _control.removeGamepad(id, false);
+            _retiredBody.insert(id);
         }
     }
-    for(auto& [id,key]:_bodyRoutes)if(!current.contains(id)){
-        bool disconnected=_registry.find(id)==nullptr;
-        _control.removeGamepad(id,disconnected);
-        if(!disconnected)_retiredBody.insert(id);
-    }
-    _bodyRoutes.swap(current);
+    std::erase_if(_bodyRoutes, [&](const auto& route) {
+        if (_registry.find(route.first))
+            return false;
+        _control.removeGamepad(route.first, true);
+        return true;
+    });
 }
 
 Result<CommandId> OutputRouter::submit(DeviceId id, const OutputCommand& command)

@@ -306,13 +306,17 @@ bool OutputRouter::refreshHaptics()
         return false;
     _nextPairScan = now + 250'000'000;
 
-    std::map<DeviceId, HapticRoute> routes;
     const auto& devices = _registry.devices();
-    if (std::ranges::any_of(devices, [](const auto& entry) {
+    const bool hasIdentity = std::ranges::any_of(devices, [](const auto& entry) {
         return std::ranges::any_of(entry.second.endpoints, [](const auto& endpoint) {
             return hasAudioIdentity(endpoint.second);
         });
-    }))
+    });
+    if (!hasIdentity && _hapticRoutes.empty())
+        return false;
+
+    std::map<DeviceId, HapticRoute> routes;
+    if (hasIdentity)
     {
         const auto outputs = audio::detail::enumOutputIdentities();
         if (outputs)

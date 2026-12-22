@@ -91,8 +91,7 @@ void ReportQueue::attached(EndpointKey key, EndpointDescriptor descriptor, RawBa
 
 void ReportQueue::report(EndpointKey key, const ReportView& view)
 {
-    Report report{key, ReportPayload<RawChange, 8>(view.changes), ReportPayload<Contact, 2>(view.contacts),
-        ReportPayload<Motion, 2>(view.motion), view.power, view.cursor};
+    Report report(key, view);
     std::lock_guard lock(_mutex);
     const auto route = _endpoints.find(key);
     if (_closed || _topologyLoss || route == _endpoints.end())

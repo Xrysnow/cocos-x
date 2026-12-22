@@ -42,10 +42,16 @@ private:
 };
 
 struct Report {
+    Report(EndpointKey endpoint, const ReportView& view)
+        : key(endpoint), changes(view.changes), contacts(view.contacts), motion(view.motion),
+          power(view.power), cursor(view.cursor) {}
+
     EndpointKey key;
-    ReportPayload<RawChange, 8> changes;
+    // Keep simultaneous controls and three gyro/accelerometer pairs inline.
+    // Larger reports still own a full copy in extended storage.
+    ReportPayload<RawChange, 16> changes;
     ReportPayload<Contact, 2> contacts;
-    ReportPayload<Motion, 2> motion;
+    ReportPayload<Motion, 6> motion;
     std::optional<Power> power;
     std::uint64_t cursor;
 };
