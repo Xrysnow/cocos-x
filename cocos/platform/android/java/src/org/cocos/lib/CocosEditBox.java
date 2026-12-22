@@ -34,6 +34,7 @@ import android.text.InputType;
 import android.text.method.PasswordTransformationMethod;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.InputDevice;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -283,6 +284,40 @@ public class CocosEditBox extends EditText {
         }
 
         this.setInputType(this.mInputModeConstraints | this.mInputFlagConstraints);
+    }
+
+    // An IME can keep a hardware keystroke in its candidate window without
+    // putting a composing span in the proxy EditText.
+    private boolean mPendingImeKey;
+
+    @Override
+    protected void onTextChanged(CharSequence text, int start, int before, int count) {
+        mPendingImeKey = false;
+        super.onTextChanged(text, start, before, count);
+    }
+
+    @Override
+    public boolean onKeyPreIme(int keyCode, KeyEvent event) {
+        if (event.getDeviceId() <= 0 || !event.isFromSource(InputDevice.SOURCE_KEYBOARD)
+                || !event.hasNoModifiers() || event.getAction() == KeyEvent.ACTION_MULTIPLE)
+            return super.onKeyPreIme(keyCode, event);
+
+        CocosRenderSurfaceView view = CocosRenderSurfaceView.getInstance();
+        if (view == null || !view.isIMEEditor(this))
+            return super.onKeyPreIme(keyCode, event);
+
+        if (event.getAction() == KeyEvent.ACTION_DOWN && event.isPrintingKey())
+            mPendingImeKey = true;
+
+        // Some IMEs swallow Left at offset zero. Only handle horizontal
+        // navigation here when the engine owns the committed text.
+        if ((keyCode == KeyEvent.KEYCODE_DPAD_LEFT || keyCode == KeyEvent.KEYCODE_DPAD_RIGHT)
+                && !mPendingImeKey && length() == 0) {
+            InputDevice keyboard = event.getDevice();
+            if (keyboard != null && keyboard.getKeyboardType() == InputDevice.KEYBOARD_TYPE_ALPHABETIC
+                    && view.handleTextInputKey(event)) return true;
+        }
+        return super.onKeyPreIme(keyCode, event);
     }
 
     @Override
