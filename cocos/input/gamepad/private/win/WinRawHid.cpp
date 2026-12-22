@@ -862,7 +862,9 @@ bool initialize(Device& device, std::uint16_t vendor, std::uint16_t product, std
     return true;
 }
 
-std::optional<Device> openDevice(HANDLE handle, bool xboxOwnedByWgi)
+using DirectInterfaces = std::map<std::wstring, std::unique_ptr<DirectHidDevice>>;
+
+std::optional<Device> openDevice(HANDLE handle, bool xboxOwnedByWgi, const DirectInterfaces& interfaces)
 {
     RID_DEVICE_INFO info{};
     info.cbSize = sizeof(info);
@@ -876,6 +878,15 @@ std::optional<Device> openDevice(HANDLE handle, bool xboxOwnedByWgi)
     device.path = normalizeHidPath(path);
     if (device.path.empty() || isXInputMirror(device.path))
         return {};
+    if (const auto old = interfaces.find(device.path); old != interfaces.end())
+    {
+        // Raw Input can list a ViGEm DS4 after PnP has already published its USB
+        // reports. Keep the open reader and its endpoint until read failure or removal.
+        const auto& active = *old->second;
+        if (active.nintendo || active.xbox ||
+            (active.sony && !active.sony->bluetooth() && active.descriptor.controllerType == GamepadType::DualShock4))
+            return {};
+    }
     size = 0;
     if (GetRawInputDeviceInfoW(handle, RIDI_PREPARSEDDATA, nullptr, &size) == errorSize || size == 0)
         return {};
@@ -955,7 +966,9 @@ std::optional<HidPaths> hidInterfaces()
     return {};
 }
 
-std::optional<std::vector<RAWINPUTDEVICELIST>> rawDevices()
+} // namespace
+
+WinRawHid::Inventory WinRawHid::rawDevices()
 {
     for (unsigned attempt = 0; attempt < 3; ++attempt)
     {
@@ -976,6 +989,8 @@ std::optional<std::vector<RAWINPUTDEVICELIST>> rawDevices()
     }
     return {};
 }
+
+namespace {
 
 std::optional<std::vector<RAWINPUTDEVICE>> registeredDevices()
 {
@@ -1045,8 +1060,7 @@ struct WinRawHid::Impl {
             sink.detached(device.key);
     }
 
-    auto removeInterface(std::map<std::wstring, std::unique_ptr<DirectHidDevice>>::iterator device,
-                         bool keepPath = false)
+    auto removeInterface(DirectInterfaces::iterator device, bool keepPath = false)
     {
         detach(*device->second, keepPath);
         paths.erase(device->first);
@@ -1059,18 +1073,11 @@ struct WinRawHid::Impl {
             return &existing->second;
         if (ignored.contains(handle))
             return nullptr;
-        auto device = openDevice(handle, xboxOwnedByWgi);
+        auto device = openDevice(handle, xboxOwnedByWgi, interfaces);
         if (device)
         {
             if (const auto old = interfaces.find(device->path); old != interfaces.end())
-            {
-                if (old->second->nintendo || old->second->xbox)
-                {
-                    ignored.insert(handle);
-                    return nullptr;
-                }
                 removeInterface(old, true);
-            }
             const auto& descriptor = device->descriptor;
             // Use direct overlapped reads for reply reports outside the standard HID controls.
             const auto vendor = descriptor.vendor.value_or(0), product = descriptor.product.value_or(0);
@@ -1128,7 +1135,7 @@ struct WinRawHid::Impl {
     HWND window = nullptr;
     std::uint64_t nextEndpoint = 0;
     std::map<HANDLE, Device> devices;
-    std::map<std::wstring, std::unique_ptr<DirectHidDevice>> interfaces;
+    DirectInterfaces interfaces;
     std::set<HANDLE> ignored;
     HidPaths paths;
     std::vector<std::uint64_t> input;
@@ -1172,9 +1179,9 @@ bool WinRawHid::start(HWND window)
     return true;
 }
 
-void WinRawHid::refresh()
+void WinRawHid::refresh(const Inventory& list)
 {
-    if (const auto list = rawDevices())
+    if (list)
     {
         std::set<HANDLE> present;
         for (const auto& device : *list)

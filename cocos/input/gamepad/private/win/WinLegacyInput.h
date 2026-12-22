@@ -50,7 +50,10 @@ public:
     ~WinRawHid();
 
     bool start(HWND window);
-    void refresh();
+    using Inventory = std::optional<std::vector<RAWINPUTDEVICELIST>>;
+    static Inventory rawDevices();
+    // Reconcile an inventory snapshot. If Raw Input is unavailable, scan the HID interfaces alone.
+    void refresh(const Inventory& list = rawDevices());
     void read(HRAWINPUT input);
     void pollReports();
     void remove(HANDLE handle);
