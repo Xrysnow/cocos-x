@@ -16,7 +16,7 @@ LUA_TO_LUA_STRUCT(cc::input::DeviceChange, kind, revision)
 LUA_TO_LUA_STRUCT(cc::input::ButtonEdge, button, down)
 LUA_TO_LUA_STRUCT(cc::input::AxisChange, axis, value)
 LUA_TO_LUA_STRUCT(cc::input::RawChange, kind, index, value)
-LUA_TO_LUA_STRUCT(cc::input::InputGap, cause, lostCount)
+LUA_TO_LUA_STRUCT(cc::input::InputGap, cause, lostCount, sensor)
 LUA_TO_LUA_STRUCT(cc::input::OutputDone, command, status, error)
 LUA_TO_LUA_STRUCT(cc::input::DeviceInfo, id, name, mappingGuid, layout, mappingName,
                   vendor, product, version, serial, controllerType)

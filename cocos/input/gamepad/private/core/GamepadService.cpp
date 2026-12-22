@@ -240,14 +240,16 @@ Result<Subscription> GamepadService::subscribeSensor(DeviceId id, Sensor type, u
     const auto endpoint = _impl->registry.owner(*device, type);
     if (!endpoint || !_impl->backend)
         return {{}, Error::Unsupported};
-    auto& depths = device->sensorDepths[static_cast<unsigned>(type)];
+    auto& stream = device->sensors[static_cast<unsigned>(type)];
+    stream.slots.reserve(depth);
+    auto& depths = stream.depths;
     Subscription lease([this, lifetime = std::weak_ptr(_impl->lifetime), id, type, depth,
                         subscribedEndpoint = *endpoint]() noexcept {
         if (lifetime.expired())
             return;
         if (auto* current = _impl->registry.find(id))
         {
-            auto& subscriptions = current->sensorDepths[static_cast<unsigned>(type)];
+            auto& subscriptions = current->sensors[static_cast<unsigned>(type)].depths;
             if (const auto entry = subscriptions.find(depth); entry != subscriptions.end())
             {
                 subscriptions.erase(entry);

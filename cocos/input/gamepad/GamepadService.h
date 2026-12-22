@@ -81,7 +81,8 @@ public:
     /** Release this controller's logical player slot. */
     Error clearPlayer(DeviceId id);
     /** Subscribe to samples of the given sensor. Keep the lease while reading motion events.
-     * @param depth Requested sample buffer depth, from 1 to 4096.
+     * @param depth Samples per published frame, from 1 to 4096. The largest active depth for
+     * this device and sensor wins. Older samples are replaced by one SensorOverflow gap.
      */
     Result<Subscription> subscribeSensor(DeviceId id, Sensor type, unsigned depth);
     /** Subscribe to raw button, axis and hat change events until the lease closes. */

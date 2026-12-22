@@ -29,6 +29,7 @@ private:
     void apply(TopologySnapshot&);
 
     void emit(DeviceId, Reason, Payload);
+    void emitMotion(Device&, const Motion&);
     void deviceChange(Device&, Change, Reason);
     void refreshMapping(Device&, Reason, bool force = false);
     void evaluate(Device&, Reason, bool baseline = false, bool suppressHeld = false,
@@ -46,6 +47,7 @@ private:
     FrameData _frame;
     std::shared_ptr<std::uint64_t> _epoch = std::make_shared<std::uint64_t>(0);
     std::vector<GamepadEvent> _events;
+    bool _reordered = false;
     const Record* _record = nullptr;
     std::uint32_t _subIndex = 0;
     bool _active = true;

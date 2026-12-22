@@ -46,6 +46,13 @@ void FrameBuilder::publish(std::uint64_t cutoff)
 {
     ++*_epoch;
     _frame._cutoffNs = cutoff;
+    if (_reordered)
+    {
+        std::ranges::sort(_events, {}, [](const GamepadEvent& event) {
+            return std::pair{event.reportSeq, event.subIndex};
+        });
+        _reordered = false;
+    }
     _frame._events.swap(_events);
     _events.clear();
     _frame._devices.clear();
@@ -72,6 +79,12 @@ void FrameBuilder::publish(std::uint64_t cutoff)
         pad._rawAxes = device.raw.axes;
         pad._contacts = device.view._contacts;
         pad._motion = device.view._motion;
+        for (auto& stream : device.sensors)
+        {
+            stream.slots.clear();
+            stream.oldest = 0;
+            stream.gap.reset();
+        }
         pad._power = device.view._power;
         pad._link = device.view._link;
         pad._player = device.view._player;
@@ -277,6 +290,43 @@ void FrameBuilder::apply(Report& report)
         refreshAuxiliary(*device, report);
 }
 
+void FrameBuilder::emitMotion(Device& device, const Motion& motion)
+{
+    const auto index = static_cast<unsigned>(motion.sensor);
+    auto& stream = device.sensors[index];
+    if (stream.depths.empty())
+        return;
+
+    device.view._motion[index] = motion;
+    // Snapshot the depth on the first sample, even when maintenance drains while paused.
+    if (stream.slots.empty())
+        stream.limit = *stream.depths.rbegin();
+    emit(device.view._info.id, Reason::Physical, motion);
+    if (stream.slots.size() < stream.limit)
+    {
+        stream.slots.push_back(_events.size() - 1);
+        return;
+    }
+
+    auto& slot = stream.slots[stream.oldest];
+    if (!stream.gap)
+    {
+        // Keep the gap at the first lost sample. Do not run whole-device resynchronization.
+        stream.gap = slot;
+        _events[slot].reason = Reason::Resync;
+        _events[slot].payload = InputGap{GapCause::SensorOverflow, 1u, motion.sensor};
+        slot = _events.size() - 1;
+    }
+    else
+    {
+        ++*std::get<InputGap>(_events[*stream.gap].payload).lostCount;
+        _events[slot] = std::move(_events.back());
+        _events.pop_back();
+        _reordered = true;
+    }
+    stream.oldest = (stream.oldest + 1) % stream.limit;
+}
+
 void FrameBuilder::refreshAuxiliary(Device& device, Report& report)
 {
     auto& view = device.view;
@@ -307,15 +357,9 @@ void FrameBuilder::refreshAuxiliary(Device& device, Report& report)
             emit(view._info.id, Reason::Physical, contact);
         }
     }
-    for (auto motion : report.motion)
-    {
-        if (_registry.owner(device, motion.sensor) == report.key &&
-            !device.sensorDepths[static_cast<unsigned>(motion.sensor)].empty())
-        {
-            view._motion[static_cast<unsigned>(motion.sensor)] = motion;
-            emit(view._info.id, Reason::Physical, motion);
-        }
-    }
+    for (const auto& motion : report.motion)
+        if (_registry.owner(device, motion.sensor) == report.key)
+            emitMotion(device, motion);
     if (report.key == device.primary && report.power)
     {
         const auto& power = *report.power;

@@ -17,6 +17,15 @@ struct Endpoint {
     bool focusBaseline = false;
 };
 
+struct SensorStream {
+    std::multiset<unsigned> depths;
+    // Indices into the pending frame. Several queue drains may precede one publication.
+    std::vector<std::size_t> slots;
+    std::size_t limit = 0;
+    std::size_t oldest = 0;
+    std::optional<std::size_t> gap;
+};
+
 struct Device {
     PadState view;
     EndpointKey primary;
@@ -30,7 +39,7 @@ struct Device {
     std::bitset<ButtonCount> suppressedButtons;
     LogicalState logical;
     unsigned rawWatchers = 0;
-    std::array<std::multiset<unsigned>, SensorCount> sensorDepths;
+    std::array<SensorStream, SensorCount> sensors;
 };
 
 class DeviceRegistry {

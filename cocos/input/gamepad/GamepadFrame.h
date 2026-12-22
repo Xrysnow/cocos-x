@@ -36,7 +36,11 @@ struct DeviceChange { Change kind; std::uint32_t revision; };
 /** Reason input samples or reports could not be delivered continuously. */
 enum class GapCause { QueueOverflow, DriverOverflow, SensorOverflow, ClockReset };
 /** Discontinuity with an optional count of lost reports or samples. */
-struct InputGap { GapCause cause; std::optional<unsigned> lostCount; };
+struct InputGap {
+    GapCause cause;
+    std::optional<unsigned> lostCount;
+    std::optional<Sensor> sensor{}; ///< Only the indicated stream lost samples on SensorOverflow.
+};
 
 /** Type-specific data for the event's EventKind. */
 using Payload = std::variant<DeviceChange, ButtonEdge, AxisChange, RawChange,
