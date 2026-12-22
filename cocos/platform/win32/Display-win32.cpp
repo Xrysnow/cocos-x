@@ -44,6 +44,13 @@ void targetMode(const wchar_t* source, DisplayInfo& info)
         name.header = {DISPLAYCONFIG_DEVICE_INFO_GET_SOURCE_NAME, sizeof(name), src.adapterId, src.id};
         if (DisplayConfigGetDeviceInfo(&name.header) || _wcsicmp(source, name.viewGdiDeviceName)) continue;
         if (target) return; // Multiple targets mirror this logical source.
+        // A failed name lookup on another path must not hide a clone.
+        // Source IDs are local to the adapter, so compare both identifiers.
+        for (UINT32 j = 0; j < paths; ++j) {
+            const auto& other = path[j].sourceInfo;
+            if (j != i && other.id == src.id && other.adapterId.LowPart == src.adapterId.LowPart &&
+                other.adapterId.HighPart == src.adapterId.HighPart) return;
+        }
         target = &path[i].targetInfo;
     }
     if (!target) return;
