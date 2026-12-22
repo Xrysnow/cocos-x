@@ -29,11 +29,6 @@ final class CocosSystemNetwork {
 
     private CocosSystemNetwork() {}
 
-    private static Network defaultNetwork(ConnectivityManager manager) {
-        Network bound = manager.getBoundNetworkForProcess();
-        return bound != null ? bound : manager.getActiveNetwork();
-    }
-
     private static String primaryType(NetworkCapabilities caps, boolean vpn) {
         String result = null;
         for (int i = 0; i < TRANSPORTS.length; i++) {
@@ -148,7 +143,8 @@ final class CocosSystemNetwork {
             return new String[] { "", "unsupported" };
         }
         try {
-            Network active = defaultNetwork(manager);
+            Network binding = manager.getBoundNetworkForProcess();
+            Network active = binding != null ? binding : manager.getActiveNetwork();
             if (active == null) {
                 return new String[] {
                     "primaryType", "none", "cellularGeneration:", "notApplicable",
@@ -162,14 +158,19 @@ final class CocosSystemNetwork {
             boolean vpn = caps.hasTransport(NetworkCapabilities.TRANSPORT_VPN);
             boolean notVpn = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN);
             String primary = primaryType(caps, vpn);
-            boolean unmetered = caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
-                    || (Build.VERSION.SDK_INT >= 30 && caps.hasCapability(
-                            NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED));
-            boolean bound = manager.getBoundNetworkForProcess() != null;
+            // A Wi-Fi policy override can change the default network's metering
+            // without changing NOT_METERED. That policy query is not scoped to
+            // an explicit process binding, so use the bound network's own caps.
+            boolean temporary = Build.VERSION.SDK_INT >= 30 && caps.hasCapability(
+                    NetworkCapabilities.NET_CAPABILITY_TEMPORARILY_NOT_METERED);
+            boolean unmetered = temporary || (binding != null
+                    ? caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_METERED)
+                    : !manager.isActiveNetworkMetered());
             Cellular cellular = "cellular".equals(primary)
-                    ? cellular(context, caps, vpn || bound)
+                    ? cellular(context, caps, vpn || binding != null)
                     : new Cellular(null, primary == null ? "unknown" : "notApplicable");
-            if (!Objects.equals(active, defaultNetwork(manager))) {
+            if (!Objects.equals(binding, manager.getBoundNetworkForProcess())
+                    || (binding == null && !Objects.equals(active, manager.getActiveNetwork()))) {
                 return new String[] { "", "pending" };
             }
             return new String[] {
