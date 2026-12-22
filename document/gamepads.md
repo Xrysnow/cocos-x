@@ -86,6 +86,12 @@ The Windows and Linux USB backends expose `bodyHaptics` when the matching contro
 | Switch Pro Controller and first-generation Joy-Con | Nintendo HID on Windows and Linux over supported USB and Bluetooth interfaces. | Full reports provide battery and motion. The driver sends body rumble with independent low and high frequency components and sets player LEDs where supported. Left and right Joy-Con are separate devices. The driver targets the first-generation Pro Controller and Joy-Con. On Linux, the dedicated path takes over after valid input, otherwise evdev remains available. On Windows, a device that cannot open the dedicated path can still use the generic HID stack. |
 | Platform-managed controllers on Apple | GameController and Core Haptics. | Supported profiles can supply battery, motion, touch, paddles, RGB, body haptics and DualSense adaptive triggers. RGB, battery and haptics use APIs introduced in macOS 11 and iOS 14. DualSense adaptive triggers require macOS 11.3 or iOS 14.5. The native profile decides which features are exposed. |
 
+### Sony touchpads on Apple platforms
+
+On GameController profiles that report finger positions as two axes, a zero reading can indicate either a release or a swipe through the center. If the previous position was within a radius of 0.025 around the center in normalized coordinates, the backend waits 12 ms for a sample on the opposite side within the same radius. A match continues the gesture with `Move`. Otherwise the backend emits `Up` at the last position, followed by `Down` if a new position arrived. A release farther from the center is immediate.
+
+These thresholds are provisional. A pause at the exact center can end a gesture, and a quick lift and retouch across the center can look like one swipe. The touchpad click is independent.
+
 ### Enable Windows.Gaming.Input
 
 Connect the Xbox controller before launching the application. Save the [WGI preference](configuration.md) once on Windows. To affect this session, save it before the gamepad service first runs, including maintenance while paused.

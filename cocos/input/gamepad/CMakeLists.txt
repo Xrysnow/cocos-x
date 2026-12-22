@@ -67,7 +67,9 @@ elseif(APPLE)
     enable_language(OBJCXX)
     find_library(COCOS_GAMEPAD_GC GameController REQUIRED)
     find_library(COCOS_GAMEPAD_HAPTICS CoreHaptics REQUIRED)
-    list(APPEND COCOS_GAMEPAD_SRC input/gamepad/private/apple/AppleGamepadBackend.mm)
+    list(APPEND COCOS_GAMEPAD_SRC
+        input/gamepad/private/apple/AppleGamepadBackend.mm
+        input/gamepad/private/apple/AppleTouch.h)
     set(COCOS_GAMEPAD_PLATFORM_LIBS "${COCOS_GAMEPAD_GC}" "${COCOS_GAMEPAD_HAPTICS}")
     if(CMAKE_SYSTEM_NAME STREQUAL "Darwin" AND NOT IOS)
         find_library(COCOS_GAMEPAD_IOKIT IOKit REQUIRED)

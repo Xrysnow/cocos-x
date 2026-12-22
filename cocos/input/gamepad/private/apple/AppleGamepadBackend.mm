@@ -1,4 +1,5 @@
 #include "../PlatformGamepadBackend.h"
+#include "AppleTouch.h"
 #include "haptics/private/AppleHapticDriver.h"
 
 #import <Foundation/Foundation.h>
@@ -174,7 +175,7 @@ struct Device {
     std::array<NSString*, ButtonCount> extraButtonNames{};
     std::array<GCControllerDirectionPad*, 2> touchpads{};
     std::array<GCControllerDirectionPadValueChangedHandler, 2> originalTouchHandlers{};
-    std::array<std::optional<Contact>, 2> contacts{};
+    std::array<AppleTouch, 2> contacts{};
     GCControllerButtonValueChangedHandler originalTouchpadClickHandler = nil;
     bool usesLegacyTouchpadClick = false;
     std::array<CHHapticEngine*, 2> engines{};
@@ -941,28 +942,26 @@ struct State : std::enable_shared_from_this<State> {
         sink->report(device.key, {changes, {}, {}, {}, ++device.cursor, {}});
     }
 
+    void sendTouch(Device& device, const Contact& change)
+    {
+        sink->report(device.key, {{}, std::span(&change, 1), {}, {}, ++device.cursor, {}});
+    }
+
     void reportTouch(Device& device, unsigned finger, float x, float y)
     {
-        if (!active || !std::isfinite(x) || !std::isfinite(y)) return;
-        auto& previous = device.contacts[finger];
-        Contact change;
-        // GameController exposes direction-pad axes for the two finger slots.
-        // A released slot returns to neutral and has no separate touch flag.
-        if (x == 0 && y == 0)
-        {
-            if (!previous) return;
-            change = *previous;
-            change.phase = ContactPhase::Up;
-            previous.reset();
-        }
-        else
-        {
-            change = {0, finger, previous ? ContactPhase::Move : ContactPhase::Down,
-                (std::clamp(x, -1.f, 1.f) + 1.f) * .5f, (1.f - std::clamp(y, -1.f, 1.f)) * .5f, {}};
-            if (previous && previous->x == change.x && previous->y == change.y) return;
-            previous = change;
-        }
-        sink->report(device.key, {{}, std::span(&change, 1), {}, {}, ++device.cursor, {}});
+        if (!active) return;
+        const auto deadline = device.contacts[finger].update(finger, x, y, nowNs(),
+            [&](const Contact& change) { sendTouch(device, change); });
+        if (!deadline) return;
+
+        const auto weak = weak_from_this();
+        const auto key = device.key;
+        dispatch_after(dispatch_time(DISPATCH_TIME_NOW, AppleTouch::graceNs), queue, ^{
+            if (auto self = weak.lock(); self && self->sink && self->active)
+                if (auto* target = self->find(key))
+                    if (const auto up = target->contacts[finger].expire(deadline))
+                        self->sendTouch(*target, *up);
+        });
     }
 
     void refreshTouch(Device& device)
@@ -1126,6 +1125,7 @@ public:
                     device.activateSensors(active);
                     if (!active)
                     {
+                        device.contacts.fill({});
                         device.output(Stop{});
                         if (!device.hapticOutput)
                             device.stopRumble(true);
