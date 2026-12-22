@@ -1,5 +1,6 @@
 #include "../PlatformGamepadBackend.h"
 #include "EvdevGamepadLayout.h"
+#include "EvdevHidMirrors.h"
 #include "LinuxSonyHid.h"
 #include "LinuxSwitchHid.h"
 #include "LinuxXboxBluetooth.h"
@@ -57,11 +58,6 @@ std::filesystem::path inputNode(const std::string& path)
     std::error_code error;
     const auto file = std::filesystem::path(path).filename();
     return std::filesystem::canonical(std::filesystem::path("/sys/class/input") / file / "device", error);
-}
-
-bool sameHidDevice(const std::string& path, const std::string& parent)
-{
-    return inputNode(path).native().starts_with(parent + "/");
 }
 
 std::string nodeDriver(const std::filesystem::path& node)
@@ -953,19 +949,27 @@ private:
     auto removeHid(HidDevices::iterator node)
     {
         if (node->second->attached())
+        {
+            _mirrors.detach(node->second->association(), nowNs());
             _sink->detached(node->second->key());
+        }
         return _hid.erase(node);
     }
 
     void hideMirrors(const std::string& association)
     {
+        _mirrors.attach(association);
+        const auto hidden = [&](const std::string& path, const InputNodeIdentity& identity) {
+            const auto node = identity.hidParent.empty() ? inputNode(path) : identity.hidParent;
+            return _mirrors.hidden(node.native(), identity.file);
+        };
         for (auto it = _devices.begin(); it != _devices.end();)
-            if (sameHidDevice(it->first, association))
+            if (hidden(it->first, it->second.identity))
                 it = remove(it);
             else
                 ++it;
         for (auto it = _motion.begin(); it != _motion.end();)
-            if (sameHidDevice(it->first, association))
+            if (hidden(it->first, it->second.identity))
                 it = removeMotion(it);
             else
                 ++it;
@@ -1003,15 +1007,17 @@ private:
     void refresh(Monitor& monitor)
     {
         refreshHid(monitor);
-        const auto hidden = [&](const std::string& path) {
-            return std::ranges::any_of(_hid, [&](const auto& entry) {
-                return entry.second->attached() && sameHidDevice(path, entry.second->association());
+        _mirrors.expire(nowNs());
+        auto paths = monitor.list();
+        if (!_mirrors.empty())
+            std::erase_if(paths, [&](const auto& item) {
+                struct stat file{};
+                return ::stat(item.first.c_str(), &file) == 0 &&
+                    _mirrors.hidden(inputNode(item.first).native(), file);
             });
-        };
-        const auto paths = monitor.list();
         const auto present = [&](const std::string& path, const InputNodeIdentity& identity) {
             struct stat status{};
-            return paths.contains(path) && !hidden(path) && ::stat(path.c_str(), &status) == 0 && identity.sameFile(status);
+            return paths.contains(path) && ::stat(path.c_str(), &status) == 0 && identity.sameFile(status);
         };
         for (auto it = _devices.begin(); it != _devices.end();)
         {
@@ -1027,7 +1033,7 @@ private:
                 it = removeMotion(it);
         for (const auto& [path, input] : paths)
         {
-            if (_devices.contains(path) || _motion.contains(path) || hidden(path))
+            if (_devices.contains(path) || _motion.contains(path))
                 continue;
             if (input.probeMotion)
                 if (auto motion = MotionNode::open(path))
@@ -1142,7 +1148,8 @@ private:
         {
             std::array<epoll_event, 16> events{};
             const auto now = nowNs();
-            auto deadline = nextScan;
+            const auto scanAt = _mirrors.nextScan(nextScan);
+            auto deadline = scanAt;
             if (std::ranges::any_of(_hid, [](const auto& item) { return item.second->needsPolling(); }))
                 deadline = std::min(deadline, now + 4000000);
             for (const auto& [path, device] : _devices)
@@ -1160,7 +1167,7 @@ private:
             const auto count = epoll_wait(_epoll.get(), events.data(), static_cast<int>(events.size()), timeout);
             if (count < 0 && errno != EINTR)
                 break;
-            bool rescan = nowNs() >= nextScan;
+            bool rescan = nowNs() >= scanAt;
             for (int i = 0; i < count; ++i)
             {
                 const auto fd = events[i].data.fd;
@@ -1219,6 +1226,7 @@ private:
         _devices.clear();
         _motion.clear();
         _hid.clear();
+        _mirrors = {};
     }
 
     ReportSink* _sink = nullptr;
@@ -1228,6 +1236,7 @@ private:
     std::map<std::string, Device> _devices;
     std::map<std::string, MotionNode> _motion;
     HidDevices _hid;
+    EvdevHidMirrors _mirrors;
     std::vector<std::pair<EndpointKey, NativeCommand>> _commands;
     std::set<EndpointKey> _baselines;
     std::map<std::pair<EndpointKey, Sensor>, bool> _sensorRequests;

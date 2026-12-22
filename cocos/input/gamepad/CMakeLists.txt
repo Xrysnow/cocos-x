@@ -79,6 +79,7 @@ elseif(CMAKE_SYSTEM_NAME STREQUAL "Linux")
         input/gamepad/private/linux/EvdevGamepadBackend.cpp
         input/gamepad/private/linux/EvdevGamepadLayout.cpp
         input/gamepad/private/linux/EvdevGamepadLayout.h
+        input/gamepad/private/linux/EvdevHidMirrors.h
         input/gamepad/private/linux/LinuxHidGamepad.h
         input/gamepad/private/linux/LinuxSonyHid.h
         input/gamepad/private/linux/LinuxSonyHid.cpp
