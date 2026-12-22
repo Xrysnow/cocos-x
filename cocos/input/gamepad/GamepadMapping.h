@@ -28,6 +28,12 @@ struct Diagnostic {
     std::string message;
 };
 
+/** Source and unavailable bindings for the mapping selected in a published frame. */
+struct MappingDetails {
+    std::optional<MappingSource> source;
+    std::vector<Diagnostic> diagnostics;
+};
+
 /** Outcome and diagnostics for a single mapping. */
 struct MappingResult {
     MappingChange change = MappingChange::Error;

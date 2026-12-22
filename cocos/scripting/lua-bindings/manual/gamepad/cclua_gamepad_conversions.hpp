@@ -8,6 +8,7 @@ namespace lua {
 
 LUA_TO_LUA_STRUCT(cc::input::RawView, buttons, axes, hats)
 LUA_TO_LUA_STRUCT(cc::input::Diagnostic, line, column, code, message)
+LUA_TO_LUA_STRUCT(cc::input::MappingDetails, source, diagnostics)
 LUA_TO_LUA_STRUCT(cc::input::Contact, pad, finger, phase, x, y, pressure)
 LUA_TO_LUA_STRUCT(cc::input::Motion, sensor, xyz, deviceTimeNs)
 LUA_TO_LUA_STRUCT(cc::input::Power, state, percent, level)
@@ -29,9 +30,11 @@ template<> struct to_lua<const cc::input::DeviceInfo*> {
     static void F(lua_State* L, const cc::input::DeviceInfo* info)
     {
         if (!L) return;
-        if (info)
+        if (info) {
             native_to_luaval(L, *info);
-        else
+            if (info->mapping)
+                native_to_luaval_field(L, -1, "mapping", *info->mapping);
+        } else
             lua_pushnil(L);
     }
 };

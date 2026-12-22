@@ -5,6 +5,7 @@
 #include <array>
 #include <bitset>
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <span>
 #include <string>
@@ -71,6 +72,8 @@ struct Result {
     explicit operator bool() const noexcept { return value.has_value(); }
 };
 
+struct MappingDetails;
+
 /** Identity, connection metadata and selected mapping for one pad. */
 struct DeviceInfo {
     DeviceId id{};
@@ -83,6 +86,7 @@ struct DeviceInfo {
     std::optional<std::uint16_t> version;
     std::optional<std::string> serial;
     GamepadType controllerType = GamepadType::Unknown; // Reported by the primary input endpoint.
+    std::shared_ptr<const MappingDetails> mapping; ///< Shared across frames until the mapping changes.
 };
 
 /** Adaptive trigger modes supported on one side, with the vibration frequency range in hertz. */

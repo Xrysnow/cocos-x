@@ -84,7 +84,7 @@ bool sameDiagnostic(const Diagnostic& lhs, const Diagnostic& rhs)
 
 bool MappingSelection::operator==(const MappingSelection& other) const noexcept
 {
-    return plan == other.plan && name == other.name && status == other.status &&
+    return plan == other.plan && name == other.name && status == other.status && source == other.source &&
            exported == other.exported && std::ranges::equal(diagnostics, other.diagnostics, sameDiagnostic);
 }
 
@@ -335,13 +335,33 @@ LocalMappingResult MappingDatabase::local(const RawLayout& layout, std::string_v
 {
     if (SdlMappingParser::trim(fields).empty())
         return {{MappingChange::Unchanged, {}}, select(layout, name)};
+    constexpr std::string_view inherit = "inherit:1,";
+    const bool overlay = fields.starts_with(inherit);
+    if (overlay)
+        fields.remove_prefix(inherit.size());
     auto parsed = SdlMappingParser::parseFields(fields, env_);
     if (parsed.result.change != MappingChange::Added)
         return {std::move(parsed.result), {}};
+    MappingSelection base;
+    if (overlay)
+    {
+        // Preserve resolved raw indices and axis encodings, including non-exportable layouts.
+        base = select(layout, name);
+        if (parsed.record.face == FaceStyle::Unspecified)
+            parsed.record.face = base.plan.face();
+        std::bitset<ButtonCount + AxisCount> edited;
+        for (const auto& binding : parsed.record.bindings)
+            edited.set((binding.outputAxis ? ButtonCount : 0) + binding.outputIndex);
+        for (const auto& binding : base.plan.bindings())
+            if (!edited.test((binding.outputAxis ? ButtonCount : 0) + binding.outputIndex))
+                parsed.record.bindings.push_back(binding);
+    }
     auto selection = compile(layout, name, parsed.record, MappingSource::User, "Local", false);
     if (!selection.diagnostics.empty())
         parsed.result.change = MappingChange::Error;
     appendDiagnostics(parsed.result.diagnostics, selection.diagnostics);
+    if (overlay)
+        appendDiagnostics(selection.diagnostics, base.diagnostics);
     return {std::move(parsed.result), std::move(selection)};
 }
 

@@ -120,6 +120,7 @@ void FrameBuilder::refreshMapping(Device& device, Reason reason, bool force)
     view._caps._axes = device.mapping.plan.axes();
     view._mapped = view._caps._buttons.any() || view._caps._axes.any();
     view._info.mappingName = device.mapping.name;
+    view._info.mapping = std::make_shared<MappingDetails>(device.mapping.source, device.mapping.diagnostics);
     view._mappingStatus = device.mapping.status;
     for (unsigned button = 0; button < ButtonCount; ++button)
         view._labels[button] = device.mapping.plan.label(static_cast<Button>(button));

@@ -65,7 +65,9 @@ public:
     haptics::HapticService& getHaptics() const;
     /** Return a weak token that expires when the service is destroyed. */
     std::weak_ptr<const void> lifetimeToken() const noexcept;
-    /** Apply SDL-style binding fields to this connection. Pass the current inputLayout() so stale raw indices are rejected. */
+    /** Apply SDL-style binding fields to this connection. Pass the current inputLayout() so stale raw indices are rejected.
+     * Prefix fields with "inherit:1," to keep unedited outputs of the default mapping at installation time.
+     * Empty fields remove the local mapping. */
     MappingResult setLocalBindings(DeviceId id, std::string_view layoutId,
                                    std::string_view bindingFields);
     /** Import one SDL-format mapping line at the specified source priority. Inspect change and diagnostics. */
