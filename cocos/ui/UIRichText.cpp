@@ -253,10 +253,9 @@ cc::IntrusivePtr<RichElementCustomNode> RichElementCustomNode::create(int tag,
 
 bool RichElementCustomNode::init(int tag, const Color3B& color, uint8_t opacity, cc::Node* customNode)
 {
-    if (RichElement::init(tag, color, opacity))
+    if (customNode && RichElement::init(tag, color, opacity))
     {
-        _customNode = customNode;
-        _customNode->retain();
+        _customNode.reset(customNode);
         return true;
     }
     return false;
@@ -1107,6 +1106,61 @@ bool RichText::initWithXML(std::string_view origxml, const ValueMap& defaults, c
 
 void RichText::initRenderer() {}
 
+cc::IntrusivePtr<Widget> RichText::createCloneInstance()
+{
+    auto copy = RichText::create();
+    if (!copy)
+        return nullptr;
+    copy->_defaults      = _defaults;
+    copy->_handleOpenUrl = _handleOpenUrl;
+    for (auto* element : _richElements)
+    {
+        const auto tag     = element->_tag;
+        const auto color   = element->_color;
+        const auto opacity = element->_opacity;
+        switch (element->_type)
+        {
+        case RichElement::Type::TEXT:
+        {
+            auto* text = static_cast<RichElementText*>(element);
+            copy->pushBackElement(RichElementText::create(
+                tag, color, opacity, text->_text, text->_fontName, text->_fontSize, text->_flags, text->_url,
+                text->_outlineColor, text->_outlineSize, text->_shadowColor, text->_shadowOffset,
+                text->_shadowBlurRadius, text->_glowColor).get());
+            break;
+        }
+        case RichElement::Type::IMAGE:
+        {
+            auto* image = static_cast<RichElementImage*>(element);
+            auto item = RichElementImage::create(tag, color, opacity, image->_filePath, image->_url, image->_textureType);
+            item->setWidth(image->_width);
+            item->setHeight(image->_height);
+            item->setScaleX(image->_scaleX);
+            item->setScaleY(image->_scaleY);
+            copy->pushBackElement(item.get());
+            break;
+        }
+        case RichElement::Type::NEWLINE:
+            copy->pushBackElement(RichElementNewLine::create(tag, color, opacity).get());
+            break;
+        case RichElement::Type::CUSTOM:
+        {
+            // A node can only have one render parent. Arbitrary nodes have no clone contract.
+            auto* custom = static_cast<RichElementCustomNode*>(element);
+            auto* widget = dynamic_cast<Widget*>(custom->_customNode.get());
+            if (!widget)
+                return nullptr;
+            auto child = widget->clone();
+            if (!child)
+                return nullptr;
+            copy->pushBackElement(RichElementCustomNode::create(tag, color, opacity, child.get()).get());
+            break;
+        }
+        }
+    }
+    return copy;
+}
+
 void RichText::insertElement(RichElement* element, int index)
 {
     _richElements.insert(index, element);
@@ -1439,8 +1493,7 @@ void RichText::setDefaults(const ValueMap& defaults)
 
 ValueMap RichText::getDefaults() const
 {
-    ValueMap defaults;
-    return defaults;
+    return _defaults;
 }
 
 cc::Color3B RichText::color3BWithString(std::string_view color)
@@ -1660,7 +1713,7 @@ void RichText::formatText(bool force)
                 case RichElement::Type::CUSTOM:
                 {
                     RichElementCustomNode* elmtCustom = static_cast<RichElementCustomNode*>(element);
-                    handleCustomRenderer(elmtCustom->_customNode);
+                    handleCustomRenderer(elmtCustom->_customNode.get());
                     break;
                 }
                 case RichElement::Type::NEWLINE:

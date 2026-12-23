@@ -280,8 +280,8 @@ protected:
     friend class RichText;
     int _width;
     int _height;
-    float _scaleX;
-    float _scaleY;
+    float _scaleX = 1.0f;
+    float _scaleY = 1.0f;
     std::string _url; /*!< attributes of anchor tag */
 };
 
@@ -303,7 +303,7 @@ public:
      * @js NA
      * @lua NA
      */
-    virtual ~RichElementCustomNode() { CC_SAFE_RELEASE(_customNode); };
+    ~RichElementCustomNode() override = default;
 
     /**
      * @brief Initialize a RichElementCustomNode with various arguments.
@@ -328,7 +328,7 @@ public:
     static cc::IntrusivePtr<RichElementCustomNode> create(int tag, const Color3B& color, uint8_t opacity, Node* customNode);
 
 protected:
-    Node* _customNode;
+    cc::IntrusivePtr<Node> _customNode;
     friend class RichText;
 };
 
@@ -595,6 +595,7 @@ public:
                      const OpenUrlHandler& handleOpenUrl = nullptr);
 
 protected:
+    cc::IntrusivePtr<Widget> createCloneInstance() override;
     virtual void adaptRenderers() override;
 
     virtual void initRenderer() override;

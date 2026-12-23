@@ -124,8 +124,8 @@ bool EditBox::initWithSizeAndBackgroundSprite(const Vec2& size,
         }
         if (disabledSprite != nullptr)
         {
-            loadTexturePressed(disabledSprite->getResourceName(),
-                               disabledSprite->getResourceType() == 0 ? TextureResType::LOCAL : TextureResType::PLIST);
+            loadTextureDisabled(disabledSprite->getResourceName(),
+                                disabledSprite->getResourceType() == 0 ? TextureResType::LOCAL : TextureResType::PLIST);
         }
 
         this->setContentSize(size);
@@ -164,6 +164,31 @@ bool EditBox::initWithSizeAndTexture(const Vec2& size,
         return true;
     }
     return false;
+}
+
+cc::IntrusivePtr<Widget> EditBox::createCloneInstance()
+{
+    // The platform input, delegate and script notification slots belong to the original box.
+    auto copy = EditBox::create(getContentSize(), _normalFileName, _normalTexType);
+    if (!copy)
+        return nullptr;
+    copy->loadTexturePressed(_pressedFileName, _pressedTexType);
+    copy->loadTextureDisabled(_disabledFileName, _disabledTexType);
+    copy->setCapInsetsNormalRenderer(_capInsetsNormal);
+    copy->setCapInsetsPressedRenderer(_capInsetsPressed);
+    copy->setCapInsetsDisabledRenderer(_capInsetsDisabled);
+    copy->setInputMode(getInputMode());
+    copy->setInputFlag(getInputFlag());
+    copy->setReturnType(getReturnType());
+    copy->setTextHorizontalAlignment(getTextHorizontalAlignment());
+    copy->setFont(getFontName(), getFontSize());
+    copy->setFontColor(getFontColor());
+    copy->setPlaceholderFont(getPlaceholderFontName(), getPlaceholderFontSize());
+    copy->setPlaceholderFontColor(getPlaceholderFontColor());
+    copy->setMaxLength(getMaxLength());
+    copy->setPlaceHolder(getPlaceHolder());
+    copy->setText(getText());
+    return copy;
 }
 
 void EditBox::initRenderer()

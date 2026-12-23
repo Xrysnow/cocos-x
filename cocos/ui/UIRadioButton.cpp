@@ -25,6 +25,7 @@ THE SOFTWARE.
 
 #include "base/RefPtr.h"
 #include "ui/UIRadioButton.h"
+#include <unordered_map>
 
 NS_CC_BEGIN
 
@@ -32,6 +33,23 @@ namespace ui
 {
 
 IMPLEMENT_CLASS_GUI_INFO(RadioButton)
+
+namespace
+{
+// A group's members can live under nested layouts or outside its subtree.
+// Record actual clones instead of matching child indices (some children cannot be cloned).
+using RadioCopies = std::unordered_map<RadioButton*, cc::IntrusivePtr<RadioButton>>;
+struct GroupCloneScope
+{
+    inline static thread_local GroupCloneScope* current = nullptr;
+    GroupCloneScope* previous = current;
+    RadioButtonGroup* source;
+    RadioCopies& copies;
+
+    GroupCloneScope(RadioButtonGroup* group, RadioCopies& result) : source(group), copies(result) { current = this; }
+    ~GroupCloneScope() { current = previous; }
+};
+}  // namespace
 
 RadioButton::RadioButton() : _radioButtonEventCallback(nullptr), _group(nullptr) {}
 
@@ -128,6 +146,14 @@ void RadioButton::copySpecialProperties(Widget* widget)
         _radioButtonEventCallback = radioButton->_radioButtonEventCallback;
         // A standalone clone is not a member of the source button's group.
         _group                    = nullptr;
+        for (auto* scope = GroupCloneScope::current; scope; scope = scope->previous)
+        {
+            if (scope->source == radioButton->_group)
+            {
+                scope->copies[radioButton] = this;
+                break;
+            }
+        }
     }
 }
 
@@ -321,21 +347,31 @@ cc::IntrusivePtr<Widget> RadioButtonGroup::createCloneInstance()
     return RadioButtonGroup::create();
 }
 
-void RadioButtonGroup::copySpecialProperties(Widget* widget)
+void RadioButtonGroup::copyClonedWidgetChildren(Widget* model)
 {
-    RadioButtonGroup* radioButtonGroup = dynamic_cast<RadioButtonGroup*>(widget);
-    if (radioButtonGroup)
+    auto* source = static_cast<RadioButtonGroup*>(model);
+    RadioCopies copies;
     {
-        _radioButtonGroupEventCallback = radioButtonGroup->_radioButtonGroupEventCallback;
-        _selectedRadioButton           = radioButtonGroup->_selectedRadioButton;
-        _allowedNoSelection            = radioButtonGroup->_allowedNoSelection;
-
-        _radioButtons.clear();
-        for (const auto& radioButton : radioButtonGroup->_radioButtons)
-        {
-            _radioButtons.pushBack(radioButton);
-        }
+        GroupCloneScope scope(source, copies);
+        Widget::copyClonedWidgetChildren(model);
     }
+    _allowedNoSelection = source->_allowedNoSelection;
+    for (auto* original : source->_radioButtons)
+    {
+        auto& button = copies[original];
+        if (!button)
+        {
+            auto detached = original->clone();
+            button = dynamic_cast<RadioButton*>(detached.get());
+        }
+        if (!button)
+            continue;
+        button->_group = this;
+        _radioButtons.pushBack(button.get());
+        if (original == source->_selectedRadioButton)
+            _selectedRadioButton = button.get();
+    }
+    _radioButtonGroupEventCallback = source->_radioButtonGroupEventCallback;
 }
 
 void RadioButtonGroup::onChangedRadioButtonSelect(RadioButton* radioButton)

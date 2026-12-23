@@ -428,6 +428,11 @@ void TabControl::deactiveTabItem(TabItem* item)
     }
 }
 
+cc::IntrusivePtr<Widget> TabControl::createCloneInstance()
+{
+    return TabControl::create();
+}
+
 void TabControl::copySpecialProperties(Widget* model)
 {
     auto srcTab = dynamic_cast<TabControl*>(model);
@@ -438,6 +443,18 @@ void TabControl::copySpecialProperties(Widget* model)
         _headerHeight       = srcTab->_headerHeight;
         _headerDockPlace    = srcTab->_headerDockPlace;
         _currentHeaderZoom  = srcTab->_currentHeaderZoom;
+        _ignoreHeaderTextureSize = srcTab->_ignoreHeaderTextureSize;
+        // Tabs are protected children. Inserting the copies also rebinds each header to this control.
+        _containerSize = Vec2::ZERO;
+        for (auto* item : srcTab->_tabItems)
+        {
+            auto header = item->header->clone();
+            auto container = item->container->clone();
+            insertTab(static_cast<int>(_tabItems.size()), static_cast<TabHeader*>(header.get()),
+                      static_cast<Layout*>(container.get()));
+        }
+        setSelectTab(srcTab->getSelectedTabIndex());
+        // Restore the listener only after silent initialization of the selected tab.
         _tabChangedCallback = srcTab->_tabChangedCallback;
     }
 }
@@ -715,15 +732,22 @@ int TabHeader::getIndexInTabControl() const
     return _tabView->indexOfTabHeader(this);
 }
 
+cc::IntrusivePtr<Widget> TabHeader::createCloneInstance()
+{
+    return TabHeader::create();
+}
+
 void TabHeader::copySpecialProperties(Widget* model)
 {
     auto header = dynamic_cast<TabHeader*>(model);
     if (header != nullptr)
     {
         AbstractCheckButton::copySpecialProperties(model);
-        _fontType         = header->_fontType;
-        _tabLabelFontSize = header->_tabLabelFontSize;
-        _tabSelectedEvent = header->_tabSelectedEvent;
+        setTitleFontName(header->getTitleFontName());
+        setTitleFontSize(header->getTitleFontSize());
+        setTitleText(header->getTitleText());
+        setTitleColor(header->getTitleColor());
+        // _tabView and its callback are assigned only when inserted in a new control.
     }
 }
 

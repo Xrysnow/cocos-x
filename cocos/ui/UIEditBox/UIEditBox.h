@@ -642,6 +642,7 @@ public:
     void closeKeyboard() const;
 
 protected:
+    cc::IntrusivePtr<Widget> createCloneInstance() override;
     virtual void releaseUpEvent() override;
 
     virtual void initRenderer() override;

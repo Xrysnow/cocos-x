@@ -275,7 +275,7 @@ public:
 
 protected:
     virtual cc::IntrusivePtr<Widget> createCloneInstance() override;
-    virtual void copySpecialProperties(Widget* model) override;
+    void copyClonedWidgetChildren(Widget* model) override;
 
     void onChangedRadioButtonSelect(RadioButton* radioButton);
     void deselect();

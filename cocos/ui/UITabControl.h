@@ -166,6 +166,7 @@ protected:
     virtual void releaseUpEvent() override;
     void dispatchSelectChangedEvent(bool select) override;
 
+    cc::IntrusivePtr<Widget> createCloneInstance() override;
     virtual void copySpecialProperties(Widget* model) override;
 
 private:
@@ -341,6 +342,7 @@ protected:
     void onSizeChanged() override;
     void initTabHeadersPos(int startIndex);
     void initContainers();
+    cc::IntrusivePtr<Widget> createCloneInstance() override;
     virtual void copySpecialProperties(Widget* model) override;
 
     ccTabControlCallback _tabChangedCallback;
