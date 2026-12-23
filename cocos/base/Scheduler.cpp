@@ -32,9 +32,11 @@ THE SOFTWARE.
 #include "platform/PlatformMacros.h"
 #include "base/Director.h"
 #include "uthash/utlist.h"
-#include "base/ScriptSupport.h"
 
+#include <algorithm>
+#include <cmath>
 #include <memory>
+#include <utility>
 
 NS_CC_BEGIN
 
@@ -217,32 +219,17 @@ void TimerTargetCallback::cancel()
     _scheduler->unschedule(_key, _target);
 }
 
-#if CC_ENABLE_SCRIPT_BINDING
-
-// TimerScriptHandler
-
-bool TimerScriptHandler::initWithScriptHandler(int handler, float seconds)
+// ID-based callbacks run after target timers. Keep this phase separate so callbacks can
+// replace a scene after its update returns, even when requested from inside Node::update.
+struct Scheduler::ScheduledCallback
 {
-    _scriptHandler = handler;
-    _elapsed       = -1;
-    _interval      = seconds;
-
-    return true;
-}
-
-void TimerScriptHandler::trigger(float dt)
-{
-    if (0 != _scriptHandler)
-    {
-        SchedulerScriptData data(_scriptHandler, dt);
-        ScriptEvent event(kScheduleEvent, &data);
-        ScriptEngineManager::sendEventToLua(event);
-    }
-}
-
-void TimerScriptHandler::cancel() {}
-
-#endif
+    uint32_t id;
+    ccSchedulerFunc callback;
+    float interval;
+    bool paused;
+    bool once;
+    float elapsed = -1.0f;
+};
 
 // implementation of Scheduler
 
@@ -262,9 +249,6 @@ Scheduler::Scheduler()
     , _currentTarget(nullptr)
     , _currentTargetSalvaged(false)
     , _updateHashLocked(false)
-#if CC_ENABLE_SCRIPT_BINDING
-    , _scriptHandlerEntries(20)
-#endif
 {
     // I don't expect to have more than 30 functions to all per frame
     _actionsToPerform.reserve(30);
@@ -616,9 +600,12 @@ void Scheduler::unscheduleAllWithMinPriority(int minPriority)
             unscheduleUpdate(entry->target);
         }
     }
-#if CC_ENABLE_SCRIPT_BINDING
-    _scriptHandlerEntries.clear();
-#endif
+
+    // Preserve indices until the current dispatch finishes.
+    if (_dispatchingCallbacks)
+        std::fill(_callbacks.begin(), _callbacks.end(), nullptr);
+    else
+        _callbacks.clear();
 }
 
 void Scheduler::unscheduleAllForTarget(void* target)
@@ -655,28 +642,102 @@ void Scheduler::unscheduleAllForTarget(void* target)
     unscheduleUpdate(target);
 }
 
-#if CC_ENABLE_SCRIPT_BINDING
-unsigned int Scheduler::scheduleScriptFunc(unsigned int handler, float interval, bool paused)
+uint32_t Scheduler::scheduleCallback(std::function<void(float)> callback, float interval, bool paused)
 {
-    cc::IntrusivePtr<SchedulerScriptHandlerEntry> entry = SchedulerScriptHandlerEntry::create(handler, interval, paused);
-    _scriptHandlerEntries.pushBack(entry);
-    return entry->getEntryId();
+    return addCallback(std::move(callback), interval, paused, false);
 }
 
-void Scheduler::unscheduleScriptEntry(unsigned int scheduleScriptEntryID)
+uint32_t Scheduler::scheduleOnce(std::function<void(float)> callback, float delay)
 {
-    for (ssize_t i = _scriptHandlerEntries.size() - 1; i >= 0; i--)
+    return addCallback(std::move(callback), delay, false, true);
+}
+
+uint32_t Scheduler::addCallback(ccSchedulerFunc callback, float interval, bool paused, bool once)
+{
+    if (!callback || interval < 0 || !std::isfinite(interval))
+        return 0;
+
+    do
     {
-        SchedulerScriptHandlerEntry* entry = _scriptHandlerEntries.at(i);
-        if (entry->getEntryId() == (int)scheduleScriptEntryID)
-        {
-            entry->markedForDeletion();
-            break;
-        }
-    }
+        ++_nextCallbackID;
+    } while (_nextCallbackID == 0 || findCallback(_nextCallbackID) != _callbacks.end());
+
+    _callbacks.emplace_back(std::make_shared<ScheduledCallback>(
+        ScheduledCallback{_nextCallbackID, std::move(callback), interval, paused, once}));
+    return _nextCallbackID;
 }
 
-#endif
+Scheduler::CallbackList::iterator Scheduler::findCallback(uint32_t id)
+{
+    return std::find_if(_callbacks.begin(), _callbacks.end(), [id](const auto& entry) {
+        return entry && entry->id == id;
+    });
+}
+
+bool Scheduler::cancelCallback(uint32_t id)
+{
+    auto it = findCallback(id);
+    if (it == _callbacks.end())
+        return false;
+
+    if (_dispatchingCallbacks)
+        it->reset();
+    else
+        _callbacks.erase(it);
+    return true;
+}
+
+bool Scheduler::pauseCallback(uint32_t id)
+{
+    auto it = findCallback(id);
+    if (it == _callbacks.end())
+        return false;
+    (*it)->paused = true;
+    return true;
+}
+
+bool Scheduler::resumeCallback(uint32_t id)
+{
+    auto it = findCallback(id);
+    if (it == _callbacks.end())
+        return false;
+    (*it)->paused = false;
+    return true;
+}
+
+void Scheduler::updateCallbacks(float dt)
+{
+    // Reverse registration order. Appending during dispatch never runs a new callback in this pass.
+    _dispatchingCallbacks = true;
+    for (auto i = _callbacks.size(); i > 0; --i)
+    {
+        // A callback can cancel itself, cancel other entries or reallocate the vector.
+        const auto entry = _callbacks[i - 1];
+        if (!entry || entry->paused)
+            continue;
+
+        // As with target timers, the first tick starts the clock. The frame preceding
+        // registration must not count towards an interval or a delay.
+        if (entry->elapsed < 0)
+        {
+            entry->elapsed = 0;
+            continue;
+        }
+
+        entry->elapsed += dt;
+        if (entry->elapsed < entry->interval)
+            continue;
+
+        // Keep the remainder for the next tick, delivering at most one call per frame.
+        const float elapsed = entry->interval > 0 ? entry->interval : entry->elapsed;
+        entry->elapsed -= elapsed;
+        if (entry->once)
+            _callbacks[i - 1].reset();
+        entry->callback(elapsed);
+    }
+    _dispatchingCallbacks = false;
+    std::erase(_callbacks, nullptr);
+}
 
 void Scheduler::resumeTarget(void* target)
 {
@@ -908,28 +969,8 @@ void Scheduler::update(float dt)
     _updateHashLocked = false;
     _currentTarget    = nullptr;
 
-#if CC_ENABLE_SCRIPT_BINDING
-    //
-    // Script callbacks
-    //
+    updateCallbacks(dt);
 
-    // Iterate over all the script callbacks
-    if (!_scriptHandlerEntries.empty())
-    {
-        for (auto i = _scriptHandlerEntries.size() - 1; i >= 0; i--)
-        {
-            SchedulerScriptHandlerEntry* eachEntry = _scriptHandlerEntries.at(i);
-            if (eachEntry->isMarkedForDeletion())
-            {
-                _scriptHandlerEntries.erase(i);
-            }
-            else if (!eachEntry->isPaused())
-            {
-                eachEntry->getTimer()->update(dt);
-            }
-        }
-    }
-#endif
     //
     // Functions allocated from another thread
     //

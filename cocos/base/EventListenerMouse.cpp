@@ -45,27 +45,40 @@ cc::IntrusivePtr<EventListenerMouse> EventListenerMouse::create()
     return ret;
 }
 
+void EventListenerMouse::setMouseDownCallback(std::function<void(EventMouse*)> callback)
+{
+    _onMouseDown = makeCallback(std::move(callback));
+}
+
+void EventListenerMouse::setMouseUpCallback(std::function<void(EventMouse*)> callback)
+{
+    _onMouseUp = makeCallback(std::move(callback));
+}
+
+void EventListenerMouse::setMouseMoveCallback(std::function<void(EventMouse*)> callback)
+{
+    _onMouseMove = makeCallback(std::move(callback));
+}
+
+void EventListenerMouse::setMouseScrollCallback(std::function<void(EventMouse*)> callback)
+{
+    _onMouseScroll = makeCallback(std::move(callback));
+}
+
 cc::IntrusivePtr<EventListener> EventListenerMouse::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerMouse()};
-    if (ret->init())
-    {
-
-        ret->onMouseUp     = onMouseUp;
-        ret->onMouseDown   = onMouseDown;
-        ret->onMouseMove   = onMouseMove;
-        ret->onMouseScroll = onMouseScroll;
-    }
-    else
-    {
+    auto ret = create();
+    if (!ret)
         return nullptr;
-    }
+
+    ret->_onMouseDown   = copyCallback(_onMouseDown);
+    ret->_onMouseUp     = copyCallback(_onMouseUp);
+    ret->_onMouseMove   = copyCallback(_onMouseMove);
+    ret->_onMouseScroll = copyCallback(_onMouseScroll);
     return ret;
 }
 
-EventListenerMouse::EventListenerMouse()
-    : onMouseDown(nullptr), onMouseUp(nullptr), onMouseMove(nullptr), onMouseScroll(nullptr)
-{}
+EventListenerMouse::EventListenerMouse() = default;
 
 bool EventListenerMouse::init()
 {
@@ -74,20 +87,20 @@ bool EventListenerMouse::init()
         switch (mouseEvent->_mouseEventType)
         {
         case EventMouse::MouseEventType::MOUSE_DOWN:
-            if (onMouseDown != nullptr)
-                onMouseDown(mouseEvent);
+            if (auto callback = _onMouseDown)
+                (*callback)(mouseEvent);
             break;
         case EventMouse::MouseEventType::MOUSE_UP:
-            if (onMouseUp != nullptr)
-                onMouseUp(mouseEvent);
+            if (auto callback = _onMouseUp)
+                (*callback)(mouseEvent);
             break;
         case EventMouse::MouseEventType::MOUSE_MOVE:
-            if (onMouseMove != nullptr)
-                onMouseMove(mouseEvent);
+            if (auto callback = _onMouseMove)
+                (*callback)(mouseEvent);
             break;
         case EventMouse::MouseEventType::MOUSE_SCROLL:
-            if (onMouseScroll != nullptr)
-                onMouseScroll(mouseEvent);
+            if (auto callback = _onMouseScroll)
+                (*callback)(mouseEvent);
             break;
         default:
             break;

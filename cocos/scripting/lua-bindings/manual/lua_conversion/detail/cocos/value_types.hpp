@@ -31,6 +31,7 @@ namespace lua
 
 	LUA_TO_LUA_STRUCT3(cc::Vec3, x, y, z);
 
+	LUA_TO_LUA_STRUCT4(cc::AccelerationSample, x, y, z, timestamp);
 	LUA_TO_LUA_STRUCT3(cc::SphericalCoordinates, radius, zenith, azimuth);
 	LUA_TO_LUA_STRUCT2(cc::HitTestResult, hit, localPoint);
 

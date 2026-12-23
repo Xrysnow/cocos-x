@@ -33,13 +33,7 @@ const std::string EventListenerKeyboard::LISTENER_ID = "__cc_keyboard";
 
 bool EventListenerKeyboard::checkAvailable()
 {
-    if (onKeyPressed == nullptr && onKeyReleased == nullptr)
-    {
-        CCASSERT(false, "Invalid EventListenerKeyboard!");
-        return false;
-    }
-
-    return true;
+    return _onKeyPressed || _onKeyReleased;
 }
 
 cc::IntrusivePtr<EventListenerKeyboard> EventListenerKeyboard::create()
@@ -52,38 +46,36 @@ cc::IntrusivePtr<EventListenerKeyboard> EventListenerKeyboard::create()
     return ret;
 }
 
+void EventListenerKeyboard::setKeyPressedCallback(std::function<void(EventKeyboard::KeyCode, Event*)> callback)
+{
+    _onKeyPressed = makeCallback(std::move(callback));
+}
+
+void EventListenerKeyboard::setKeyReleasedCallback(std::function<void(EventKeyboard::KeyCode, Event*)> callback)
+{
+    _onKeyReleased = makeCallback(std::move(callback));
+}
+
 cc::IntrusivePtr<EventListener> EventListenerKeyboard::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerKeyboard()};
-    if (ret->init())
-    {
-
-        ret->onKeyPressed  = onKeyPressed;
-        ret->onKeyReleased = onKeyReleased;
-    }
-    else
-    {
+    auto ret = create();
+    if (!ret)
         return nullptr;
-    }
+
+    ret->_onKeyPressed  = copyCallback(_onKeyPressed);
+    ret->_onKeyReleased = copyCallback(_onKeyReleased);
     return ret;
 }
 
-EventListenerKeyboard::EventListenerKeyboard() : onKeyPressed(nullptr), onKeyReleased(nullptr) {}
+EventListenerKeyboard::EventListenerKeyboard() = default;
 
 bool EventListenerKeyboard::init()
 {
     auto listener = [this](Event* event) {
         auto keyboardEvent = static_cast<EventKeyboard*>(event);
-        if (keyboardEvent->_isPressed)
-        {
-            if (onKeyPressed != nullptr)
-                onKeyPressed(keyboardEvent->_keyCode, event);
-        }
-        else
-        {
-            if (onKeyReleased != nullptr)
-                onKeyReleased(keyboardEvent->_keyCode, event);
-        }
+        auto callback = keyboardEvent->_isPressed ? _onKeyPressed : _onKeyReleased;
+        if (callback)
+            (*callback)(keyboardEvent->_keyCode, event);
     };
 
     if (EventListener::init(Type::KEYBOARD, LISTENER_ID, listener))

@@ -857,15 +857,60 @@ int lua_cc_Scheduler_setTimeScale(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Scheduler::setTimeScale);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_Scheduler_scheduleCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Scheduler", "cc.Scheduler:scheduleCallback");
+	if (argc == 3 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(3, &cc::Scheduler::scheduleCallback);
+	}
+	if (argc == 2 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(2, ([](cc::Scheduler* obj,std::function<void(float)> arg0,float arg1){{return obj->scheduleCallback(std::move(arg0),std::move(arg1));}}));
+	}
+	LUA_INVOKE_FOOTER("2,3");
+}
+int lua_cc_Scheduler_scheduleOnce(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Scheduler", "cc.Scheduler:scheduleOnce");
+	if (argc == 2 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(2, &cc::Scheduler::scheduleOnce);
+	}
+	if (argc == 1 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(1, ([](cc::Scheduler* obj,std::function<void(float)> arg0){{return obj->scheduleOnce(std::move(arg0));}}));
+	}
+	LUA_INVOKE_FOOTER("1,2");
+}
+int lua_cc_Scheduler_cancelCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Scheduler", "cc.Scheduler:cancelCallback");
+	LUA_TRY_INVOKE_R(1, &cc::Scheduler::cancelCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_Scheduler_pauseCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Scheduler", "cc.Scheduler:pauseCallback");
+	LUA_TRY_INVOKE_R(1, &cc::Scheduler::pauseCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_Scheduler_resumeCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Scheduler", "cc.Scheduler:resumeCallback");
+	LUA_TRY_INVOKE_R(1, &cc::Scheduler::resumeCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccScheduler(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
 	LUA_CLS_DEF_BASE(cc::Scheduler, "Scheduler", "cc.Scheduler",
 		cc::Scheduler, "cc.Ref",
 		nullptr, nullptr);
+	LUA_METHOD("cancelCallback", lua_cc_Scheduler_cancelCallback);
 	LUA_METHOD("getTimeScale", lua_cc_Scheduler_getTimeScale);
+	LUA_METHOD("pauseCallback", lua_cc_Scheduler_pauseCallback);
 	LUA_METHOD("performFunctionInCocosThread", lua_cc_Scheduler_performFunctionInCocosThread);
 	LUA_METHOD("removeAllPendingActions", lua_cc_Scheduler_removeAllPendingActions);
+	LUA_METHOD("resumeCallback", lua_cc_Scheduler_resumeCallback);
+	LUA_METHOD("scheduleCallback", lua_cc_Scheduler_scheduleCallback);
+	LUA_METHOD("scheduleOnce", lua_cc_Scheduler_scheduleOnce);
 	LUA_METHOD("setTimeScale", lua_cc_Scheduler_setTimeScale);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);

@@ -34,13 +34,7 @@ NS_CC_BEGIN
 
 const std::string EventListenerTouchOneByOne::LISTENER_ID = "__cc_touch_one_by_one";
 
-EventListenerTouchOneByOne::EventListenerTouchOneByOne()
-    : onTouchBegan(nullptr)
-    , onTouchMoved(nullptr)
-    , onTouchEnded(nullptr)
-    , onTouchCancelled(nullptr)
-    , _needSwallow(false)
-{}
+EventListenerTouchOneByOne::EventListenerTouchOneByOne() = default;
 
 EventListenerTouchOneByOne::~EventListenerTouchOneByOne()
 {
@@ -79,36 +73,41 @@ cc::IntrusivePtr<EventListenerTouchOneByOne> EventListenerTouchOneByOne::create(
 
 bool EventListenerTouchOneByOne::checkAvailable()
 {
-    // EventDispatcher will use the return value of 'onTouchBegan' to determine whether to pass following 'move', 'end'
-    // message to 'EventListenerTouchOneByOne' or not. So 'onTouchBegan' needs to be set.
-    if (onTouchBegan == nullptr)
-    {
-        CCASSERT(false, "Invalid EventListenerTouchOneByOne!");
-        return false;
-    }
+    return static_cast<bool>(_onTouchBegan);
+}
 
-    return true;
+void EventListenerTouchOneByOne::setTouchBeganCallback(std::function<bool(Touch*, Event*)> callback)
+{
+    _onTouchBegan = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchOneByOne::setTouchMovedCallback(std::function<void(Touch*, Event*)> callback)
+{
+    _onTouchMoved = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchOneByOne::setTouchEndedCallback(std::function<void(Touch*, Event*)> callback)
+{
+    _onTouchEnded = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchOneByOne::setTouchCancelledCallback(std::function<void(Touch*, Event*)> callback)
+{
+    _onTouchCancelled = makeCallback(std::move(callback));
 }
 
 cc::IntrusivePtr<EventListener> EventListenerTouchOneByOne::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerTouchOneByOne()};
-    if (ret->init())
-    {
-
-
-        ret->onTouchBegan     = onTouchBegan;
-        ret->onTouchMoved     = onTouchMoved;
-        ret->onTouchEnded     = onTouchEnded;
-        ret->onTouchCancelled = onTouchCancelled;
-
-        ret->_claimedTouches = _claimedTouches;
-        ret->_needSwallow    = _needSwallow;
-    }
-    else
-    {
+    auto ret = create();
+    if (!ret)
         return nullptr;
-    }
+
+    ret->_onTouchBegan     = copyCallback(_onTouchBegan);
+    ret->_onTouchMoved     = copyCallback(_onTouchMoved);
+    ret->_onTouchEnded     = copyCallback(_onTouchEnded);
+    ret->_onTouchCancelled = copyCallback(_onTouchCancelled);
+    // Claims belong to this registration, never to the clone.
+    ret->_needSwallow = _needSwallow;
     return ret;
 }
 
@@ -116,9 +115,7 @@ cc::IntrusivePtr<EventListener> EventListenerTouchOneByOne::clone()
 
 const std::string EventListenerTouchAllAtOnce::LISTENER_ID = "__cc_touch_all_at_once";
 
-EventListenerTouchAllAtOnce::EventListenerTouchAllAtOnce()
-    : onTouchesBegan(nullptr), onTouchesMoved(nullptr), onTouchesEnded(nullptr), onTouchesCancelled(nullptr)
-{}
+EventListenerTouchAllAtOnce::EventListenerTouchAllAtOnce() = default;
 
 EventListenerTouchAllAtOnce::~EventListenerTouchAllAtOnce()
 {
@@ -147,32 +144,39 @@ cc::IntrusivePtr<EventListenerTouchAllAtOnce> EventListenerTouchAllAtOnce::creat
 
 bool EventListenerTouchAllAtOnce::checkAvailable()
 {
-    if (onTouchesBegan == nullptr && onTouchesMoved == nullptr && onTouchesEnded == nullptr &&
-        onTouchesCancelled == nullptr)
-    {
-        CCASSERT(false, "Invalid EventListenerTouchAllAtOnce!");
-        return false;
-    }
+    return _onTouchesBegan || _onTouchesMoved || _onTouchesEnded || _onTouchesCancelled;
+}
 
-    return true;
+void EventListenerTouchAllAtOnce::setTouchesBeganCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback)
+{
+    _onTouchesBegan = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchAllAtOnce::setTouchesMovedCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback)
+{
+    _onTouchesMoved = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchAllAtOnce::setTouchesEndedCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback)
+{
+    _onTouchesEnded = makeCallback(std::move(callback));
+}
+
+void EventListenerTouchAllAtOnce::setTouchesCancelledCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback)
+{
+    _onTouchesCancelled = makeCallback(std::move(callback));
 }
 
 cc::IntrusivePtr<EventListener> EventListenerTouchAllAtOnce::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerTouchAllAtOnce()};
-    if (ret->init())
-    {
-
-
-        ret->onTouchesBegan     = onTouchesBegan;
-        ret->onTouchesMoved     = onTouchesMoved;
-        ret->onTouchesEnded     = onTouchesEnded;
-        ret->onTouchesCancelled = onTouchesCancelled;
-    }
-    else
-    {
+    auto ret = create();
+    if (!ret)
         return nullptr;
-    }
+
+    ret->_onTouchesBegan     = copyCallback(_onTouchesBegan);
+    ret->_onTouchesMoved     = copyCallback(_onTouchesMoved);
+    ret->_onTouchesEnded     = copyCallback(_onTouchesEnded);
+    ret->_onTouchesCancelled = copyCallback(_onTouchesCancelled);
     return ret;
 }
 

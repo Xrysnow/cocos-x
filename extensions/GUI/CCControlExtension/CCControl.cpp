@@ -74,10 +74,10 @@ bool Control::init()
         auto dispatcher    = Director::getInstance()->getEventDispatcher();
         auto touchListener = EventListenerTouchOneByOne::create();
         touchListener->setSwallowTouches(true);
-        touchListener->onTouchBegan     = CC_CALLBACK_2(Control::onTouchBegan, this);
-        touchListener->onTouchMoved     = CC_CALLBACK_2(Control::onTouchMoved, this);
-        touchListener->onTouchEnded     = CC_CALLBACK_2(Control::onTouchEnded, this);
-        touchListener->onTouchCancelled = CC_CALLBACK_2(Control::onTouchCancelled, this);
+        touchListener->setTouchBeganCallback(CC_CALLBACK_2(Control::onTouchBegan, this));
+        touchListener->setTouchMovedCallback(CC_CALLBACK_2(Control::onTouchMoved, this));
+        touchListener->setTouchEndedCallback(CC_CALLBACK_2(Control::onTouchEnded, this));
+        touchListener->setTouchCancelledCallback(CC_CALLBACK_2(Control::onTouchCancelled, this));
 
         dispatcher->addEventListenerWithSceneGraphPriority(touchListener, this);
 

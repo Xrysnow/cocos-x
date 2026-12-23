@@ -36,6 +36,7 @@
 #include "platform/PlatformMacros.h"
 #include <functional>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -86,15 +87,6 @@ class ProgramState;
  * @addtogroup _2d
  * @{
  */
-
-enum
-{
-    kNodeOnEnter,
-    kNodeOnExit,
-    kNodeOnEnterTransitionDidFinish,
-    kNodeOnExitTransitionDidStart,
-    kNodeOnCleanup
-};
 
 class EventListener;
 
@@ -1081,19 +1073,23 @@ public:
      */
     virtual bool isRunning() const;
 
-    /**
-     * Schedules for lua script.
-     * @js NA
-     *
-     * @param handler The key to search lua function.
-     * @param priority A given priority value.
-     */
-    void scheduleUpdateWithPriorityLua(int handler, int priority);
-
-    /// @}  end Script Bindings
-
     /// @{
     /// @name Event Callbacks
+
+    enum class LifecycleEvent
+    {
+        Enter,
+        Exit,
+        EnterTransitionFinish,
+        ExitTransitionStart,
+        Cleanup
+    };
+
+    /** Observe lifecycle transitions independently of the individual enter and exit hooks.
+     * Enter and exit notifications follow the running-state change. Cleanup precedes timer removal.
+     * An empty callback clears the observer.
+     */
+    void setLifecycleCallback(std::function<void(LifecycleEvent)> callback);
 
     /**
      * Event callback that is invoked every time when Node enters the 'stage'.
@@ -1338,6 +1334,11 @@ public:
      * @lua NA
      */
     void scheduleUpdate();
+
+    /** Schedule a callback before the component update in Node::update.
+     * Replaces the previous callback and priority. An empty callback unschedules the update.
+     */
+    void scheduleUpdate(std::function<void(float)> callback, int priority = 0);
 
     /**
      * Schedules the "update" method with a custom priority.
@@ -2015,12 +2016,6 @@ protected:
     // camera mask, it is visible only when _cameraMask & current camera' camera flag is true
     unsigned short _cameraMask;
 
-#if CC_ENABLE_SCRIPT_BINDING
-    int _scriptHandler;        ///< script handler for onEnter() & onExit(), used in Javascript binding and Lua binding.
-    int _updateScriptHandler;  ///< script handler for update() callback per frame, which is invoked from lua &
-                               ///< javascript.
-#endif
-
     ComponentContainer* _componentContainer;  ///< Dictionary of components
 
     // opacity controls
@@ -2063,6 +2058,10 @@ public:
     static int __attachedNodeCount;
 
 private:
+    void notifyLifecycle(LifecycleEvent event);
+    std::shared_ptr<std::function<void(LifecycleEvent)>> _lifecycleCallback;
+    std::shared_ptr<std::function<void(float)>> _updateCallback;
+
     CC_DISALLOW_COPY_AND_ASSIGN(Node);
 };
 

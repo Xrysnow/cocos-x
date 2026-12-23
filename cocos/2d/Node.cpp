@@ -34,6 +34,7 @@ THE SOFTWARE.
 #include <queue>
 #include <string>
 #include <regex>
+#include <utility>
 
 #include "xxhash.h"
 #include "base/Director.h"
@@ -110,10 +111,6 @@ Node::Node()
     , _ignoreAnchorPointForPosition(false)
     , _reorderChildDirty(false)
     , _isTransitionFinished(false)
-#if CC_ENABLE_SCRIPT_BINDING
-    , _scriptHandler(0)
-    , _updateScriptHandler(0)
-#endif
     , _componentContainer(nullptr)
     , _displayedOpacity(255)
     , _realOpacity(255)
@@ -160,13 +157,6 @@ Node::~Node()
     CCLOGINFO("deallocing Node: %p - tag: %i", this, _tag);
 
     CC_SAFE_DELETE(_childrenIndexer);
-
-#if CC_ENABLE_SCRIPT_BINDING
-    if (_updateScriptHandler)
-    {
-        ScriptEngineManager::getInstance()->getScriptEngine()->removeScriptHandler(_updateScriptHandler);
-    }
-#endif
 
     // User object has to be released before others, since userObject may have a weak reference of this node
     // It may invoke `node->stopAllActions();` while `_actionManager` is null if the next line is after
@@ -216,9 +206,7 @@ bool Node::initLayer() {
 
 void Node::cleanup()
 {
-#if CC_ENABLE_SCRIPT_BINDING
-    ScriptEngineManager::sendNodeEventToLua(this, kNodeOnCleanup);
-#endif  // #if CC_ENABLE_SCRIPT_BINDING
+    notifyLifecycle(LifecycleEvent::Cleanup);
 
     // actions
     this->stopAllActions();
@@ -1386,6 +1374,18 @@ Mat4 Node::transform(const Mat4& parentTransform)
 
 // MARK: events
 
+void Node::setLifecycleCallback(std::function<void(LifecycleEvent)> callback)
+{
+    _lifecycleCallback = callback ? std::make_shared<decltype(callback)>(std::move(callback)) : nullptr;
+}
+
+void Node::notifyLifecycle(LifecycleEvent event)
+{
+    // Keep the callable alive through replacement, including when it has mutable state.
+    if (auto callback = _lifecycleCallback)
+        (*callback)(event);
+}
+
 void Node::onEnter()
 {
     const auto parentRevision = _parentRevision;
@@ -1430,9 +1430,7 @@ void Node::onEnter()
 
     _running = true;
 
-#if CC_ENABLE_SCRIPT_BINDING
-    ScriptEngineManager::sendNodeEventToLua(this, kNodeOnEnter);
-#endif
+    notifyLifecycle(LifecycleEvent::Enter);
 }
 
 void Node::onEnterTransitionDidFinish()
@@ -1444,9 +1442,7 @@ void Node::onEnterTransitionDidFinish()
     for (const auto& child : _children)
         child->onEnterTransitionDidFinish();
 
-#if CC_ENABLE_SCRIPT_BINDING
-    ScriptEngineManager::sendNodeEventToLua(this, kNodeOnEnterTransitionDidFinish);
-#endif
+    notifyLifecycle(LifecycleEvent::EnterTransitionFinish);
 }
 
 void Node::onExitTransitionDidStart()
@@ -1457,9 +1453,7 @@ void Node::onExitTransitionDidStart()
     for (const auto& child : _children)
         child->onExitTransitionDidStart();
 
-#if CC_ENABLE_SCRIPT_BINDING
-    ScriptEngineManager::sendNodeEventToLua(this, kNodeOnExitTransitionDidStart);
-#endif
+    notifyLifecycle(LifecycleEvent::ExitTransitionStart);
 }
 
 void Node::onExit()
@@ -1484,9 +1478,7 @@ void Node::onExit()
     for (const auto& child : _children)
         child->onExit();
 
-#if CC_ENABLE_SCRIPT_BINDING
-    ScriptEngineManager::sendNodeEventToLua(this, kNodeOnExit);
-#endif
+    notifyLifecycle(LifecycleEvent::Exit);
 }
 
 void Node::setEventDispatcher(EventDispatcher* dispatcher)
@@ -1599,28 +1591,19 @@ void Node::scheduleUpdateWithPriority(int priority)
     _scheduler->scheduleUpdate(this, priority, !_running);
 }
 
-void Node::scheduleUpdateWithPriorityLua(int nHandler, int priority)
+void Node::scheduleUpdate(std::function<void(float)> callback, int priority)
 {
     unscheduleUpdate();
-
-#if CC_ENABLE_SCRIPT_BINDING
-    _updateScriptHandler = nHandler;
-#endif
-
-    _scheduler->scheduleUpdate(this, priority, !_running);
+    if (!callback)
+        return;
+    _updateCallback = std::make_shared<decltype(callback)>(std::move(callback));
+    scheduleUpdateWithPriority(priority);
 }
 
 void Node::unscheduleUpdate()
 {
     _scheduler->unscheduleUpdate(this);
-
-#if CC_ENABLE_SCRIPT_BINDING
-    if (_updateScriptHandler)
-    {
-        ScriptEngineManager::getInstance()->getScriptEngine()->removeScriptHandler(_updateScriptHandler);
-        _updateScriptHandler = 0;
-    }
-#endif
+    _updateCallback.reset();
 }
 
 void Node::schedule(SEL_SCHEDULE selector)
@@ -1687,6 +1670,7 @@ void Node::unschedule(std::string_view key)
 void Node::unscheduleAllCallbacks()
 {
     _scheduler->unscheduleAllForTarget(this);
+    _updateCallback.reset();
 }
 
 void Node::resume()
@@ -1706,15 +1690,13 @@ void Node::pause()
 // override me
 void Node::update(float fDelta)
 {
-#if CC_ENABLE_SCRIPT_BINDING
-    if (0 != _updateScriptHandler)
+    // The callback may unschedule itself or release the node's last scene reference.
+    cc::IntrusivePtr<Node> keepAlive;
+    if (auto callback = _updateCallback)
     {
-        // only lua use
-        SchedulerScriptData data(_updateScriptHandler, fDelta);
-        ScriptEvent event(kScheduleEvent, &data);
-        ScriptEngineManager::sendEventToLua(event);
+        keepAlive = this;
+        (*callback)(fDelta);
     }
-#endif
 
     if (_componentContainer && !_componentContainer->isEmpty())
     {

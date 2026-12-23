@@ -38,50 +38,39 @@ EventListenerAcceleration::~EventListenerAcceleration()
     CCLOGINFO("In the destructor of AccelerationEventListener. %p", this);
 }
 
-cc::IntrusivePtr<EventListenerAcceleration> EventListenerAcceleration::create(const std::function<void(Acceleration*, Event*)>& callback)
+cc::IntrusivePtr<EventListenerAcceleration> EventListenerAcceleration::create(std::function<void(EventAcceleration*)> callback)
 {
     cc::IntrusivePtr ret{new EventListenerAcceleration()};
-    if (!(ret->init(callback)))
-    {
+    if (!ret->init(std::move(callback)))
         return nullptr;
-    }
-
     return ret;
 }
 
-bool EventListenerAcceleration::init(const std::function<void(Acceleration*, Event* event)>& callback)
+bool EventListenerAcceleration::init(std::function<void(EventAcceleration*)> callback)
 {
     auto listener = [this](Event* event) {
-        auto accEvent = static_cast<EventAcceleration*>(event);
-        this->onAccelerationEvent(&accEvent->_acc, event);
+        if (auto fn = _onAcceleration)
+            (*fn)(static_cast<EventAcceleration*>(event));
     };
+    if (!EventListener::init(Type::ACCELERATION, LISTENER_ID, listener))
+        return false;
+    setAccelerationCallback(std::move(callback));
+    return true;
+}
 
-    if (EventListener::init(Type::ACCELERATION, LISTENER_ID, listener))
-    {
-        onAccelerationEvent = callback;
-        return true;
-    }
-
-    return false;
+void EventListenerAcceleration::setAccelerationCallback(std::function<void(EventAcceleration*)> callback)
+{
+    _onAcceleration = makeCallback(std::move(callback));
 }
 
 cc::IntrusivePtr<EventListener> EventListenerAcceleration::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerAcceleration()};
-
-    if (!(ret->init(onAccelerationEvent)))
-    {
-        return nullptr;
-    }
-
-    return ret;
+    return create(_onAcceleration ? *_onAcceleration : std::function<void(EventAcceleration*)>{});
 }
 
 bool EventListenerAcceleration::checkAvailable()
 {
-    CCASSERT(onAccelerationEvent, "onAccelerationEvent can't be nullptr!");
-
-    return true;
+    return static_cast<bool>(_onAcceleration);
 }
 
 NS_CC_END

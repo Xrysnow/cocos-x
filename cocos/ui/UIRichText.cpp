@@ -66,7 +66,7 @@ public:
         setName(ListenerComponent::COMPONENT_NAME);
 
         _touchListener                 = cc::EventListenerTouchAllAtOnce::create().detach();
-        _touchListener->onTouchesEnded = CC_CALLBACK_2(ListenerComponent::onTouchesEnded, this);
+        _touchListener->setTouchesEndedCallback(CC_CALLBACK_2(ListenerComponent::onTouchesEnded, this));
 
         Director::getInstance()->getEventDispatcher()->addEventListenerWithSceneGraphPriority(_touchListener, _parent);
     }

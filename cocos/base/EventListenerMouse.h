@@ -58,13 +58,19 @@ public:
     virtual cc::IntrusivePtr<EventListener> clone() override;
     virtual bool checkAvailable() override;
 
-    std::function<void(EventMouse* event)> onMouseDown;
-    std::function<void(EventMouse* event)> onMouseUp;
-    std::function<void(EventMouse* event)> onMouseMove;
-    std::function<void(EventMouse* event)> onMouseScroll;
+    void setMouseDownCallback(std::function<void(EventMouse*)> callback);
+    void setMouseUpCallback(std::function<void(EventMouse*)> callback);
+    void setMouseMoveCallback(std::function<void(EventMouse*)> callback);
+    void setMouseScrollCallback(std::function<void(EventMouse*)> callback);
 
     EventListenerMouse();
     bool init();
+
+private:
+    CallbackSlot<void(EventMouse*)> _onMouseDown;
+    CallbackSlot<void(EventMouse*)> _onMouseUp;
+    CallbackSlot<void(EventMouse*)> _onMouseMove;
+    CallbackSlot<void(EventMouse*)> _onMouseScroll;
 };
 
 NS_CC_END

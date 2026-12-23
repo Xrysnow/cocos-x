@@ -180,10 +180,10 @@ void ScrollView::setTouchEnabled(bool enabled)
     {
         _touchListener = (touchListener = EventListenerTouchOneByOne::create()).get();
         _touchListener->setSwallowTouches(true);
-        _touchListener->onTouchBegan     = CC_CALLBACK_2(ScrollView::onTouchBegan, this);
-        _touchListener->onTouchMoved     = CC_CALLBACK_2(ScrollView::onTouchMoved, this);
-        _touchListener->onTouchEnded     = CC_CALLBACK_2(ScrollView::onTouchEnded, this);
-        _touchListener->onTouchCancelled = CC_CALLBACK_2(ScrollView::onTouchCancelled, this);
+        _touchListener->setTouchBeganCallback(CC_CALLBACK_2(ScrollView::onTouchBegan, this));
+        _touchListener->setTouchMovedCallback(CC_CALLBACK_2(ScrollView::onTouchMoved, this));
+        _touchListener->setTouchEndedCallback(CC_CALLBACK_2(ScrollView::onTouchEnded, this));
+        _touchListener->setTouchCancelledCallback(CC_CALLBACK_2(ScrollView::onTouchCancelled, this));
 
         _eventDispatcher->addEventListenerWithSceneGraphPriority(_touchListener, this);
     }

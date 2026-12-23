@@ -178,13 +178,7 @@ public:
      * @return The integer value returned from the script function.
      */
     virtual int executeGlobalFunction(const char* functionName) override;
-    virtual int executeNodeEvent(Node* pNode, int nAction);
-    virtual int executeMenuItemEvent(MenuItem* pMenuItem);
     virtual int executeCallFuncActionEvent(CallFunc* pAction, Ref* pTarget = NULL);
-    virtual int executeSchedule(int nHandler, float dt, Node* pNode = NULL);
-    virtual int executeLayerTouchEvent(Layer* pLayer, int eventType, Touch* pTouch);
-    virtual int executeLayerKeypadEvent(Layer* pLayer, int eventType);
-    virtual int executeAccelerometerEvent(Layer* pLayer, Acceleration* pAccelerationValue);
     virtual int executeEvent(int nHandler,
                              const char* pEventName,
                              Ref* pEventSource                 = NULL,
@@ -236,15 +230,8 @@ public:
 private:
     LuaEngine(void) : _stack(nullptr) {}
     bool init(void);
-    int handleNodeEvent(void* data);
-    int handleMenuClickedEvent(void* data);
     int handleCallFuncActionEvent(void* data);
-    int handleScheduler(void* data);
-    int handleKeypadEvent(void* data);
-    int handleAccelerometerEvent(void* data);
     int handleCommonEvent(void* data);
-    int handleTouchEvent(void* data);
-    int handleTouchesEvent(void* data);
     int handlerControlEvent(void* data);
     int handleEvenCustom(void* data);
     int handleAssetsManagerEvent(ScriptHandlerMgr::HandlerType type, void* data);
@@ -253,11 +240,6 @@ private:
                              void* data,
                              int numResults,
                              const std::function<void(lua_State*, int)>& func);
-    int handleEventAcc(void* data);
-    int handleEventKeyboard(ScriptHandlerMgr::HandlerType type, void* data);
-    int handleEventTouch(ScriptHandlerMgr::HandlerType type, void* data);
-    int handleEventTouches(ScriptHandlerMgr::HandlerType type, void* data);
-    int handleEventMouse(ScriptHandlerMgr::HandlerType type, void* data);
 
 private:
     static LuaEngine* _defaultEngine;

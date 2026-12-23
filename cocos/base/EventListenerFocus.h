@@ -63,15 +63,14 @@ public:
     /// Overrides
     virtual cc::IntrusivePtr<EventListener> clone() override;
     virtual bool checkAvailable() override;
-    //
 
-public:
-    std::function<void(ui::Widget*, ui::Widget*)> onFocusChanged;
+    void setFocusChangedCallback(std::function<void(ui::Widget*, ui::Widget*)> callback);
 
     EventListenerFocus();
     bool init();
 
-    friend class EventDispatcher;
+private:
+    CallbackSlot<void(ui::Widget*, ui::Widget*)> _onFocusChanged;
 };
 
 NS_CC_END

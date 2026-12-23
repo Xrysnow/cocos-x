@@ -1642,6 +1642,41 @@ int lua_cc_Node_getAttachedNodeCount(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Node::getAttachedNodeCount);
 	LUA_SINVOKE_FOOTER("0");
 }
+int luaReg_Core_ccNodeLifecycleEvent(lua_State* lua_S)
+{
+	LUA_ENUM_DEF("LifecycleEvent");
+	LUA_ENUM_ENTRY("Enter", cc::Node::LifecycleEvent::Enter);
+	LUA_ENUM_ENTRY("Exit", cc::Node::LifecycleEvent::Exit);
+	LUA_ENUM_ENTRY("EnterTransitionFinish", cc::Node::LifecycleEvent::EnterTransitionFinish);
+	LUA_ENUM_ENTRY("ExitTransitionStart", cc::Node::LifecycleEvent::ExitTransitionStart);
+	LUA_ENUM_ENTRY("Cleanup", cc::Node::LifecycleEvent::Cleanup);
+	LUA_ENUM_END();
+	return 0;
+}
+int lua_cc_Node_setLifecycleCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:setLifecycleCallback");
+	LUA_TRY_INVOKE(1, &cc::Node::setLifecycleCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_Node_scheduleUpdate(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:scheduleUpdate");
+	if (argc == 2 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE(2, (static_cast<void(cc::Node::*)(std::function<void(float)>, int)>(&cc::Node::scheduleUpdate)));
+	}
+	if (argc == 1 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE(1, ([](cc::Node* obj,std::function<void(float)> arg0){{return obj->scheduleUpdate(std::move(arg0));}}));
+	}
+	LUA_TRY_INVOKE(0, static_cast<void(cc::Node::*)()>(&cc::Node::scheduleUpdate));
+	LUA_INVOKE_FOOTER("0,1,2");
+}
+int lua_cc_Node_unscheduleUpdate(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:unscheduleUpdate");
+	LUA_TRY_INVOKE(0, &cc::Node::unscheduleUpdate);
+	LUA_INVOKE_FOOTER("0");
+}
 int luaReg_Core_ccNode(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -1743,6 +1778,7 @@ LUA_METHOD("getPhysicsBody", lua_cc_Node_getPhysicsBody_1);
 	LUA_METHOD("resetChild", lua_cc_Node_resetChild);
 	LUA_METHOD("resume", lua_cc_Node_resume);
 	LUA_METHOD("runAction", lua_cc_Node_runAction);
+	LUA_METHOD("scheduleUpdate", lua_cc_Node_scheduleUpdate);
 	LUA_METHOD("setActionManager", lua_cc_Node_setActionManager);
 	LUA_METHOD("setAdditionalTransform", lua_cc_Node_setAdditionalTransform_1);
 	LUA_METHOD("setAnchorPoint", lua_cc_Node_setAnchorPoint);
@@ -1754,6 +1790,7 @@ LUA_METHOD("getPhysicsBody", lua_cc_Node_getPhysicsBody_1);
 	LUA_METHOD("setEventDispatcher", lua_cc_Node_setEventDispatcher);
 	LUA_METHOD("setGlobalZOrder", lua_cc_Node_setGlobalZOrder);
 	LUA_METHOD("setIgnoreAnchorPointForPosition", lua_cc_Node_setIgnoreAnchorPointForPosition);
+	LUA_METHOD("setLifecycleCallback", lua_cc_Node_setLifecycleCallback);
 	LUA_METHOD("setLocalZOrder", lua_cc_Node_setLocalZOrder);
 	LUA_METHOD("setName", lua_cc_Node_setName);
 	LUA_METHOD("setNodeToParentTransform", lua_cc_Node_setNodeToParentTransform);
@@ -1797,6 +1834,7 @@ LUA_METHOD("setPhysicsBody", lua_cc_Node_setPhysicsBody_1);
 	LUA_METHOD("stopActionsByFlags", lua_cc_Node_stopActionsByFlags);
 	LUA_METHOD("stopAllActions", lua_cc_Node_stopAllActions);
 	LUA_METHOD("stopAllActionsByTag", lua_cc_Node_stopAllActionsByTag);
+	LUA_METHOD("unscheduleUpdate", lua_cc_Node_unscheduleUpdate);
 	LUA_METHOD("update", lua_cc_Node_update);
 	LUA_METHOD("updateDisplayedColor", lua_cc_Node_updateDisplayedColor);
 	LUA_METHOD("updateDisplayedOpacity", lua_cc_Node_updateDisplayedOpacity);
@@ -1806,6 +1844,7 @@ LUA_METHOD("setPhysicsBody", lua_cc_Node_setPhysicsBody_1);
 	LUA_METHOD("visit", lua_cc_Node_visit);
 	LUA_METHOD("create", lua_cc_Node_create);
 	LUA_METHOD("getAttachedNodeCount", lua_cc_Node_getAttachedNodeCount);
+	luaReg_Core_ccNodeLifecycleEvent(lua_S);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;

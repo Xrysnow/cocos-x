@@ -131,7 +131,7 @@ void Widget::FocusNavigationController::addKeyboardEventListener()
     {
         auto keyboardListener = EventListenerKeyboard::create();
         _keyboardListener = keyboardListener.get();
-        _keyboardListener->onKeyReleased = CC_CALLBACK_2(Widget::FocusNavigationController::onKeypadKeyPressed, this);
+        _keyboardListener->setKeyReleasedCallback(CC_CALLBACK_2(Widget::FocusNavigationController::onKeypadKeyPressed, this));
         EventDispatcher* dispatcher      = Director::getInstance()->getEventDispatcher();
         dispatcher->addEventListenerWithFixedPriority(_keyboardListener, _keyboardEventPriority);
     }
@@ -555,10 +555,10 @@ void Widget::setTouchEnabled(bool enable)
         _touchListener = (touchListener = EventListenerTouchOneByOne::create()).get();
         CC_SAFE_RETAIN(_touchListener);
         _touchListener->setSwallowTouches(true);
-        _touchListener->onTouchBegan     = CC_CALLBACK_2(Widget::onTouchBegan, this);
-        _touchListener->onTouchMoved     = CC_CALLBACK_2(Widget::onTouchMoved, this);
-        _touchListener->onTouchEnded     = CC_CALLBACK_2(Widget::onTouchEnded, this);
-        _touchListener->onTouchCancelled = CC_CALLBACK_2(Widget::onTouchCancelled, this);
+        _touchListener->setTouchBeganCallback(CC_CALLBACK_2(Widget::onTouchBegan, this));
+        _touchListener->setTouchMovedCallback(CC_CALLBACK_2(Widget::onTouchMoved, this));
+        _touchListener->setTouchEndedCallback(CC_CALLBACK_2(Widget::onTouchEnded, this));
+        _touchListener->setTouchCancelledCallback(CC_CALLBACK_2(Widget::onTouchCancelled, this));
         _eventDispatcher->addEventListenerWithSceneGraphPriority(_touchListener, this);
     }
     else

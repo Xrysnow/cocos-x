@@ -439,6 +439,11 @@ void EventDispatcher::dissociateNodeAndEventListener(Node* node, EventListener* 
 
 void EventDispatcher::addEventListener(EventListener* listener)
 {
+    if (listener->getType() == EventListener::Type::TOUCH_ONE_BY_ONE)
+    {
+        // A previous registration may have ended before its touches did.
+        static_cast<EventListenerTouchOneByOne*>(listener)->_claimedTouches.clear();
+    }
     if (listener->getType() == EventListener::Type::CUSTOM)
     {
         auto name = listener->getListenerID();
@@ -997,54 +1002,39 @@ void EventDispatcher::dispatchTouchEvent(EventTouch* event)
                 event->setCurrentTarget(listener->_node);
 
                 bool isClaimed = false;
-                std::vector<Touch*>::iterator removedIter;
-
-                EventTouch::EventCode eventCode = event->getEventCode();
+                const auto eventCode = event->getEventCode();
+                auto& claims = listener->_claimedTouches;
 
                 if (eventCode == EventTouch::EventCode::BEGAN)
                 {
-                    if (listener->onTouchBegan)
+                    if (auto callback = listener->_onTouchBegan)
                     {
-                        isClaimed = listener->onTouchBegan(touches, event);
+                        isClaimed = (*callback)(touches, event);
                         if (isClaimed && listener->_isRegistered)
-                        {
-                            listener->_claimedTouches.emplace_back(touches);
-                        }
+                            claims.emplace_back(touches);
                     }
                 }
-                else if (!listener->_claimedTouches.empty() &&
-                         ((removedIter = std::find(listener->_claimedTouches.begin(), listener->_claimedTouches.end(),
-                                                   touches)) != listener->_claimedTouches.end()))
+                else if (const auto claim = std::find(claims.begin(), claims.end(), touches); claim != claims.end())
                 {
                     isClaimed = true;
+                    // Finish the claim before invoking code that can dispatch another
+                    // touch or remove this listener and invalidate the iterator.
+                    if (eventCode == EventTouch::EventCode::ENDED || eventCode == EventTouch::EventCode::CANCELLED)
+                        claims.erase(claim);
 
                     switch (eventCode)
                     {
                     case EventTouch::EventCode::MOVED:
-                        if (listener->onTouchMoved)
-                        {
-                            listener->onTouchMoved(touches, event);
-                        }
+                        if (auto callback = listener->_onTouchMoved)
+                            (*callback)(touches, event);
                         break;
                     case EventTouch::EventCode::ENDED:
-                        if (listener->onTouchEnded)
-                        {
-                            listener->onTouchEnded(touches, event);
-                        }
-                        if (listener->_isRegistered)
-                        {
-                            listener->_claimedTouches.erase(removedIter);
-                        }
+                        if (auto callback = listener->_onTouchEnded)
+                            (*callback)(touches, event);
                         break;
                     case EventTouch::EventCode::CANCELLED:
-                        if (listener->onTouchCancelled)
-                        {
-                            listener->onTouchCancelled(touches, event);
-                        }
-                        if (listener->_isRegistered)
-                        {
-                            listener->_claimedTouches.erase(removedIter);
-                        }
+                        if (auto callback = listener->_onTouchCancelled)
+                            (*callback)(touches, event);
                         break;
                     default:
                         CCASSERT(false, "The eventcode is invalid.");
@@ -1104,28 +1094,20 @@ void EventDispatcher::dispatchTouchEvent(EventTouch* event)
             switch (event->getEventCode())
             {
             case EventTouch::EventCode::BEGAN:
-                if (listener->onTouchesBegan)
-                {
-                    listener->onTouchesBegan(mutableTouches, event);
-                }
+                if (auto callback = listener->_onTouchesBegan)
+                    (*callback)(mutableTouches, event);
                 break;
             case EventTouch::EventCode::MOVED:
-                if (listener->onTouchesMoved)
-                {
-                    listener->onTouchesMoved(mutableTouches, event);
-                }
+                if (auto callback = listener->_onTouchesMoved)
+                    (*callback)(mutableTouches, event);
                 break;
             case EventTouch::EventCode::ENDED:
-                if (listener->onTouchesEnded)
-                {
-                    listener->onTouchesEnded(mutableTouches, event);
-                }
+                if (auto callback = listener->_onTouchesEnded)
+                    (*callback)(mutableTouches, event);
                 break;
             case EventTouch::EventCode::CANCELLED:
-                if (listener->onTouchesCancelled)
-                {
-                    listener->onTouchesCancelled(mutableTouches, event);
-                }
+                if (auto callback = listener->_onTouchesCancelled)
+                    (*callback)(mutableTouches, event);
                 break;
             default:
                 CCASSERT(false, "The eventcode is invalid.");

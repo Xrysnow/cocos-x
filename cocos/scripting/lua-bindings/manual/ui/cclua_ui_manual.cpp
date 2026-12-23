@@ -26,7 +26,6 @@
 #include "scripting/lua-bindings/auto/cclua_ui_auto.hpp"
 #include "scripting/lua-bindings/manual/ui/cclua_ui_values.hpp"
 #include "scripting/lua-bindings/manual/lua_conversion/detail/binding_macros.hpp"
-#include "base/EventListenerFocus.h"
 #include "ui/CocosGUI.h"
 #include "WidgetCompatLua.h"
 #if CC_ENABLE_VIDEO_PLATFORM
@@ -56,17 +55,6 @@ int editBoxUnregister(lua_State* lua_S)
     LUA_INVOKE_FOOTER("0");
 }
 
-int focusRegister(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.EventListenerFocus", "cc.EventListenerFocus:registerScriptHandler");
-    const auto assign = [](cc::EventListenerFocus* self,
-                           std::function<void(cc::ui::Widget*, cc::ui::Widget*)> callback) {
-        self->onFocusChanged = std::move(callback);
-    };
-    LUA_TRY_INVOKE(1, assign);
-    LUA_INVOKE_FOOTER("1");
-}
-
 void extend(lua_State* L, const char* name, const luaL_Reg* methods)
 {
     lua_getfield(L, LUA_REGISTRYINDEX, name);
@@ -81,14 +69,11 @@ int register_all_cc_ui_manual(lua_State* L)
 {
     const luaL_Reg field[] = {{"setCursorChar", textFieldSetCursorChar}, {nullptr, nullptr}};
     const luaL_Reg edit[] = {{"unregisterScriptEditBoxHandler", editBoxUnregister}, {nullptr, nullptr}};
-    const luaL_Reg focus[] = {{"registerScriptHandler", focusRegister}, {nullptr, nullptr}};
     if (luaL_loadbuffer(L, widgetCompatLua, sizeof(widgetCompatLua) - 1, "@ccui/WidgetCompat.lua") ||
         lua_pcall(L, 0, 0, 0))
         return lua_error(L);
     extend(L, "ccui.TextField", field);
     extend(L, "ccui.EditBox", edit);
-    // Core is the only owner of the Focus class, parent and collector.
-    extend(L, "cc.EventListenerFocus", focus);
     return 0;
 }
 

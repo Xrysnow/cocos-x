@@ -2,6 +2,7 @@
 #include "lua_conversion/lua_conversion.hpp"
 #include "cocos.h"
 #include "2d/ProtectedNode.h"
+#include "ui/UIWidget.h"
 #include "base/AsyncTaskPool.h"
 #include "scripting/lua-bindings/manual/ComponentLua.h"
 #include "renderer/Renderer.h"
@@ -353,12 +354,19 @@ int luaReg_Core_ccFileUtils(lua_State* lua_S)
 	return 0;
 }
 
+int lua_cc_EventAcceleration_getSample(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventAcceleration", "cc.EventAcceleration:getSample");
+	LUA_TRY_INVOKE_R(0, &cc::EventAcceleration::getSample);
+	LUA_INVOKE_FOOTER("0");
+}
 int luaReg_Core_ccEventAcceleration(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
 	LUA_CLS_DEF_BASE(cc::EventAcceleration, "EventAcceleration", "cc.EventAcceleration",
 		cc::EventAcceleration, "cc.Event",
 		nullptr, nullptr);
+	LUA_METHOD("getSample", lua_cc_EventAcceleration_getSample);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;
@@ -511,10 +519,18 @@ int luaReg_Core_ccEventFocus(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
-int lua_cc_EventListenerAcceleration_init(lua_State* lua_S)
+int lua_cc_EventListenerAcceleration_createWithCallback(lua_State* lua_S)
 {
-	LUA_INVOKE_HEADER("cc.EventListenerAcceleration", "cc.EventListenerAcceleration:init");
-	LUA_TRY_INVOKE_R(1, &cc::EventListenerAcceleration::init);
+	LUA_SINVOKE_HEADER("cc.EventListenerAcceleration", "cc.EventListenerAcceleration:createWithCallback");
+	if (argc == 1 && !ok && lua_isnil(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(1, &cc::EventListenerAcceleration::create);
+	}
+	LUA_SINVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerAcceleration_setAccelerationCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerAcceleration", "cc.EventListenerAcceleration:setAccelerationCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerAcceleration::setAccelerationCallback);
 	LUA_INVOKE_FOOTER("1");
 }
 int luaReg_Core_ccEventListenerAcceleration(lua_State* lua_S)
@@ -523,7 +539,8 @@ int luaReg_Core_ccEventListenerAcceleration(lua_State* lua_S)
 	LUA_CLS_DEF_BASE(cc::EventListenerAcceleration, "EventListenerAcceleration", "cc.EventListenerAcceleration",
 		cc::EventListenerAcceleration, "cc.EventListener",
 		nullptr, nullptr);
-	LUA_METHOD("init", lua_cc_EventListenerAcceleration_init);
+	LUA_METHOD("setAccelerationCallback", lua_cc_EventListenerAcceleration_setAccelerationCallback);
+	LUA_METHOD("createWithCallback", lua_cc_EventListenerAcceleration_createWithCallback);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;
@@ -546,6 +563,12 @@ int lua_cc_EventListenerFocus_create_1(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, static_cast<cc::IntrusivePtr<cc::EventListenerFocus>(*)()>(&cc::EventListenerFocus::create));
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_EventListenerFocus_setFocusChangedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerFocus", "cc.EventListenerFocus:setFocusChangedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerFocus::setFocusChangedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccEventListenerFocus(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -554,6 +577,7 @@ int luaReg_Core_ccEventListenerFocus(lua_State* lua_S)
 		nullptr, nullptr);
 	LUA_METHOD("clone", lua_cc_EventListenerFocus_clone_1);
 	LUA_METHOD("init", lua_cc_EventListenerFocus_init);
+	LUA_METHOD("setFocusChangedCallback", lua_cc_EventListenerFocus_setFocusChangedCallback);
 	LUA_METHOD("create", lua_cc_EventListenerFocus_create_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
@@ -571,6 +595,18 @@ int lua_cc_EventListenerKeyboard_create_1(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, static_cast<cc::IntrusivePtr<cc::EventListenerKeyboard>(*)()>(&cc::EventListenerKeyboard::create));
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_EventListenerKeyboard_setKeyPressedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerKeyboard", "cc.EventListenerKeyboard:setKeyPressedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerKeyboard::setKeyPressedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerKeyboard_setKeyReleasedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerKeyboard", "cc.EventListenerKeyboard:setKeyReleasedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerKeyboard::setKeyReleasedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccEventListenerKeyboard(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -578,6 +614,8 @@ int luaReg_Core_ccEventListenerKeyboard(lua_State* lua_S)
 		cc::EventListenerKeyboard, "cc.EventListener",
 		nullptr, nullptr);
 	LUA_METHOD("init", lua_cc_EventListenerKeyboard_init);
+	LUA_METHOD("setKeyPressedCallback", lua_cc_EventListenerKeyboard_setKeyPressedCallback);
+	LUA_METHOD("setKeyReleasedCallback", lua_cc_EventListenerKeyboard_setKeyReleasedCallback);
 	LUA_METHOD("create", lua_cc_EventListenerKeyboard_create_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
@@ -710,6 +748,30 @@ int lua_cc_EventListenerMouse_create_1(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, static_cast<cc::IntrusivePtr<cc::EventListenerMouse>(*)()>(&cc::EventListenerMouse::create));
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_EventListenerMouse_setMouseDownCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerMouse", "cc.EventListenerMouse:setMouseDownCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerMouse::setMouseDownCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerMouse_setMouseUpCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerMouse", "cc.EventListenerMouse:setMouseUpCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerMouse::setMouseUpCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerMouse_setMouseMoveCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerMouse", "cc.EventListenerMouse:setMouseMoveCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerMouse::setMouseMoveCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerMouse_setMouseScrollCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerMouse", "cc.EventListenerMouse:setMouseScrollCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerMouse::setMouseScrollCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccEventListenerMouse(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -717,6 +779,10 @@ int luaReg_Core_ccEventListenerMouse(lua_State* lua_S)
 		cc::EventListenerMouse, "cc.EventListener",
 		nullptr, nullptr);
 	LUA_METHOD("init", lua_cc_EventListenerMouse_init);
+	LUA_METHOD("setMouseDownCallback", lua_cc_EventListenerMouse_setMouseDownCallback);
+	LUA_METHOD("setMouseMoveCallback", lua_cc_EventListenerMouse_setMouseMoveCallback);
+	LUA_METHOD("setMouseScrollCallback", lua_cc_EventListenerMouse_setMouseScrollCallback);
+	LUA_METHOD("setMouseUpCallback", lua_cc_EventListenerMouse_setMouseUpCallback);
 	LUA_METHOD("create", lua_cc_EventListenerMouse_create_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
@@ -746,6 +812,30 @@ int lua_cc_EventListenerTouchOneByOne_create_1(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, static_cast<cc::IntrusivePtr<cc::EventListenerTouchOneByOne>(*)()>(&cc::EventListenerTouchOneByOne::create));
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_EventListenerTouchOneByOne_setTouchBeganCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchOneByOne", "cc.EventListenerTouchOneByOne:setTouchBeganCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchOneByOne::setTouchBeganCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchOneByOne_setTouchMovedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchOneByOne", "cc.EventListenerTouchOneByOne:setTouchMovedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchOneByOne::setTouchMovedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchOneByOne_setTouchEndedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchOneByOne", "cc.EventListenerTouchOneByOne:setTouchEndedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchOneByOne::setTouchEndedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchOneByOne_setTouchCancelledCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchOneByOne", "cc.EventListenerTouchOneByOne:setTouchCancelledCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchOneByOne::setTouchCancelledCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccEventListenerTouchOneByOne(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -755,6 +845,10 @@ int luaReg_Core_ccEventListenerTouchOneByOne(lua_State* lua_S)
 	LUA_METHOD("init", lua_cc_EventListenerTouchOneByOne_init);
 	LUA_METHOD("isSwallowTouches", lua_cc_EventListenerTouchOneByOne_isSwallowTouches);
 	LUA_METHOD("setSwallowTouches", lua_cc_EventListenerTouchOneByOne_setSwallowTouches);
+	LUA_METHOD("setTouchBeganCallback", lua_cc_EventListenerTouchOneByOne_setTouchBeganCallback);
+	LUA_METHOD("setTouchCancelledCallback", lua_cc_EventListenerTouchOneByOne_setTouchCancelledCallback);
+	LUA_METHOD("setTouchEndedCallback", lua_cc_EventListenerTouchOneByOne_setTouchEndedCallback);
+	LUA_METHOD("setTouchMovedCallback", lua_cc_EventListenerTouchOneByOne_setTouchMovedCallback);
 	LUA_METHOD("create", lua_cc_EventListenerTouchOneByOne_create_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
@@ -772,6 +866,30 @@ int lua_cc_EventListenerTouchAllAtOnce_create_1(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, static_cast<cc::IntrusivePtr<cc::EventListenerTouchAllAtOnce>(*)()>(&cc::EventListenerTouchAllAtOnce::create));
 	LUA_SINVOKE_FOOTER("0");
 }
+int lua_cc_EventListenerTouchAllAtOnce_setTouchesBeganCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchAllAtOnce", "cc.EventListenerTouchAllAtOnce:setTouchesBeganCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchAllAtOnce::setTouchesBeganCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchAllAtOnce_setTouchesMovedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchAllAtOnce", "cc.EventListenerTouchAllAtOnce:setTouchesMovedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchAllAtOnce::setTouchesMovedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchAllAtOnce_setTouchesEndedCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchAllAtOnce", "cc.EventListenerTouchAllAtOnce:setTouchesEndedCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchAllAtOnce::setTouchesEndedCallback);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_EventListenerTouchAllAtOnce_setTouchesCancelledCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.EventListenerTouchAllAtOnce", "cc.EventListenerTouchAllAtOnce:setTouchesCancelledCallback");
+	LUA_TRY_INVOKE(1, &cc::EventListenerTouchAllAtOnce::setTouchesCancelledCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccEventListenerTouchAllAtOnce(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -779,6 +897,10 @@ int luaReg_Core_ccEventListenerTouchAllAtOnce(lua_State* lua_S)
 		cc::EventListenerTouchAllAtOnce, "cc.EventListener",
 		nullptr, nullptr);
 	LUA_METHOD("init", lua_cc_EventListenerTouchAllAtOnce_init);
+	LUA_METHOD("setTouchesBeganCallback", lua_cc_EventListenerTouchAllAtOnce_setTouchesBeganCallback);
+	LUA_METHOD("setTouchesCancelledCallback", lua_cc_EventListenerTouchAllAtOnce_setTouchesCancelledCallback);
+	LUA_METHOD("setTouchesEndedCallback", lua_cc_EventListenerTouchAllAtOnce_setTouchesEndedCallback);
+	LUA_METHOD("setTouchesMovedCallback", lua_cc_EventListenerTouchAllAtOnce_setTouchesMovedCallback);
 	LUA_METHOD("create", lua_cc_EventListenerTouchAllAtOnce_create_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);

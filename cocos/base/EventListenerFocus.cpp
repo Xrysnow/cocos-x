@@ -35,7 +35,7 @@ NS_CC_BEGIN
 
 const std::string EventListenerFocus::LISTENER_ID = "__cc_focus_event";
 
-EventListenerFocus::EventListenerFocus() : onFocusChanged(nullptr) {}
+EventListenerFocus::EventListenerFocus() = default;
 
 EventListenerFocus::~EventListenerFocus()
 {
@@ -52,19 +52,18 @@ cc::IntrusivePtr<EventListenerFocus> EventListenerFocus::create()
     return nullptr;
 }
 
+void EventListenerFocus::setFocusChangedCallback(std::function<void(ui::Widget*, ui::Widget*)> callback)
+{
+    _onFocusChanged = makeCallback(std::move(callback));
+}
+
 cc::IntrusivePtr<EventListener> EventListenerFocus::clone()
 {
-    cc::IntrusivePtr ret{new EventListenerFocus};
-    if (ret->init())
-    {
-
-
-        ret->onFocusChanged = onFocusChanged;
-    }
-    else
-    {
+    auto ret = create();
+    if (!ret)
         return nullptr;
-    }
+
+    ret->_onFocusChanged = copyCallback(_onFocusChanged);
     return ret;
 }
 
@@ -77,9 +76,9 @@ bool EventListenerFocus::init()
         auto keepAlive = cc::IntrusivePtr{this};
         auto loseFocus = cc::IntrusivePtr{focusEvent->_widgetLoseFocus};
         auto getFocus = cc::IntrusivePtr{focusEvent->_widgetGetFocus};
-        if (auto callback = onFocusChanged)
+        if (auto callback = _onFocusChanged)
         {
-            callback(loseFocus.get(), getFocus.get());
+            (*callback)(loseFocus.get(), getFocus.get());
         }
     };
     if (EventListener::init(Type::FOCUS, LISTENER_ID, listener))
@@ -91,13 +90,7 @@ bool EventListenerFocus::init()
 
 bool EventListenerFocus::checkAvailable()
 {
-    if (onFocusChanged == nullptr)
-    {
-        CCASSERT(false, "Invalid EventListenerFocus!");
-        return false;
-    }
-
-    return true;
+    return static_cast<bool>(_onFocusChanged);
 }
 
 NS_CC_END

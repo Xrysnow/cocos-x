@@ -28,9 +28,6 @@
 
 #if CC_ENABLE_SCRIPT_BINDING
 
-    #include "base/Scheduler.h"
-    #include "2d/Node.h"
-
 bool CC_DLL cc_assert_script_compatible(const char* msg)
 {
     auto* manager = cc::ScriptEngineManager::getInstanceIfExists();
@@ -43,77 +40,6 @@ bool CC_DLL cc_assert_script_compatible(const char* msg)
 }
 
 NS_CC_BEGIN
-
-//
-// // ScriptHandlerEntry
-
-cc::IntrusivePtr<ScriptHandlerEntry> ScriptHandlerEntry::create(int handler)
-{
-    cc::IntrusivePtr entry{new ScriptHandlerEntry(handler)};
-    return entry;
-}
-
-ScriptHandlerEntry::~ScriptHandlerEntry()
-{
-    if (_handler != 0)
-    {
-        auto* manager = ScriptEngineManager::getInstanceIfExists();
-        auto* engine = manager ? manager->getScriptEngine() : nullptr;
-        if (engine)
-            engine->removeScriptHandler(_handler);
-        LUALOG("[LUA] Remove event handler: %d", _handler);
-        _handler = 0;
-    }
-}
-
-//
-// // SchedulerScriptHandlerEntry
-
-cc::IntrusivePtr<SchedulerScriptHandlerEntry> SchedulerScriptHandlerEntry::create(int handler, float interval, bool paused)
-{
-    cc::IntrusivePtr entry{new SchedulerScriptHandlerEntry(handler)};
-    entry->init(interval, paused);
-    return entry;
-}
-
-bool SchedulerScriptHandlerEntry::init(float interval, bool paused)
-{
-    _timer = cc::IntrusivePtr{new TimerScriptHandler()}.detach();
-    _timer->initWithScriptHandler(_handler, interval);
-    _paused = paused;
-    LUALOG("[LUA] ADD script schedule: %d, entryID: %d", _handler, _entryId);
-    return true;
-}
-
-SchedulerScriptHandlerEntry::~SchedulerScriptHandlerEntry()
-{
-    _timer->release();
-    LUALOG("[LUA] DEL script schedule %d, entryID: %d", _handler, _entryId);
-}
-
-//
-// // TouchScriptHandlerEntry
-
-cc::IntrusivePtr<TouchScriptHandlerEntry> TouchScriptHandlerEntry::create(int handler,
-                                                         bool isMultiTouches,
-                                                         int priority,
-                                                         bool swallowsTouches)
-{
-    cc::IntrusivePtr entry{new TouchScriptHandlerEntry(handler)};
-    entry->init(isMultiTouches, priority, swallowsTouches);
-    return entry;
-}
-
-TouchScriptHandlerEntry::~TouchScriptHandlerEntry() {}
-
-bool TouchScriptHandlerEntry::init(bool isMultiTouches, int priority, bool swallowsTouches)
-{
-    _isMultiTouches  = isMultiTouches;
-    _priority        = priority;
-    _swallowsTouches = swallowsTouches;
-
-    return true;
-}
 
 //
 // // ScriptEngineManager
@@ -164,19 +90,6 @@ void ScriptEngineManager::destroyInstance()
 ScriptEngineManager* ScriptEngineManager::getInstanceIfExists() noexcept
 {
     return s_pSharedScriptEngineManager;
-}
-
-void ScriptEngineManager::sendNodeEventToLua(Node* node, int action)
-{
-    auto scriptEngine = getInstance()->getScriptEngine();
-    if (scriptEngine)
-    {
-
-        BasicScriptData data(node, (void*)&action);
-        ScriptEvent scriptEvent(kNodeEvent, (void*)&data);
-
-        scriptEngine->sendEvent(scriptEvent);
-    }
 }
 
 int ScriptEngineManager::sendEventToLua(const ScriptEvent& event)

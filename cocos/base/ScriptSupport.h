@@ -47,7 +47,7 @@ typedef struct lua_State lua_State;
 
 NS_CC_BEGIN
 
-class TimerScriptHandler;
+class Node;
 class Layer;
 class MenuItem;
 class CallFunc;
@@ -60,179 +60,12 @@ enum ccScriptType
     kScriptTypeLua,
 };
 
-/**
- * This classes is wrapped to store the handler corresponding to the Lua function pointer and assign the handler a
- * unique id
- * @js NA
- */
-class ScriptHandlerEntry : public Ref
-{
-public:
-    /**
-     * create a ScriptHandlerEntry instance by the handler.
-     *
-     * @param handler corresponding to the Lua function pointer.
-     * @return ScriptHandlerEntry instance.
-     * @lua NA
-     * @js NA
-     */
-    static cc::IntrusivePtr<ScriptHandlerEntry> create(int handler);
-
-    /**
-     * Destructor of ScriptHandlerEntry.
-     * @lua NA
-     * @js NA
-     */
-    virtual ~ScriptHandlerEntry();
-
-    /**
-     * Get the handler corresponding to the Lua function pointer.
-     *
-     * @return the handler corresponding to the Lua function pointer.
-     * @lua NA
-     * @js NA
-     */
-    int getHandler() { return _handler; }
-
-    /**
-     * Get the unique id corresponding to the handler.
-     *
-     * @return the unique id corresponding to the handler.
-     * @lua NA
-     * @js NA
-     */
-    int getEntryId() { return _entryId; }
-
-protected:
-    ScriptHandlerEntry(int handler) : _handler(handler)
-    {
-        static int newEntryId = 0;
-        newEntryId++;
-        _entryId = newEntryId;
-    }
-
-    int _handler;
-    int _entryId;
-};
-
-/**
- * The SchedulerScriptHandlerEntry is used to store the handler corresponding to the Lua function pointer and assign the
- * handler a unique id like ScriptHandlerEntry. Meanwhile,create a timer that named TimerScriptHandler to execute the
- * Lua function corresponding to the handler in the interval time if the SchedulerScriptHandlerEntry object isn't
- * paused.
- * @js NA
- */
-class SchedulerScriptHandlerEntry : public ScriptHandlerEntry
-{
-public:
-    /**
-     * create a SchedulerScriptHandlerEntry object.
-     *
-     * @param handler the index corresponding to the Lua function pointer.
-     * @param interval the interval to execute the Lua function. If the value is 0, then the lua function will be
-     * scheduled every frame.
-     * @param paused if paused is true, then the timer won't be started until it is resumed.
-     * @return a SchedulerScriptHandlerEntry object.
-     * @js NA
-     * @lua NA
-     */
-    static cc::IntrusivePtr<SchedulerScriptHandlerEntry> create(int handler, float interval, bool paused);
-
-    /**
-     * Destructor of SchedulerScriptHandlerEntry.
-     * @js NA
-     * @lua NA
-     */
-    virtual ~SchedulerScriptHandlerEntry();
-
-    /**
-     * Get the pointer of TimerScriptHandler object.
-     *
-     * @return the pointer of TimerScriptHandler object.
-     * @js NA
-     * @lua NA
-     */
-    TimerScriptHandler* getTimer() { return _timer; }
-
-    /**
-     * Get the flag whether paused or not.
-     *
-     * @return the flag whether paused or not.
-     * @js NA
-     * @lua NA
-     */
-    bool isPaused() { return _paused; }
-    /**
-     * Set the markedForDeletion flag true.
-     * @js NA
-     * @lua NA
-     */
-    void markedForDeletion() { _markedForDeletion = true; }
-    /**
-     * Get the flag whether markedForDeletion or not.
-     *
-     * @return the flag whether markedForDeletion or not.
-     * @js NA
-     * @lua NA
-     */
-    bool isMarkedForDeletion() { return _markedForDeletion; }
-
-private:
-    SchedulerScriptHandlerEntry(int handler)
-        : ScriptHandlerEntry(handler), _timer(nullptr), _paused(false), _markedForDeletion(false)
-    {}
-    bool init(float interval, bool paused);
-
-    TimerScriptHandler* _timer;
-    bool _paused;
-    bool _markedForDeletion;
-};
-
-/**
- * @cond
- * @js NA
- */
-class TouchScriptHandlerEntry : public ScriptHandlerEntry
-{
-public:
-    static cc::IntrusivePtr<TouchScriptHandlerEntry> create(int handler, bool isMultiTouches, int priority, bool swallowsTouches);
-
-    virtual ~TouchScriptHandlerEntry();
-
-    bool isMultiTouches() { return _isMultiTouches; }
-
-    int getPriority() { return _priority; }
-
-    bool getSwallowsTouches() { return _swallowsTouches; }
-
-private:
-    TouchScriptHandlerEntry(int handler)
-        : ScriptHandlerEntry(handler), _isMultiTouches(false), _priority(0), _swallowsTouches(false)
-    {}
-    bool init(bool isMultiTouches, int priority, bool swallowsTouches);
-
-    bool _isMultiTouches;
-    int _priority;
-    bool _swallowsTouches;
-};
-
-/**
- * @endcond
- * @js NA
- */
-
 /** ScriptEventType enum*/
 enum ScriptEventType
 {
-    kNodeEvent = 0,
-    kMenuClickedEvent,
-    kCallFuncEvent,
-    kScheduleEvent,
-    kTouchEvent,
-    kTouchesEvent,
-    kKeypadEvent,
-    kAccelerometerEvent,
-    kControlEvent,
+    // Keep established values for the remaining script event channels.
+    kCallFuncEvent = 2,
+    kControlEvent = 8,
     kCommonEvent,
     kComponentEvent,
     kRestartGame,
@@ -312,174 +145,6 @@ struct ActionObjectScriptData
      */
     ActionObjectScriptData(void* inObject, int* inValue = nullptr, void* inParam = nullptr)
         : nativeObject(inObject), eventType(inValue), param(inParam)
-    {}
-};
-
-/**
- * For Lua, the SchedulerScriptData is used to find the Lua function pointer by the handler, then call the Lua function
- * by push the elapse into the Lua stack as a parameter when scheduler update event is triggered.
- * @js NA
- */
-struct SchedulerScriptData
-{
-    /**
-     * the handler corresponding to the Lua function pointer, only use in the Lua.
-     *
-     * @js NA
-     * @lua NA
-     */
-    int handler;
-    /**
-     * the parameter would be passed in to the Lua function, only use in the Lua.
-     *
-     * @js NA
-     * @lua NA
-     */
-    float elapse;
-    // js use
-    void* node;
-
-    /**
-     * Constructor of SchedulerScriptData.
-     *
-     * @js NA
-     * @lua NA
-     */
-    SchedulerScriptData(int inHandler, float inElapse, void* inNode = nullptr)
-        : handler(inHandler), elapse(inElapse), node(inNode)
-    {}
-};
-
-/**
- * For Lua, the TouchesScriptData is used to find the Lua function pointer by the nativeObject, then call the Lua
- * function by push touches data and actionType into the Lua stack as the parameters when the touches event is
- * triggered.
- * @js NA
- */
-struct TouchesScriptData
-{
-    /**
-     * The EventTouch::EventCode type.
-     *
-     * @lua NA
-     * @js NA
-     */
-    EventTouch::EventCode actionType;
-    /**
-     * For Lua, it Used to find the Lua function pointer by the ScriptHandlerMgr.
-     *
-     * @lua NA
-     * @js NA
-     */
-    void* nativeObject;
-    /**
-     * The vector of Touch.For Lua, it would be convert to the Lua table form to be pushed into the Lua stack.
-     *
-     * @lua NA
-     * @js NA
-     */
-    const std::vector<Touch*>& touches;
-    /**
-     * event information, it is useless for Lua.
-     *
-     * @lua NA
-     * @js NA
-     */
-    Event* event;
-
-    /**
-     * Constructor of TouchesScriptData.
-     *
-     * @lua NA
-     * @js NA
-     */
-    TouchesScriptData(EventTouch::EventCode inActionType,
-                      void* inNativeObject,
-                      const std::vector<Touch*>& inTouches,
-                      Event* evt)
-        : actionType(inActionType), nativeObject(inNativeObject), touches(inTouches), event(evt)
-    {}
-};
-
-/**
- * For Lua, the TouchScriptData is used to find the Lua function pointer by the nativeObject, then call the Lua function
- * by push touch data and actionType converted to string type into the Lua stack as the parameters when the touch event
- * is triggered.
- * @js NA
- */
-struct TouchScriptData
-{
-    /**
-     * The EventTouch::EventCode type.
-     *
-     * @lua NA
-     * @js NA
-     */
-    EventTouch::EventCode actionType;
-    /**
-     * For Lua, it Used to find the Lua function pointer by the ScriptHandlerMgr.
-     *
-     * @lua NA
-     * @js NA
-     */
-    void* nativeObject;
-    /**
-     * touch information. it would be in x,y form to push into the Lua stack.
-     *
-     * @lua NA
-     * @js NA
-     */
-    Touch* touch;
-    /**
-     * event information,it is useless for Lua.
-     *
-     * @lua NA
-     * @js NA
-     */
-    Event* event;
-
-    /**
-     * Constructor of TouchScriptData.
-     *
-     * @lua NA
-     * @js NA
-     */
-    TouchScriptData(EventTouch::EventCode inActionType, void* inNativeObject, Touch* inTouch, Event* evt)
-        : actionType(inActionType), nativeObject(inNativeObject), touch(inTouch), event(evt)
-    {}
-};
-
-/**
- * For Lua, the KeypadScriptData is used to find the Lua function pointer by the nativeObject, then call the Lua
- * function by push the actionType converted to string type into the Lua stack as the parameters when the Keypad event
- * is triggered.
- * @js NA
- */
-struct KeypadScriptData
-{
-    /**
-     * The specific type of EventKeyboard::KeyCode
-     *
-     * @lua NA
-     * @js NA
-     */
-    EventKeyboard::KeyCode actionType;
-    /**
-     * For Lua, it Used to find the Lua function pointer by the ScriptHandlerMgr.
-     *
-     * @lua NA
-     * @js NA
-     */
-    void* nativeObject;
-
-    /**
-     * Constructor of KeypadScriptData.
-     *
-     * @lua NA
-     * @js NA
-     */
-    KeypadScriptData(EventKeyboard::KeyCode inActionType, void* inNativeObject)
-        : actionType(inActionType), nativeObject(inNativeObject)
     {}
 };
 
@@ -759,7 +424,6 @@ public:
     virtual void garbageCollect() {}
 };
 
-class Node;
 /**
  * ScriptEngineManager is a singleton which manager an object instance of ScriptEngineProtocol, such as LuaEngine.
  *
@@ -820,17 +484,6 @@ public:
      * @js NA
      */
     static void destroyInstance();
-
-    /**
-     * Call the Lua function when the event of node is triggered.
-     *
-     * @param node the nativeobject triggers the event.
-     * @param action the specific type.
-     *
-     * @lua NA
-     * @js NA
-     */
-    static void sendNodeEventToLua(Node* node, int action);
 
     /**
      * Send a event to lua script

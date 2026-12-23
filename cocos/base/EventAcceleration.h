@@ -36,6 +36,15 @@
 
 NS_CC_BEGIN
 
+/** A dispatch-independent accelerometer reading, with each axis in units of g. */
+struct AccelerationSample
+{
+    double x;
+    double y;
+    double z;
+    double timestamp;
+};
+
 /** @class EventAcceleration
  * @brief Accelerometer event.
  */
@@ -48,9 +57,11 @@ public:
      */
     EventAcceleration(const Acceleration& acc);
 
+    /** Returns a snapshot that can outlive the event. */
+    AccelerationSample getSample() const { return _sample; }
+
 private:
-    Acceleration _acc;
-    friend class EventListenerAcceleration;
+    AccelerationSample _sample;
 };
 
 NS_CC_END

@@ -41,32 +41,6 @@
 
 NS_CC_BEGIN
 
-class ScheduleHandlerDelegate;
-
-/// @cond
-typedef std::vector<ScheduleHandlerDelegate*> VecShedule;
-typedef std::map<cc::Node*, VecShedule> MapNodeSchedules;
-
-class ScheduleHandlerDelegate : public cc::Ref
-{
-public:
-    ScheduleHandlerDelegate() : _isUpdateSchedule(false) {}
-    virtual ~ScheduleHandlerDelegate() {}
-
-    static cc::IntrusivePtr<ScheduleHandlerDelegate> create();
-
-    void scheduleFunc(float elapse);
-
-    virtual void update(float elapse);
-
-    void setUpdateSchedule(bool isUpdateSchedule) { _isUpdateSchedule = isUpdateSchedule; }
-    bool isUpdateSchedule() { return _isUpdateSchedule; }
-
-private:
-    bool _isUpdateSchedule;
-};
-/// @endcond
-
 /**
  * The LuaCallFunc is wrapped to call the callback function in the Lua Conveniently and don't insert useless code to
  * processing the lua in the CallFuncN.

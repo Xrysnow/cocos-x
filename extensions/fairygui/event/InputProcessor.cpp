@@ -51,26 +51,26 @@ InputProcessor::InputProcessor(GComponent* owner) :
 #ifdef CC_PLATFORM_PC
     _mouseListener = (mouseListener = EventListenerMouse::create()).get();
     CC_SAFE_RETAIN(_mouseListener);
-    _mouseListener->onMouseDown = CC_CALLBACK_1(InputProcessor::onMouseDown, this);
-    _mouseListener->onMouseUp = CC_CALLBACK_1(InputProcessor::onMouseUp, this);
-    _mouseListener->onMouseMove = CC_CALLBACK_1(InputProcessor::onMouseMove, this);
-    _mouseListener->onMouseScroll = CC_CALLBACK_1(InputProcessor::onMouseScroll, this);
+    _mouseListener->setMouseDownCallback(CC_CALLBACK_1(InputProcessor::onMouseDown, this));
+    _mouseListener->setMouseUpCallback(CC_CALLBACK_1(InputProcessor::onMouseUp, this));
+    _mouseListener->setMouseMoveCallback(CC_CALLBACK_1(InputProcessor::onMouseMove, this));
+    _mouseListener->setMouseScrollCallback(CC_CALLBACK_1(InputProcessor::onMouseScroll, this));
     _owner->displayObject()->getEventDispatcher()->addEventListenerWithSceneGraphPriority(_mouseListener, _owner->displayObject());
 #endif
 
     _touchListener = (touchListener = EventListenerTouchOneByOne::create()).get();
     CC_SAFE_RETAIN(_touchListener);
     _touchListener->setSwallowTouches(false);
-    _touchListener->onTouchBegan = CC_CALLBACK_2(InputProcessor::onTouchBegan, this);
-    _touchListener->onTouchMoved = CC_CALLBACK_2(InputProcessor::onTouchMoved, this);
-    _touchListener->onTouchEnded = CC_CALLBACK_2(InputProcessor::onTouchEnded, this);
-    _touchListener->onTouchCancelled = CC_CALLBACK_2(InputProcessor::onTouchCancelled, this);
+    _touchListener->setTouchBeganCallback(CC_CALLBACK_2(InputProcessor::onTouchBegan, this));
+    _touchListener->setTouchMovedCallback(CC_CALLBACK_2(InputProcessor::onTouchMoved, this));
+    _touchListener->setTouchEndedCallback(CC_CALLBACK_2(InputProcessor::onTouchEnded, this));
+    _touchListener->setTouchCancelledCallback(CC_CALLBACK_2(InputProcessor::onTouchCancelled, this));
     _owner->displayObject()->getEventDispatcher()->addEventListenerWithSceneGraphPriority(_touchListener, _owner->displayObject());
 
     _keyboardListener = (keyboardListener = EventListenerKeyboard::create()).get();
     CC_SAFE_RETAIN(_keyboardListener);
-    _keyboardListener->onKeyPressed = CC_CALLBACK_2(InputProcessor::onKeyDown, this);
-    _keyboardListener->onKeyReleased = CC_CALLBACK_2(InputProcessor::onKeyUp, this);
+    _keyboardListener->setKeyPressedCallback(CC_CALLBACK_2(InputProcessor::onKeyDown, this));
+    _keyboardListener->setKeyReleasedCallback(CC_CALLBACK_2(InputProcessor::onKeyUp, this));
     _owner->displayObject()->getEventDispatcher()->addEventListenerWithSceneGraphPriority(_keyboardListener, _owner->displayObject());
 }
 

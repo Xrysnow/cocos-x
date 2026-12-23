@@ -72,23 +72,23 @@ public:
     /// Overrides
     virtual cc::IntrusivePtr<EventListener> clone() override;
     virtual bool checkAvailable() override;
-    //
 
-public:
-    typedef std::function<bool(Touch*, Event*)> ccTouchBeganCallback;
-    typedef std::function<void(Touch*, Event*)> ccTouchCallback;
-
-    ccTouchBeganCallback onTouchBegan;
-    ccTouchCallback onTouchMoved;
-    ccTouchCallback onTouchEnded;
-    ccTouchCallback onTouchCancelled;
+    void setTouchBeganCallback(std::function<bool(Touch*, Event*)> callback);
+    void setTouchMovedCallback(std::function<void(Touch*, Event*)> callback);
+    void setTouchEndedCallback(std::function<void(Touch*, Event*)> callback);
+    void setTouchCancelledCallback(std::function<void(Touch*, Event*)> callback);
 
     EventListenerTouchOneByOne();
     bool init();
 
 private:
+    CallbackSlot<bool(Touch*, Event*)> _onTouchBegan;
+    CallbackSlot<void(Touch*, Event*)> _onTouchMoved;
+    CallbackSlot<void(Touch*, Event*)> _onTouchEnded;
+    CallbackSlot<void(Touch*, Event*)> _onTouchCancelled;
+
     std::vector<Touch*> _claimedTouches;
-    bool _needSwallow;
+    bool _needSwallow = false;
 
     friend class EventDispatcher;
 };
@@ -114,19 +114,21 @@ public:
     /// Overrides
     virtual cc::IntrusivePtr<EventListener> clone() override;
     virtual bool checkAvailable() override;
-    //
-public:
-    typedef std::function<void(const std::vector<Touch*>&, Event*)> ccTouchesCallback;
 
-    ccTouchesCallback onTouchesBegan;
-    ccTouchesCallback onTouchesMoved;
-    ccTouchesCallback onTouchesEnded;
-    ccTouchesCallback onTouchesCancelled;
+    void setTouchesBeganCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback);
+    void setTouchesMovedCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback);
+    void setTouchesEndedCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback);
+    void setTouchesCancelledCallback(std::function<void(const std::vector<Touch*>&, Event*)> callback);
 
     EventListenerTouchAllAtOnce();
     bool init();
 
 private:
+    CallbackSlot<void(const std::vector<Touch*>&, Event*)> _onTouchesBegan;
+    CallbackSlot<void(const std::vector<Touch*>&, Event*)> _onTouchesMoved;
+    CallbackSlot<void(const std::vector<Touch*>&, Event*)> _onTouchesEnded;
+    CallbackSlot<void(const std::vector<Touch*>&, Event*)> _onTouchesCancelled;
+
     friend class EventDispatcher;
 };
 

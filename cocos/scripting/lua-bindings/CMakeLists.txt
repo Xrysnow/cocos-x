@@ -212,6 +212,7 @@ endfunction()
 embed_binding_lua(manual/haptics/Haptics.lua manual/haptics/cclua_haptics.cpp HapticsLua.h hapticsLua)
 embed_binding_lua(manual/base/RenderViewCompat.lua auto/cclua_base_retained.cpp RenderViewCompatLua.h renderViewCompatLua)
 embed_binding_lua(manual/base/QueryCompat.lua auto/cclua_base_retained.cpp QueryCompatLua.h queryCompatLua)
+embed_binding_lua(manual/base/EventCompat.lua auto/cclua_base_retained.cpp EventCompatLua.h eventCompatLua)
 embed_binding_lua(manual/ui/WidgetCompat.lua manual/ui/cclua_ui_manual.cpp WidgetCompatLua.h widgetCompatLua)
 embed_binding_lua(manual/3d/GeometryCompat.lua manual/3d/cclua_3d_manual.cpp GeometryCompatLua.h geometryCompatLua)
 

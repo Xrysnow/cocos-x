@@ -29,9 +29,12 @@ THE SOFTWARE.
 #ifndef __CCSCHEDULER_H__
 #define __CCSCHEDULER_H__
 
+#include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
 #include <set>
+#include <vector>
 
 #include "base/Ref.h"
 #include "base/Vector.h"
@@ -126,23 +129,6 @@ protected:
     std::string _key;
 };
 
-#if CC_ENABLE_SCRIPT_BINDING
-
-class CC_DLL TimerScriptHandler : public Timer
-{
-public:
-    bool initWithScriptHandler(int handler, float seconds);
-    int getScriptHandler() const { return _scriptHandler; }
-
-    virtual void trigger(float dt) override;
-    virtual void cancel() override;
-
-private:
-    int _scriptHandler;
-};
-
-#endif
-
 /**
  * @endcond
  */
@@ -155,10 +141,6 @@ private:
 struct _listEntry;
 struct _hashSelectorEntry;
 struct _hashUpdateEntry;
-
-#if CC_ENABLE_SCRIPT_BINDING
-class SchedulerScriptHandlerEntry;
-#endif
 
 /** @brief Scheduler is responsible for triggering the scheduled callbacks.
 You should not use system timer for your game logic. Instead, use this class.
@@ -306,19 +288,21 @@ public:
         this->schedulePerFrame([target](float dt) { target->update(dt); }, target, priority, paused);
     }
 
-#if CC_ENABLE_SCRIPT_BINDING
-    // Schedule for script bindings.
-    /** The scheduled script callback will be called every 'interval' seconds.
-     If paused is true, then it won't be called until it is resumed.
-     If 'interval' is 0, it will be called every frame.
-     return schedule script entry ID, used for unscheduleScriptFunc().
-
-     @warn Don't invoke this function unless you know what you are doing.
-     @js NA
-     @lua NA
+    /** Run a callback after all target updates and timers. Zero interval means once per frame.
+     * Returns a nonzero ID for this scheduler, or zero for an empty callback or invalid interval.
      */
-    unsigned int scheduleScriptFunc(unsigned int handler, float interval, bool paused);
-#endif
+    uint32_t scheduleCallback(std::function<void(float)> callback, float interval, bool paused = false);
+
+    /** Run once after a delay in seconds, in the same phase as scheduleCallback. */
+    uint32_t scheduleOnce(std::function<void(float)> callback, float delay = 0);
+
+    /** Cancel a callback, including from inside the callback itself. Returns false for an inactive ID. */
+    bool cancelCallback(uint32_t id);
+    /** Pause a callback without discarding elapsed time. Returns false for an inactive ID. */
+    bool pauseCallback(uint32_t id);
+    /** Resume a callback. Returns false for an inactive ID. */
+    bool resumeCallback(uint32_t id);
+
     /////////////////////////////////////
 
     // unschedule
@@ -366,15 +350,6 @@ public:
      @since v2.0.0
      */
     void unscheduleAllWithMinPriority(int minPriority);
-
-#if CC_ENABLE_SCRIPT_BINDING
-    /** Unschedule a script entry.
-     * @warning Don't invoke this function unless you know what you are doing.
-     * @js NA
-     * @lua NA
-     */
-    void unscheduleScriptEntry(unsigned int scheduleScriptEntryID);
-#endif
 
     /////////////////////////////////////
 
@@ -498,13 +473,19 @@ protected:
     // If true unschedule will not remove anything from a hash. Elements will only be marked for deletion.
     bool _updateHashLocked;
 
-#if CC_ENABLE_SCRIPT_BINDING
-    Vector<SchedulerScriptHandlerEntry*> _scriptHandlerEntries;
-#endif
-
     // Used for "perform action"
     std::vector<std::function<void()>> _actionsToPerform;
     std::mutex _performMutex;
+
+private:
+    struct ScheduledCallback;
+    uint32_t addCallback(ccSchedulerFunc callback, float interval, bool paused, bool once);
+    using CallbackList = std::vector<std::shared_ptr<ScheduledCallback>>;
+    CallbackList::iterator findCallback(uint32_t id);
+    void updateCallbacks(float dt);
+    uint32_t _nextCallbackID = 0;
+    CallbackList _callbacks;
+    bool _dispatchingCallbacks = false;
 };
 
 // end of base group

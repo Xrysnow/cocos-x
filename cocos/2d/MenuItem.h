@@ -31,6 +31,7 @@ THE SOFTWARE.
 
 // C++ includes
 #include <functional>
+#include <memory>
 
 // cocos2d includes
 #include "2d/Node.h"
@@ -86,6 +87,9 @@ public:
      */
     void setCallback(const ccMenuCallback& callback);
 
+    /** Notify an observer after the item's primary callback. An empty callback removes the observer. */
+    void setActivationCallback(std::function<void(MenuItem*)> callback);
+
     /**
      * @js NA
      */
@@ -113,6 +117,8 @@ protected:
     ccMenuCallback _callback;
 
 private:
+    std::shared_ptr<std::function<void(MenuItem*)>> _activationCallback;
+
     CC_DISALLOW_COPY_AND_ASSIGN(MenuItem);
 };
 

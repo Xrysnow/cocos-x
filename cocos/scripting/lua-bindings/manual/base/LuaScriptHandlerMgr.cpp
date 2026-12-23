@@ -35,16 +35,6 @@ USING_NS_CC;
 
 NS_CC_BEGIN
 
-cc::IntrusivePtr<ScheduleHandlerDelegate> ScheduleHandlerDelegate::create()
-{
-    auto ret = cc::IntrusivePtr{new ScheduleHandlerDelegate()};
-    return ret;
-}
-
-void ScheduleHandlerDelegate::scheduleFunc(float elapse) {}
-
-void ScheduleHandlerDelegate::update(float elapse) {}
-
 cc::IntrusivePtr<LuaCallFunc> LuaCallFunc::create(const std::function<void(Node*)>& func)
 {
     auto ret = cc::IntrusivePtr{new LuaCallFunc()};

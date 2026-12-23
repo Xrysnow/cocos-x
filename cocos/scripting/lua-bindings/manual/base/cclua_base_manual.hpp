@@ -29,17 +29,8 @@
 #include "tolua++.h"
 
 #include "scripting/lua-bindings/manual/base/LuaScriptHandlerMgr.h"
-#include "base/EventListenerAcceleration.h"
 #include "base/EventListenerCustom.h"
 #include "2d/Node.h"
-
-NS_CC_BEGIN
-class LuaEventListenerAcceleration
-{
-public:
-    static cc::IntrusivePtr<EventListenerAcceleration> create();
-};
-NS_CC_END
 
 USING_NS_CC;
 
@@ -52,62 +43,6 @@ TOLUA_API int register_all_cc_math_manual(lua_State* tolua_S);
 TOLUA_API int register_all_cc_shaders_manual(lua_State *tolua_S);
 
 TOLUA_API int register_all_cc_bytearray_manual(lua_State *tulua_S);
-
-struct LuaEventAccelerationData
-{
-    void* acc;
-    Event* event;
-
-    LuaEventAccelerationData(void* inAcc,Event* inEvent)
-    :acc(inAcc),event(inEvent)
-    {
-    }
-};
-
-struct LuaEventKeyboarData
-{
-    int keyCode;
-    Event* event;
-
-    LuaEventKeyboarData(int inKeyCode,Event* inEvent)
-    :keyCode(inKeyCode),event(inEvent)
-    {
-    }
-};
-
-struct LuaEventTouchData
-{
-    Touch* touch;
-    Event* event;
-
-    LuaEventTouchData(Touch* inTouch, Event* inEvent)
-    :touch(inTouch),
-    event(inEvent)
-    {
-    }
-};
-
-struct LuaEventTouchesData
-{
-    std::vector<Touch*> touches;
-    Event* event;
-
-    LuaEventTouchesData(const std::vector<Touch*>& inTouches, Event* inEvent)
-    :touches(inTouches),
-    event(inEvent)
-    {
-    }
-};
-
-struct LuaEventMouseData
-{
-    Event* event;
-
-    LuaEventMouseData(Event* inEvent)
-    :event(inEvent)
-    {
-    }
-};
 
 class LuaNode :public cc::Node
 {

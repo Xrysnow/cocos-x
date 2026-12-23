@@ -1963,6 +1963,12 @@ int lua_cc_MenuItem_unselected(lua_State* lua_S)
 	LUA_TRY_INVOKE(0, &cc::MenuItem::unselected);
 	LUA_INVOKE_FOOTER("0");
 }
+int lua_cc_MenuItem_setActivationCallback(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.MenuItem", "cc.MenuItem:setActivationCallback");
+	LUA_TRY_INVOKE(1, &cc::MenuItem::setActivationCallback);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Core_ccMenuItem(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -1974,6 +1980,7 @@ int luaReg_Core_ccMenuItem(lua_State* lua_S)
 	LUA_METHOD("isSelected", lua_cc_MenuItem_isSelected);
 	LUA_METHOD("rect", lua_cc_MenuItem_rect);
 	LUA_METHOD("selected", lua_cc_MenuItem_selected);
+	LUA_METHOD("setActivationCallback", lua_cc_MenuItem_setActivationCallback);
 	LUA_METHOD("setEnabled", lua_cc_MenuItem_setEnabled);
 	LUA_METHOD("unselected", lua_cc_MenuItem_unselected);
 	LUA_CLS_END();

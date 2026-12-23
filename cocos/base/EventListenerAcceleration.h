@@ -27,7 +27,7 @@
 #define __cocos_libs__CCAccelerometerListener__
 
 #include "base/EventListener.h"
-#include "base/ccTypes.h"
+#include "base/EventAcceleration.h"
 
 /**
  * @addtogroup base
@@ -45,12 +45,14 @@ class CC_DLL EventListenerAcceleration : public EventListener
 public:
     static const std::string LISTENER_ID;
 
-    /** Create a acceleration EventListener.
+    /** Create an acceleration event listener.
      *
      * @param callback The acceleration callback method.
      * @return An owned EventListenerAcceleration object.
      */
-    static cc::IntrusivePtr<EventListenerAcceleration> create(const std::function<void(Acceleration*, Event*)>& callback);
+    static cc::IntrusivePtr<EventListenerAcceleration> create(std::function<void(EventAcceleration*)> callback);
+
+    void setAccelerationCallback(std::function<void(EventAcceleration*)> callback);
 
     /** Destructor.
      */
@@ -62,12 +64,10 @@ public:
 
     EventListenerAcceleration();
 
-    bool init(const std::function<void(Acceleration*, Event* event)>& callback);
+    bool init(std::function<void(EventAcceleration*)> callback);
 
 private:
-    std::function<void(Acceleration*, Event*)> onAccelerationEvent;
-
-    friend class LuaEventListenerAcceleration;
+    CallbackSlot<void(EventAcceleration*)> _onAcceleration;
 };
 
 NS_CC_END

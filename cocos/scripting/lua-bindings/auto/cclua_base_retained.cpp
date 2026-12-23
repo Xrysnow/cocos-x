@@ -3,6 +3,7 @@
 #include "lua.hpp"
 #include "RenderViewCompatLua.h"
 #include "QueryCompatLua.h"
+#include "EventCompatLua.h"
 
 void register_cc_font_manual(lua_State* L);
 void register_cc_file_read_manual(lua_State* L);
@@ -16,6 +17,9 @@ int register_all_cc_base_retained(lua_State* L)
 	if (lua_pcall(L, 1, 0, 0))
 		return lua_error(L);
 	if (luaL_loadbuffer(L, queryCompatLua, sizeof(queryCompatLua) - 1, "@cc/QueryCompat.lua") ||
+		lua_pcall(L, 0, 0, 0))
+		return lua_error(L);
+	if (luaL_loadbuffer(L, eventCompatLua, sizeof(eventCompatLua) - 1, "@cc/EventCompat.lua") ||
 		lua_pcall(L, 0, 0, 0))
 		return lua_error(L);
 	register_cc_font_manual(L);

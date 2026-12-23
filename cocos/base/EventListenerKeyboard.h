@@ -58,10 +58,15 @@ public:
     virtual cc::IntrusivePtr<EventListener> clone() override;
     virtual bool checkAvailable() override;
 
-    std::function<void(EventKeyboard::KeyCode, Event*)> onKeyPressed;
-    std::function<void(EventKeyboard::KeyCode, Event*)> onKeyReleased;
+    void setKeyPressedCallback(std::function<void(EventKeyboard::KeyCode, Event*)> callback);
+    void setKeyReleasedCallback(std::function<void(EventKeyboard::KeyCode, Event*)> callback);
+
     EventListenerKeyboard();
     bool init();
+
+private:
+    CallbackSlot<void(EventKeyboard::KeyCode, Event*)> _onKeyPressed;
+    CallbackSlot<void(EventKeyboard::KeyCode, Event*)> _onKeyReleased;
 };
 
 NS_CC_END

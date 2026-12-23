@@ -341,7 +341,7 @@ void TextFieldEx::enableIME(Node* control)
     if (control == nullptr)
         control = this;
 
-    touchListener->onTouchBegan = [=](Touch* touch, Event*) {
+    touchListener->setTouchBeganCallback([=](Touch* touch, Event*) {
         bool focus = (engine_inj_checkVisibility(this) && this->editable && this->enabled &&
                       engine_inj_containsTouchPoint(control, touch));
 
@@ -361,8 +361,8 @@ void TextFieldEx::enableIME(Node* control)
             }
         }
         return true;
-    };
-    touchListener->onTouchEnded = [control, this](Touch* touch, Event* e) {
+    });
+    touchListener->setTouchEndedCallback([control, this](Touch* touch, Event* e) {
         if (this->_continuousTouchDelayTimerID != nullptr)
         {
             stimer::kill(this->_continuousTouchDelayTimerID);
@@ -386,7 +386,7 @@ void TextFieldEx::enableIME(Node* control)
         {
             endEditing();
         }
-    };
+    });
 
     CCEVENTMGR->addEventListenerWithSceneGraphPriority(touchListener, this);
 

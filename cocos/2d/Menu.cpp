@@ -130,10 +130,10 @@ bool Menu::initWithArray(const Vector<MenuItem*>& arrayOfItems)
         auto touchListener = EventListenerTouchOneByOne::create();
         touchListener->setSwallowTouches(true);
 
-        touchListener->onTouchBegan     = CC_CALLBACK_2(Menu::onTouchBegan, this);
-        touchListener->onTouchMoved     = CC_CALLBACK_2(Menu::onTouchMoved, this);
-        touchListener->onTouchEnded     = CC_CALLBACK_2(Menu::onTouchEnded, this);
-        touchListener->onTouchCancelled = CC_CALLBACK_2(Menu::onTouchCancelled, this);
+        touchListener->setTouchBeganCallback(CC_CALLBACK_2(Menu::onTouchBegan, this));
+        touchListener->setTouchMovedCallback(CC_CALLBACK_2(Menu::onTouchMoved, this));
+        touchListener->setTouchEndedCallback(CC_CALLBACK_2(Menu::onTouchEnded, this));
+        touchListener->setTouchCancelledCallback(CC_CALLBACK_2(Menu::onTouchCancelled, this));
 
         _eventDispatcher->addEventListenerWithSceneGraphPriority(touchListener, this);
 

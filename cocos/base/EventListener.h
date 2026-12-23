@@ -29,6 +29,7 @@
 #include <functional>
 #include <string>
 #include <memory>
+#include <utility>
 
 #include "platform/PlatformMacros.h"
 #include "base/Ref.h"
@@ -112,6 +113,23 @@ public:
     bool isEnabled() const { return _isEnabled; }
 
 protected:
+    // Dispatch retains a handle, so replacing a callback during invocation is safe
+    // and mutable callables keep their state across events. Clones copy the callable.
+    template <class Signature>
+    using CallbackSlot = std::shared_ptr<const std::function<Signature>>;
+
+    template <class Signature>
+    static CallbackSlot<Signature> makeCallback(std::function<Signature> callback)
+    {
+        return callback ? std::make_shared<std::function<Signature>>(std::move(callback)) : nullptr;
+    }
+
+    template <class Signature>
+    static CallbackSlot<Signature> copyCallback(const CallbackSlot<Signature>& callback)
+    {
+        return callback ? std::make_shared<std::function<Signature>>(*callback) : nullptr;
+    }
+
     /** Sets paused state for the listener
      *  The paused state is only used for scene graph priority listeners.
      *  `EventDispatcher::resumeAllEventListenersForTarget(node)` will set the paused state to `true`,

@@ -33,6 +33,7 @@ THE SOFTWARE.
 #include "2d/Label.h"
 #include "base/ccUTF8.h"
 #include <stdarg.h>
+#include <utility>
 
 NS_CC_BEGIN
 
@@ -79,20 +80,22 @@ void MenuItem::unselected()
     _selected = false;
 }
 
+void MenuItem::setActivationCallback(std::function<void(MenuItem*)> callback)
+{
+    _activationCallback = callback ? std::make_shared<decltype(callback)>(std::move(callback)) : nullptr;
+}
+
 void MenuItem::activate()
 {
-    if (_enabled)
-    {
-        if (_callback)
-        {
-            _callback(this);
-        }
-#if CC_ENABLE_SCRIPT_BINDING
-        BasicScriptData data(this);
-        ScriptEvent scriptEvent(kMenuClickedEvent, &data);
-        ScriptEngineManager::sendEventToLua(scriptEvent);
-#endif
-    }
+    if (!_enabled)
+        return;
+
+    // The primary callback can remove the item or change its observer.
+    auto keepAlive = cc::IntrusivePtr{this};
+    if (_callback)
+        _callback(this);
+    if (auto observer = _activationCallback)
+        (*observer)(this);
 }
 
 void MenuItem::setEnabled(bool enabled)

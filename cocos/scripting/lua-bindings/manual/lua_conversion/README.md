@@ -271,6 +271,22 @@ bookkeeping, not the Lua VM. Last-reference release on another thread queues
 cleanup without allocation or Lua access; the next owner-thread registration or
 call drains it, or VM close discards it.
 
+### Core events and scheduler
+
+The generated listener setters, node observers, menu activation and scheduler
+methods use this ownership model. Clearing a setter with `nil` drops its copy.
+A cloned listener keeps its own callable and starts without active touch
+claims. Dispatch keeps the current callable alive through replacement. Removing
+a listener from a dispatcher leaves its callback installed until it is cleared
+or its last owner releases it.
+
+Event and touch arguments are borrowed during dispatch. Use
+`EventAcceleration:getSample()` for a durable table containing `x`, `y`, `z`
+and `timestamp`. [EventCompat.lua](../base/EventCompat.lua) adapts the previous
+channel numbers, argument order and lifecycle names. Scheduling and the
+acceleration factory require a function. Cancelling a scheduled callback drops
+the scheduler's reference immediately, including during another callback.
+
 ### Error handling and protected frames
 
 C++ ownership stays outside protected Lua frames. Each acquired registry root
