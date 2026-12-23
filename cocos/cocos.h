@@ -201,7 +201,11 @@ THE SOFTWARE.
 
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID)
     #include "platform/android/Application-android.h"
-    #include "platform/android/RenderViewImpl-android.h"
+    #if defined(CC_LUA_PARSE_DESKTOP_VIEW)
+        #include "platform/desktop/RenderViewImpl-desktop.h"
+    #else
+        #include "platform/android/RenderViewImpl-android.h"
+    #endif
     #include "platform/android/StdC-android.h"
 #endif // CC_TARGET_PLATFORM == CC_PLATFORM_ANDROID
 

@@ -322,7 +322,7 @@ JNIEXPORT jint JNICALL Java_org_cocos_lib_CocosRenderHost_nativeAttach(
         if (applicationStarted || hostClosing)
             return -1;
         hostDirector = Director::getInstance();
-        auto view = RenderViewImpl::create("cocos-gfx");
+        auto view = RenderViewImpl::createForHost();
         if (!view)
         {
             hostFailed = true;

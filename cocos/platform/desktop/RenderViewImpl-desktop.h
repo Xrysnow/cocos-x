@@ -50,16 +50,16 @@ class CC_DLL RenderViewImpl : public RenderView
     friend class GLFWEventHandler;
 
 public:
-    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName);
-    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName, bool resizable);
-    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName,
-                                      Rect size,
-                                      float frameZoomFactor = 1.0f,
-                                      bool resizable        = false);
-    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
-    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName,
-                                            const GLFWvidmode& videoMode,
-                                            GLFWmonitor* monitor);
+    /** Creates a desktop window. The initial window dimensions are size multiplied by zoom.
+     * Returns null if the dimensions are invalid or window creation fails.
+     */
+    static cc::IntrusivePtr<RenderViewImpl> createWindowed(std::string_view title, const Size& size,
+                                                           bool resizable = false, float zoom = 1.0f);
+    /** Opens the primary monitor at its current video mode. Returns null if unavailable. */
+    static cc::IntrusivePtr<RenderViewImpl> createFullscreen(std::string_view title);
+    static cc::IntrusivePtr<RenderViewImpl> createFullscreenOnMonitor(std::string_view title,
+                                                                     const GLFWvidmode& videoMode,
+                                                                     GLFWmonitor* monitor);
 
     /*
      *frameZoomFactor for frame. This method is for debugging big resolution (e.g.new ipad) app on desktop.
@@ -157,9 +157,7 @@ protected:
     RenderViewImpl(bool initglfw = true);
     virtual ~RenderViewImpl();
 
-    bool initWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable);
-    bool initWithFullScreen(std::string_view viewName);
-    bool initWithFullscreen(std::string_view viewname, const GLFWvidmode& videoMode, GLFWmonitor* monitor);
+    bool initWindow(std::string_view title, Size size, bool resizable, float zoom);
 
     Vec2 getFrameToFramebufferScale() const;
 

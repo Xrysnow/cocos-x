@@ -35,10 +35,8 @@ NS_CC_BEGIN
 class CC_DLL RenderViewImpl : public RenderView
 {
 public:
-    // static function
-    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewname);
-    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor = 1.0f, bool resizable = false);
-    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
+    /** Wraps the render host after it has installed the native window and gfx device. */
+    static cc::IntrusivePtr<RenderViewImpl> createForHost();
 
     bool isRenderReady() override;
     void end() override;
@@ -57,9 +55,6 @@ public:
 protected:
     RenderViewImpl();
     virtual ~RenderViewImpl();
-
-    bool initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor, bool resizable = false);
-    bool initWithFullScreen(std::string_view viewName);
 };
 
 using GLViewImpl = RenderViewImpl;

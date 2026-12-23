@@ -50,34 +50,11 @@ NS_CC_BEGIN
 
 std::unique_ptr<TextInputBackend> createAndroidTextInputBackend();
 
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createForHost()
 {
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret && ret->initWithRect(viewName, rect, frameZoomFactor, resizable))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret && ret->initWithFullScreen(viewName))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl()};
-    if (ret && ret->initWithFullScreen(viewName))
-    {
-        return ret;
-    }
-    return nullptr;
+    if (!cc::gfx::Device::getInstance())
+        return nullptr;
+    return cc::IntrusivePtr{new RenderViewImpl};
 }
 
 RenderViewImpl::RenderViewImpl() = default;
@@ -119,17 +96,6 @@ void RenderViewImpl::detachTextInputWindow()
         getTextInputService().unregisterWindow(getTextInputWindow());
         setTextInputWindow(0);
     }
-}
-
-bool RenderViewImpl::initWithRect(std::string_view /*viewName*/, const Rect& /*rect*/, float /*frameZoomFactor*/, bool /*resizable*/)
-{
-    // RenderHost establishes the gfx device and native window before any view.
-    return cc::gfx::Device::getInstance() != nullptr;
-}
-
-bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
-{
-    return cc::gfx::Device::getInstance() != nullptr;
 }
 
 bool RenderViewImpl::isRenderReady()

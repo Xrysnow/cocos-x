@@ -16,7 +16,7 @@ bool AppDelegate::applicationDidFinishLaunching()
 #if CC_TARGET_PLATFORM == CC_PLATFORM_WIN32 || CC_TARGET_PLATFORM == CC_PLATFORM_LINUX || CC_TARGET_PLATFORM == CC_PLATFORM_MAC
     if (!view)
     {
-        auto newView = RenderViewImpl::createWithRect("cocos-x Demo", Rect(0, 0, 960, 540));
+        auto newView = RenderViewImpl::createWindowed("cocos-x Demo", Size(960, 540));
         if (!newView)
             return false;
         view = newView.get();

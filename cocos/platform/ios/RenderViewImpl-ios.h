@@ -37,19 +37,6 @@ class CC_DLL RenderViewImpl : public RenderView
 public:
     /** Creates a render view backed by an Objective-C CCRenderView instance. */
     static cc::IntrusivePtr<RenderViewImpl> createWithNativeView(void* nativeView);
-    static cc::IntrusivePtr<RenderViewImpl> createWithEAGLView(void* nativeView)
-    {
-        return createWithNativeView(nativeView);
-    }
-
-    /** creates a RenderViewImpl with a title name in fullscreen mode */
-    static cc::IntrusivePtr<RenderViewImpl> create(std::string_view viewName);
-
-    /** creates a RenderViewImpl with a title name, a rect and the zoom factor */
-    static cc::IntrusivePtr<RenderViewImpl> createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor = 1.0f);
-
-    /** creates a RenderViewImpl with a name in fullscreen mode */
-    static cc::IntrusivePtr<RenderViewImpl> createWithFullScreen(std::string_view viewName);
 
     static void convertAttrs();
     static void* _pixelFormat;
@@ -86,9 +73,6 @@ protected:
     virtual ~RenderViewImpl();
 
     bool initWithNativeView(void* nativeView);
-    bool initWithEAGLView(void* nativeView) { return initWithNativeView(nativeView); }
-    bool initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor);
-    bool initWithFullScreen(std::string_view viewName);
 
     /** Creates the gfx Metal device (if not yet created) and publishes the surface info
      *  used by DeviceGFX when the renderer creates its swapchain. Must run before

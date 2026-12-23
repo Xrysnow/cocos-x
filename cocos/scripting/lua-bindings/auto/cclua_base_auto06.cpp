@@ -671,19 +671,36 @@ int luaReg_Core_ccApplication(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
-int lua_cc_RenderViewImpl_createWithFullScreen_1(lua_State* lua_S)
+#if defined(CC_PLATFORM_PC)
+int lua_cc_RenderViewImpl_createFullscreen(lua_State* lua_S)
 {
-	LUA_SINVOKE_HEADER("cc.RenderViewImpl", "cc.RenderViewImpl:createWithFullScreen");
-	LUA_TRY_INVOKE_R(1, static_cast<cc::IntrusivePtr<cc::RenderViewImpl>(*)(std::string_view)>(&cc::RenderViewImpl::createWithFullScreen));
+	LUA_SINVOKE_HEADER("cc.RenderViewImpl", "cc.RenderViewImpl:createFullscreen");
+	LUA_TRY_INVOKE_R(1, &cc::RenderViewImpl::createFullscreen);
 	LUA_SINVOKE_FOOTER("1");
 }
+#endif
+#if defined(CC_PLATFORM_PC)
+int lua_cc_RenderViewImpl_createWindowed(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("cc.RenderViewImpl", "cc.RenderViewImpl:createWindowed");
+	LUA_TRY_INVOKE_R(4, &cc::RenderViewImpl::createWindowed);
+	LUA_TRY_INVOKE_R(3, ([](std::string_view arg0,const cc::Size& arg1,bool arg2){{return cc::RenderViewImpl::createWindowed(std::move(arg0),arg1,std::move(arg2));}}));
+	LUA_TRY_INVOKE_R(2, ([](std::string_view arg0,const cc::Size& arg1){{return cc::RenderViewImpl::createWindowed(std::move(arg0),arg1);}}));
+	LUA_SINVOKE_FOOTER("2,3,4");
+}
+#endif
 int luaReg_Core_ccRenderViewImpl(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
 	LUA_CLS_DEF_BASE(cc::RenderViewImpl, "RenderViewImpl", "cc.RenderViewImpl",
 		cc::RenderViewImpl, "cc.RenderView",
 		nullptr, nullptr);
-	LUA_METHOD("createWithFullScreen", lua_cc_RenderViewImpl_createWithFullScreen_1);
+	#if defined(CC_PLATFORM_PC)
+LUA_METHOD("createFullscreen", lua_cc_RenderViewImpl_createFullscreen);
+#endif
+	#if defined(CC_PLATFORM_PC)
+LUA_METHOD("createWindowed", lua_cc_RenderViewImpl_createWindowed);
+#endif
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;

@@ -198,14 +198,19 @@ list(APPEND lua_bindings_files ${lua_bindings_headers})
 set(COCOS_LUA_LIB luacocos CACHE INTERNAL "The lua bindings lib name" )
 
 # Register the Lua shortcuts even in hosts that do not install the engine scripts.
-set(haptics_script "${CMAKE_CURRENT_SOURCE_DIR}/manual/haptics/Haptics.lua")
-set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${haptics_script}")
-file(READ "${haptics_script}" haptics_lua_source)
-file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/HapticsLua.h" CONTENT [=[
+function(embed_binding_lua script consumer header symbol)
+    set(path "${CMAKE_CURRENT_SOURCE_DIR}/${script}")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${path}")
+    file(READ "${path}" lua_source)
+    file(CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/${header}" CONTENT [=[
 #pragma once
-static constexpr char hapticsLua[] = R"lua(@haptics_lua_source@)lua";
+static constexpr char @symbol@[] = R"lua(@lua_source@)lua";
 ]=] @ONLY)
-set_property(SOURCE manual/haptics/cclua_haptics.cpp APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+    set_property(SOURCE "${consumer}" APPEND PROPERTY INCLUDE_DIRECTORIES "${CMAKE_CURRENT_BINARY_DIR}")
+endfunction()
+
+embed_binding_lua(manual/haptics/Haptics.lua manual/haptics/cclua_haptics.cpp HapticsLua.h hapticsLua)
+embed_binding_lua(manual/base/RenderViewCompat.lua auto/cclua_base_retained.cpp RenderViewCompatLua.h renderViewCompatLua)
 
 add_library(${COCOS_LUA_LIB} STATIC ${lua_bindings_files})
 add_library(luacocos2d ALIAS ${COCOS_LUA_LIB})

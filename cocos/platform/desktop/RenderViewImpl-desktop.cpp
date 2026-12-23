@@ -81,6 +81,7 @@ THE SOFTWARE.
 #include <algorithm>
 #include <cmath>
 #include <cstdlib>
+#include <limits>
 #include <unordered_map>
 
 static void GFXBeforeScreenResize()
@@ -379,56 +380,56 @@ RenderViewImpl::~RenderViewImpl()
     glfwTerminate();
 }
 
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWindowed(std::string_view title, const Size& size,
+                                                                 bool resizable, float zoom)
 {
-    return RenderViewImpl::create(viewName, false);
+    // Validate before acquiring GLFW. Destroying a failed view terminates its GLFW session.
+    const auto fitsWindow = [zoom](float dimension) {
+        const double pixels = static_cast<double>(dimension) * zoom;
+        return pixels >= 1 && pixels <= (std::numeric_limits<int>::max)();
+    };
+    if (!(zoom > 0) || !fitsWindow(size.width) || !fitsWindow(size.height))
+        return nullptr;
+
+    cc::IntrusivePtr view{new RenderViewImpl};
+    if (!view->initWindow(title, size, resizable, zoom))
+        return nullptr;
+    return view;
 }
 
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createFullscreen(std::string_view title)
 {
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret->initWithRect(viewName, Rect(0, 0, 960, 640), 1.0f, resizable))
-    {
-        return ret;
-    }
-    return nullptr;
+    cc::IntrusivePtr view{new RenderViewImpl};
+    view->_monitor = glfwGetPrimaryMonitor();
+    if (!view->_monitor)
+        return nullptr;
+    const auto* mode = glfwGetVideoMode(view->_monitor);
+    if (!mode || !view->initWindow(title, Size(mode->width, mode->height), false, 1.0f))
+        return nullptr;
+    return view;
 }
 
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
+cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createFullscreenOnMonitor(std::string_view title,
+                                                                           const GLFWvidmode& videoMode,
+                                                                           GLFWmonitor* monitor)
 {
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret->initWithRect(viewName, rect, frameZoomFactor, resizable))
-    {
-        return ret;
-    }
-    return nullptr;
+    if (!monitor || videoMode.width <= 0 || videoMode.height <= 0)
+        return nullptr;
+    cc::IntrusivePtr view{new RenderViewImpl};
+    view->_monitor = monitor;
+    // GLFW uses these as soft constraints if the requested mode is unavailable.
+    glfwWindowHint(GLFW_REFRESH_RATE, videoMode.refreshRate);
+    glfwWindowHint(GLFW_RED_BITS, videoMode.redBits);
+    glfwWindowHint(GLFW_BLUE_BITS, videoMode.blueBits);
+    glfwWindowHint(GLFW_GREEN_BITS, videoMode.greenBits);
+    if (!view->initWindow(title, Size(videoMode.width, videoMode.height), false, 1.0f))
+        return nullptr;
+    return view;
 }
 
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
+bool RenderViewImpl::initWindow(std::string_view title, Size size, bool resizable, float zoom)
 {
-    cc::IntrusivePtr ret{new RenderViewImpl()};
-    if (ret->initWithFullScreen(viewName))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName,
-                                             const GLFWvidmode& videoMode,
-                                             GLFWmonitor* monitor)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl()};
-    if (ret->initWithFullscreen(viewName, videoMode, monitor))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float frameZoomFactor, bool resizable)
-{
-    setViewName(viewName);
+    setViewName(title);
 
 #if CC_DEBUG && (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
     // Opt-in cold-start coverage until Lua can configure RenderViewAttributes.vsync.
@@ -455,7 +456,7 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
         _p2ZeroSizeBegin = 1;
 #endif
 
-    _frameZoomFactor = frameZoomFactor;
+    _frameZoomFactor = zoom;
     const auto* config = Configuration::getInstance();
     auto desiredApi = detail::configuration::preferredBackend(*config);
 #if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
@@ -512,27 +513,14 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
     glfwWindowHint(GLFW_VISIBLE, _renderViewAttributes.visible);
     glfwWindowHint(GLFW_DECORATED, _renderViewAttributes.decorated);
 
-    int neededWidth  = (int)(rect.size.width * _frameZoomFactor);
-    int neededHeight = (int)(rect.size.height * _frameZoomFactor);
+    const int neededWidth  = static_cast<int>(static_cast<double>(size.width) * zoom);
+    const int neededHeight = static_cast<int>(static_cast<double>(size.height) * zoom);
 
     _mainWindow = glfwCreateWindow(neededWidth, neededHeight, _viewName.c_str(), _monitor, nullptr);
 
     if (!_mainWindow)
     {
-        std::string message = "Can't create window";
-        if (!_glfwError.empty())
-        {
-            message.append("\nMore info: \n");
-            message.append(_glfwError);
-        }
-
-#if (CC_TARGET_PLATFORM == CC_PLATFORM_MAC)
-        // No RenderView has been installed in Director yet; the legacy alert assumes one exists.
-        CC_LOG_ERROR("macOS RenderViewImpl: %s", message.c_str());
-#else
-        ccMessageBox(message.c_str(), "Error launch application");
-        utils::killCurrentProcess();  // kill current process, don't cause crash when driver issue.
-#endif
+        CC_LOG_ERROR("Failed to create GLFW window: %s", _glfwError.c_str());
         return false;
     }
 
@@ -559,11 +547,11 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
     glfwGetWindowSize(_mainWindow, &realW, &realH);
     if (realW > 0)
     {
-        rect.size.width = realW / _frameZoomFactor;
+        size.width = realW / _frameZoomFactor;
     }
     if (realH > 0)
     {
-        rect.size.height = realH / _frameZoomFactor;
+        size.height = realH / _frameZoomFactor;
     }
 
     if (useGL)
@@ -583,7 +571,7 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
         TextInputGLFW::handleGeometry(window);
     });
 
-    RenderView::setFrameSize(rect.size.width, rect.size.height);
+    RenderView::setFrameSize(size.width, size.height);
     setTextInputWindow(TextInputGLFW::attachWindow(getTextInputService(), _mainWindow, [this](const TextInputArea& area) {
         auto converted = textInputAreaToWindow(area);
         if (!converted || area.space == TextInputSpace::window)
@@ -686,37 +674,6 @@ bool RenderViewImpl::initWithRect(std::string_view viewName, Rect rect, float fr
         setFullscreen(cfgExclusive.asBool());
     }
     return true;
-}
-
-bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
-{
-    // Create fullscreen window on primary monitor at its current video mode.
-    _monitor = glfwGetPrimaryMonitor();
-    if (!_monitor)
-        return false;
-
-    const GLFWvidmode* videoMode = glfwGetVideoMode(_monitor);
-    if (!videoMode)
-        return false;
-    return initWithRect(viewName, Rect(0, 0, (float)videoMode->width, (float)videoMode->height), 1.0f, false);
-}
-
-bool RenderViewImpl::initWithFullscreen(std::string_view viewname, const GLFWvidmode& videoMode, GLFWmonitor* monitor)
-{
-    // Create fullscreen on specified monitor at the specified video mode.
-    _monitor = monitor;
-    if (!_monitor)
-        return false;
-
-    // These are soft constraints. If the video mode is retrieved at runtime, the resulting window and context should
-    // match these exactly. If invalid attribs are passed (eg. from an outdated cache), window creation will NOT fail
-    // but the actual window/context may differ.
-    glfwWindowHint(GLFW_REFRESH_RATE, videoMode.refreshRate);
-    glfwWindowHint(GLFW_RED_BITS, videoMode.redBits);
-    glfwWindowHint(GLFW_BLUE_BITS, videoMode.blueBits);
-    glfwWindowHint(GLFW_GREEN_BITS, videoMode.greenBits);
-
-    return initWithRect(viewname, Rect(0, 0, (float)videoMode.width, (float)videoMode.height), 1.0f, false);
 }
 
 bool RenderViewImpl::isRenderReady()

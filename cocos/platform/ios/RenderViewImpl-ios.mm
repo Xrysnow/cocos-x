@@ -47,38 +47,10 @@ int RenderViewImpl::_multisamplingCount = 0;
 
 cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithNativeView(void* nativeView)
 {
+    if (!nativeView)
+        return nullptr;
     cc::IntrusivePtr ret{new RenderViewImpl};
     if (ret->initWithNativeView(nativeView))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::create(std::string_view viewName)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret->initWithFullScreen(viewName))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl};
-    if (ret->initWithRect(viewName, rect, frameZoomFactor))
-    {
-        return ret;
-    }
-    return nullptr;
-}
-
-cc::IntrusivePtr<RenderViewImpl> RenderViewImpl::createWithFullScreen(std::string_view viewName)
-{
-    cc::IntrusivePtr ret{new RenderViewImpl()};
-    if (ret->initWithFullScreen(viewName))
     {
         return ret;
     }
@@ -192,48 +164,6 @@ bool RenderViewImpl::setupGfxSurface(void* nativeView)
     CC_LOG_INFO("iOS Metal surface: view %p, framebuffer %ux%u, VSync %s", nativeView, width, height,
         _renderViewAttributes.vsync ? "on" : "off");
     return true;
-}
-
-bool RenderViewImpl::initWithRect(std::string_view viewName, const Rect& rect, float frameZoomFactor)
-{
-    CGRect r = CGRectMake(rect.origin.x, rect.origin.y, rect.size.width, rect.size.height);
-    convertAttrs();
-    CCRenderView* nativeView = [CCRenderView viewWithFrame:r
-                                         pixelFormat:(NSString*)_pixelFormat
-                                         depthFormat:_depthFormat
-                                  preserveBackbuffer:NO
-                                          sharegroup:nil
-                                       multiSampling:NO
-                                     numberOfSamples:0];
-
-    // Not available on tvOS
-#if !defined(CC_TARGET_OS_TVOS)
-    [nativeView setMultipleTouchEnabled:YES];
-#endif
-
-    if (!setupGfxSurface(nativeView))
-        return false;
-
-    _screenSize.width = _designResolutionSize.width = [nativeView getWidth];
-    _screenSize.height = _designResolutionSize.height = [nativeView getHeight];
-    //    _scaleX = _scaleY = [nativeView contentScaleFactor];
-
-    _nativeView = nativeView;
-    attachTextInput();
-
-    return true;
-}
-
-bool RenderViewImpl::initWithFullScreen(std::string_view viewName)
-{
-    CGRect rect = [[UIScreen mainScreen] bounds];
-    Rect r;
-    r.origin.x    = rect.origin.x;
-    r.origin.y    = rect.origin.y;
-    r.size.width  = rect.size.width;
-    r.size.height = rect.size.height;
-
-    return initWithRect(viewName, r, 1);
 }
 
 bool RenderViewImpl::isRenderReady()
