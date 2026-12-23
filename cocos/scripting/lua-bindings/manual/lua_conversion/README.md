@@ -147,6 +147,30 @@ generated bindings: there are no manual new factories or NavMeshAgent
 getUserData/setUserData adapters. The module aggregator registers the generated
 module directly under the existing feature gate.
 
+## Terrain samples and descendant lookup
+
+ThreeD generates both terrain queries. Pass local X and Z in terrain units to
+`terrain:getHeight(x, z)` or `terrain:sampleSurface(x, z)`. Both include the
+outermost grid vertices. A non-finite or out-of-bounds coordinate yields one
+`nil`. A height of zero is valid. The surface query returns a fresh table with
+`height` and an upward unit `normal` derived from the same bilinear patch.
+These queries do not apply node transforms. Image pixel indices and world
+coordinates must be converted before sampling.
+
+```lua
+local sample = terrain:sampleSurface(x, z)
+if sample then
+    local height, normal = sample.height, sample.normal
+end
+local button = root:findDescendantByName("Button")
+```
+
+The single-vector overload and `getHeightWithNormal` have been removed.
+Core generates `Node:findDescendantByName` in place of `cc.utils.findChild`.
+It returns a borrowed node or `nil`, searching exact names breadth first and
+excluding the receiver. Siblings are visited in child order. Use
+`getChildByName` for a direct child or `cc.utils:findChildren` for a pattern.
+
 ## Geometry bridges
 
 `cc.AABB:getCorners()` and `cc.OBB:getCorners()` take no arguments and return

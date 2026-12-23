@@ -822,6 +822,12 @@ public:
     {
         return static_cast<T>(getChildByName(name));
     }
+
+    /** Find the nearest descendant with this exact, non-empty name, excluding this node.
+     * Searches breadth first, using child order to break ties. Returns a borrowed node or nullptr.
+     */
+    [[nodiscard]] Node* findDescendantByName(std::string_view name) const;
+
     /** Search the children of the receiving node to perform processing for nodes which share a name.
      *
      * @param name The name to search for, supports c++11 regular expression.

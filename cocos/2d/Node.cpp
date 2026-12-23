@@ -31,6 +31,7 @@ THE SOFTWARE.
 #include "2d/Node.h"
 
 #include <algorithm>
+#include <queue>
 #include <string>
 #include <regex>
 
@@ -864,6 +865,27 @@ Node* Node::getChildByName(std::string_view name) const
         // Different strings may have the same hash code, but can use it to compare first for speed
         if (child->_hashOfName == hash && child->_name.compare(name) == 0)
             return child;
+    }
+    return nullptr;
+}
+
+Node* Node::findDescendantByName(std::string_view name) const
+{
+    if (name.empty())
+        return nullptr;
+
+    std::queue<const Node*> pending;
+    pending.push(this);
+    while (!pending.empty())
+    {
+        const auto* parent = pending.front();
+        pending.pop();
+        for (auto* child : parent->getChildren())
+        {
+            if (child->getName() == name)
+                return child;
+            pending.push(child);
+        }
     }
     return nullptr;
 }

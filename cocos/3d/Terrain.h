@@ -24,6 +24,7 @@ THE SOFTWARE.
 ****************************************************************************/
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include "2d/Node.h"
@@ -51,6 +52,13 @@ NS_CC_BEGIN
  * the maximum amount of the chunks
  **/
 #define MAX_CHUNKES 256
+
+/** A sample of the local height field, with an upward unit normal. */
+struct TerrainSurface
+{
+    float height;
+    Vec3 normal;
+};
 
 /**
  * Terrain
@@ -354,24 +362,16 @@ public:
     bool initTextures();
     /**create entry*/
     static cc::IntrusivePtr<Terrain> create(TerrainData& parameter, CrackFixedType fixedType = CrackFixedType::INCREASE_LOWER);
-    /**get specified position's height mapping to the terrain,use bi-linear interpolation method
-     * @param x the X position
-     * @param z the Z position
-     * @param normal the specified position's normal vector in terrain . if this argument is NULL or nullptr,Normal
-     *calculation shall be skip.
-     * @return the height value of the specified position of the terrain, if the (X,Z) position is out of the terrain
-     *bounds,it shall return 0;
-     **/
-    float getHeight(float x, float z, Vec3* normal = nullptr) const;
 
-    /**get specified position's height mapping to the terrain,use bi-linear interpolation method
-     * @param pos the position (X,Z)
-     * @param normal the specified position's normal vector in terrain . if this argument is NULL or nullptr,Normal
-     *calculation shall be skip.
-     * @return the height value of the specified position of the terrain, if the (X,Z) position is out of the terrain
-     *bounds,it shall return 0;
-     **/
-    float getHeight(const Vec2& pos, Vec3* normal = nullptr) const;
+    /** Bilinear height at terrain-local (x, z), including the last row and column.
+     * Returns no value for non-finite coordinates or outside the height field.
+     */
+    [[nodiscard]] std::optional<float> getHeight(float x, float z) const;
+
+    /** Sample the same local height field and its upward unit normal.
+     * Returns no value for non-finite coordinates or outside the height field.
+     */
+    [[nodiscard]] std::optional<TerrainSurface> sampleSurface(float x, float z) const;
 
     /**get the normal of the specified position in terrain
      * @return the normal vector of the specified position of the terrain.
@@ -509,6 +509,16 @@ protected:
     Chunk* getChunkByIndex(int x, int y) const;
 
 private:
+    struct HeightCell
+    {
+        float h00, h10, h01, h11;
+        float u, v;
+
+        float height() const;
+        Vec3 normal(float spacing) const;
+    };
+    std::optional<HeightCell> heightCell(float x, float z) const;
+
     void onBeforeDraw();
 
     void onAfterDraw();

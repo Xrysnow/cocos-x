@@ -147,42 +147,6 @@ CC_DLL cc::IntrusivePtr<Sprite> createSpriteFromBase64Cached(const char* base64S
 CC_DLL cc::IntrusivePtr<Sprite> createSpriteFromBase64(const char* base64String);
 
 /**
- * Find a child by name recursively
-
- * @return  Returns found node or nullptr
- */
-CC_DLL Node* findChild(Node* levelRoot, std::string_view name);
-
-/**
- * Find a child by tag recursively
-
- * @return Returns found node or nullptr
- */
-CC_DLL Node* findChild(Node* levelRoot, int tag);
-
-/**
- * Find a child by name recursively
-
- * @return  Returns found node or nullptr with specified type 'T'
- */
-template <typename T>
-inline T findChild(Node* levelRoot, std::string_view name)
-{
-    return dynamic_cast<T>(findChild(levelRoot, name));
-}
-
-/**
- * Find a child by tag recursively
-
- * @return  Returns found node or nullptr with specified type 'T'
- */
-template <typename T>
-inline T findChild(Node* levelRoot, int tag)
-{
-    return dynamic_cast<T>(findChild(levelRoot, tag));
-}
-
-/**
  *  Gets the md5 hash for the given file.
  *  @param filename The file to calculate md5 hash.
  *  @return The md5 hash for the file

@@ -36,7 +36,6 @@
 // ThreeD bridges only: shared conversion/invocation owns checks, diagnostics and callbacks.
 namespace three_d_binding {
 struct AABBBorrow { cc::AABB* pointer; };
-struct HeightNormal { float height; cc::Vec3 normal; };
 struct Intersection { bool hit; cc::Vec3 point; };
 }
 namespace lua {
@@ -44,12 +43,6 @@ template<> struct to_lua<three_d_binding::AABBBorrow> {
     static void F(lua_State* L, const three_d_binding::AABBBorrow& value) {
         // Preserve the existing cached identity without assigning ownership or a Ref owner.
         tolua_pushusertype(L, value.pointer, "cc.AABB");
-    }
-};
-template<> struct to_lua<three_d_binding::HeightNormal> {
-    static void F(lua_State* L, const three_d_binding::HeightNormal& value) {
-        native_to_luaval(L, value.height);
-        native_to_luaval(L, value.normal);
     }
 };
 template<> struct to_lua<three_d_binding::Intersection> {
@@ -93,30 +86,6 @@ int cclua_3d_MeshRenderer_createAsync(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2,3");
 }
 
-int cclua_3d_Terrain_getHeight(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:getHeight");
-    const auto xy = [](const cc::Terrain* self, float x, float z) { return self->getHeight(x, z); };
-    const auto point = [](const cc::Terrain* self, const cc::Vec2& pos) { return self->getHeight(pos); };
-    LUA_TRY_INVOKE_R(2, xy);
-    LUA_TRY_INVOKE_R(1, point);
-    LUA_INVOKE_FOOTER("1,2");
-}
-
-int cclua_3d_Terrain_getHeightWithNormal(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:getHeightWithNormal");
-    const auto xy = [](const cc::Terrain* self, float x, float z) {
-        three_d_binding::HeightNormal result{};
-        result.height = self->getHeight(x, z, &result.normal);
-        return result;
-    };
-    const auto point = [&](const cc::Terrain* self, const cc::Vec2& pos) { return xy(self, pos.x, pos.y); };
-    LUA_TRY_INVOKE_R(2, xy);
-    LUA_TRY_INVOKE_R(1, point);
-    LUA_INVOKE_FOOTER("1,2");
-}
-
 int cclua_3d_Terrain_intersectRay(lua_State* lua_S)
 {
     LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:intersectRay");
@@ -138,8 +107,6 @@ static int register_all_cc_3d_manual(lua_State* L)
     lua_pop(L, 1);
     lua_pushstring(L, "cc.Terrain");
     lua_rawget(L, LUA_REGISTRYINDEX);
-    tolua_function(L, "getHeight", cclua_3d_Terrain_getHeight);
-    tolua_function(L, "getHeightWithNormal", cclua_3d_Terrain_getHeightWithNormal);
     tolua_function(L, "intersectRay", cclua_3d_Terrain_intersectRay);
     lua_pop(L, 1);
     return 0;

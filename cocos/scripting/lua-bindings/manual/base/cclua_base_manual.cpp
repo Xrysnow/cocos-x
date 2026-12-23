@@ -3668,13 +3668,6 @@ static int tolua_cocos_utils_findChildren(lua_State* lua_S)
     LUA_SINVOKE_FOOTER("2");
 }
 
-static int tolua_cocos_utils_findChild(lua_State* lua_S)
-{
-    LUA_GINVOKE_HEADER("cc.utils", "cc.utils.findChild");
-    LUA_TRY_INVOKE_R(2, static_cast<cc::Node*(*)(cc::Node*, std::string_view)>(&cc::utils::findChild));
-    LUA_GINVOKE_FOOTER("2");
-}
-
 int register_all_cc_module_manual(lua_State* tolua_S)
 {
     if (nullptr == tolua_S)
@@ -3688,7 +3681,6 @@ int register_all_cc_module_manual(lua_State* tolua_S)
     tolua_function(tolua_S, "captureNode", tolua_cocos_utils_captureNode);
     tolua_function(tolua_S, "captureScreen", tolua_cocos_utils_captureScreen);
     tolua_function(tolua_S, "findChildren", tolua_cocos_utils_findChildren);
-    tolua_function(tolua_S, "findChild", tolua_cocos_utils_findChild);
     tolua_endmodule(tolua_S);
     tolua_endmodule(tolua_S);
 

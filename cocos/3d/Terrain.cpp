@@ -26,6 +26,8 @@ THE SOFTWARE.
 #include "3d/Terrain.h"
 
 USING_NS_CC;
+#include <algorithm>
+#include <cmath>
 #include <stdlib.h>
 #include <float.h>
 #include <set>
@@ -320,66 +322,54 @@ void Terrain::setChunksLOD(const Vec3& cameraPos)
         }
 }
 
-float Terrain::getHeight(float x, float z, Vec3* normal) const
+float Terrain::HeightCell::height() const
 {
-    Vec2 pos(x, z);
-
-    // top-left
-    Vec2 tl(-1 * _terrainData._mapScale * _imageWidth / 2, -1 * _terrainData._mapScale * _imageHeight / 2);
-    auto mulResult = getNodeToWorldTransform() * Vec4(tl.x, 0.0f, tl.y, 1.0f);
-    tl.set(mulResult.x, mulResult.z);
-
-    Vec2 to_tl = pos - tl;
-
-    // real size
-    Vec2 size(_imageWidth * _terrainData._mapScale, _imageHeight * _terrainData._mapScale);
-    mulResult = getNodeToWorldTransform() * Vec4(size.x, 0.0f, size.y, 0.0f);
-    size.set(mulResult.x, mulResult.z);
-
-    float width_ratio  = to_tl.x / size.x;
-    float height_ratio = to_tl.y / size.y;
-
-    float image_x = width_ratio * _imageWidth;
-    float image_y = height_ratio * _imageHeight;
-    float u       = image_x - (int)image_x;
-    float v       = image_y - (int)image_y;
-    float i       = (int)image_x;
-    float j       = (int)image_y;
-
-    if (image_x >= _imageWidth - 1 || image_y >= _imageHeight - 1 || image_x < 0 || image_y < 0)
-    {
-        if (normal)
-        {
-            normal->setZero();
-        }
-        return 0;
-    }
-    else
-    {
-        float a = getImageHeight(i, j) * getScaleY();
-        float b = getImageHeight(i, j + 1) * getScaleY();
-        float c = getImageHeight(i + 1, j) * getScaleY();
-        float d = getImageHeight(i + 1, j + 1) * getScaleY();
-        if (normal)
-        {
-            normal->x = c - b;
-            normal->y = 2;
-            normal->z = d - a;
-            normal->normalize();
-            //(*normal) = (1-u)*(1-v)*getNormal(i,j)+ (1-u)*v*getNormal(i,j+1) + u*(1-v)*getNormal(i+1,j)+
-            // u*v*getNormal(i+1,j+1);
-        }
-        float result = (1 - u) * (1 - v) * getImageHeight(i, j) * getScaleY() +
-                       (1 - u) * v * getImageHeight(i, j + 1) * getScaleY() +
-                       u * (1 - v) * getImageHeight(i + 1, j) * getScaleY() +
-                       u * v * getImageHeight(i + 1, j + 1) * getScaleY();
-        return result;
-    }
+    return std::lerp(std::lerp(h00, h10, u), std::lerp(h01, h11, u), v);
 }
 
-float Terrain::getHeight(const Vec2& pos, Vec3* normal) const
+Vec3 Terrain::HeightCell::normal(float spacing) const
 {
-    return getHeight(pos.x, pos.y, normal);
+    // Differentiate the bilinear patch. Scale both tangents by the grid spacing.
+    const float dx = std::lerp(h10 - h00, h11 - h01, v);
+    const float dz = std::lerp(h01 - h00, h11 - h10, u);
+    const float length = std::hypot(dx, spacing, dz);
+    return Vec3(-dx / length, spacing / length, -dz / length);
+}
+
+std::optional<Terrain::HeightCell> Terrain::heightCell(float x, float z) const
+{
+    if (!std::isfinite(x) || !std::isfinite(z) || _imageWidth < 2 || _imageHeight < 2 ||
+        _vertices.size() != static_cast<size_t>(_imageWidth) * _imageHeight)
+        return std::nullopt;
+
+    const auto& first = _vertices.front()._position;
+    const auto& last  = _vertices.back()._position;
+    if (x < first.x || x > last.x || z < first.z || z > last.z)
+        return std::nullopt;
+
+    // Match loadVertices' integer origin. At the outer edge use the last cell at fraction 1.
+    const float gridX = std::clamp(x / _terrainData._mapScale + _imageWidth / 2, 0.0f, float(_imageWidth - 1));
+    const float gridZ = std::clamp(z / _terrainData._mapScale + _imageHeight / 2, 0.0f, float(_imageHeight - 1));
+    const int col = std::min(static_cast<int>(gridX), _imageWidth - 2);
+    const int row = std::min(static_cast<int>(gridZ), _imageHeight - 2);
+    const auto* top    = &_vertices[static_cast<size_t>(row) * _imageWidth + col];
+    const auto* bottom = top + _imageWidth;
+    return HeightCell{top[0]._position.y, top[1]._position.y, bottom[0]._position.y, bottom[1]._position.y,
+                      gridX - col, gridZ - row};
+}
+
+std::optional<float> Terrain::getHeight(float x, float z) const
+{
+    if (auto cell = heightCell(x, z))
+        return cell->height();
+    return std::nullopt;
+}
+
+std::optional<TerrainSurface> Terrain::sampleSurface(float x, float z) const
+{
+    if (auto cell = heightCell(x, z))
+        return TerrainSurface{cell->height(), cell->normal(_terrainData._mapScale)};
+    return std::nullopt;
 }
 
 float Terrain::getImageHeight(int pixel_x, int pixel_y) const
@@ -414,9 +404,8 @@ void Terrain::loadVertices()
         {
             float height = getImageHeight(j, i);
             TerrainVertexData v;
-            v._position = Vec3(j * _terrainData._mapScale - _imageWidth / 2 * _terrainData._mapScale,    // x
-                               height,                                                                   // y
-                               i * _terrainData._mapScale - _imageHeight / 2 * _terrainData._mapScale);  // z
+            v._position = Vec3((j - _imageWidth / 2) * _terrainData._mapScale, height,
+                               (i - _imageHeight / 2) * _terrainData._mapScale);
             v._texcoord = Tex2F(j * 1.0 / _imageWidth, i * 1.0 / _imageHeight);
             _vertices.emplace_back(v);
 

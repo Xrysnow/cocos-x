@@ -733,6 +733,12 @@ int lua_cc_Terrain_convertToTerrainSpace(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(1, &cc::Terrain::convertToTerrainSpace);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_Terrain_getHeight(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:getHeight");
+	LUA_TRY_INVOKE_R(2, &cc::Terrain::getHeight);
+	LUA_INVOKE_FOOTER("2");
+}
 int lua_cc_Terrain_getHeightData(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:getHeightData");
@@ -805,6 +811,12 @@ int lua_cc_Terrain_resetHeightMap(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Terrain::resetHeightMap);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_Terrain_sampleSurface(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:sampleSurface");
+	LUA_TRY_INVOKE_R(2, &cc::Terrain::sampleSurface);
+	LUA_INVOKE_FOOTER("2");
+}
 int lua_cc_Terrain_setAlphaMap(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Terrain", "cc.Terrain:setAlphaMap");
@@ -867,6 +879,7 @@ int luaReg_ThreeD_ccTerrain(lua_State* lua_S)
 		cc::Terrain, "cc.Node",
 		nullptr, nullptr);
 	LUA_METHOD("convertToTerrainSpace", lua_cc_Terrain_convertToTerrainSpace);
+	LUA_METHOD("getHeight", lua_cc_Terrain_getHeight);
 	LUA_METHOD("getHeightData", lua_cc_Terrain_getHeightData);
 	LUA_METHOD("getImageHeight", lua_cc_Terrain_getImageHeight);
 	LUA_METHOD("getIntersectionPoint", lua_cc_Terrain_getIntersectionPoint_1);
@@ -879,6 +892,7 @@ int luaReg_ThreeD_ccTerrain(lua_State* lua_S)
 	LUA_METHOD("initTextures", lua_cc_Terrain_initTextures);
 	LUA_METHOD("reload", lua_cc_Terrain_reload);
 	LUA_METHOD("resetHeightMap", lua_cc_Terrain_resetHeightMap);
+	LUA_METHOD("sampleSurface", lua_cc_Terrain_sampleSurface);
 	LUA_METHOD("setAlphaMap", lua_cc_Terrain_setAlphaMap);
 	LUA_METHOD("setDrawWire", lua_cc_Terrain_setDrawWire);
 	LUA_METHOD("setIsEnableFrustumCull", lua_cc_Terrain_setIsEnableFrustumCull);

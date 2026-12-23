@@ -95,6 +95,14 @@ template<> struct to_native<cc::Terrain::TerrainData> {
     }
 };
 
+template<> struct to_lua<cc::TerrainSurface> {
+    static void F(lua_State* L, const cc::TerrainSurface& value) {
+        lua_createtable(L, 0, 2);
+        native_to_luaval_field(L, -1, "height", value.height);
+        native_to_luaval_field(L, -1, "normal", value.normal);
+    }
+};
+
 template<> struct to_lua<cc::Terrain::TerrainData> {
     static void F(lua_State* L, const cc::Terrain::TerrainData& value) {
         lua_createtable(L, 0, 8);

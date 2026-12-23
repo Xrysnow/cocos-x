@@ -774,6 +774,12 @@ int lua_cc_Node_enumerateChildren(lua_State* lua_S)
 	}
 	LUA_INVOKE_FOOTER("2");
 }
+int lua_cc_Node_findDescendantByName(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:findDescendantByName");
+	LUA_TRY_INVOKE_R(1, &cc::Node::findDescendantByName);
+	LUA_INVOKE_FOOTER("1");
+}
 int lua_cc_Node_getActionByTag(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Node", "cc.Node:getActionByTag");
@@ -1641,6 +1647,7 @@ int luaReg_Core_ccNode(lua_State* lua_S)
 	LUA_METHOD("convertTouchToNodeSpaceAR", lua_cc_Node_convertTouchToNodeSpaceAR);
 	LUA_METHOD("draw", lua_cc_Node_draw);
 	LUA_METHOD("enumerateChildren", lua_cc_Node_enumerateChildren);
+	LUA_METHOD("findDescendantByName", lua_cc_Node_findDescendantByName);
 	LUA_METHOD("getActionByTag", lua_cc_Node_getActionByTag);
 	LUA_METHOD("getActionManager", lua_cc_Node_getActionManager);
 	LUA_METHOD("getAnchorPoint", lua_cc_Node_getAnchorPoint);
