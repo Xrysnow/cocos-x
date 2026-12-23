@@ -41,6 +41,9 @@ using namespace cc::ui;
     #include <limits>
     #include "platform/FileUtils.h"
 
+static char itemStatusContext;
+static constexpr int32_t seekTimescale = 600;
+
 @interface UIVideoViewWrapperIos : NSObject
 
 typedef NS_ENUM(NSInteger, PlayerbackState) {
@@ -48,7 +51,8 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
     PlayerbackStatePaused,
     PlayerbackStopped,
     PlayerbackStatePlaying,
-    PlayerbackStateCompleted
+    PlayerbackStateCompleted,
+    PlayerbackStateFailed
 };
 
 @property(assign, nonatomic) AVPlayerViewController* playerController;
@@ -81,6 +85,7 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
     int _height;
     BOOL _keepRatioEnabled;
     BOOL _repeatEnabled;
+    BOOL _resumeWhenActive;
     BOOL _showPlaybackControls;
     BOOL _userInteractionEnabled;
     PlayerbackState _state;
@@ -121,8 +126,11 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
 
 - (void)clean
 {
-    [self stop];
     [self removePlayerEventListener];
+    [self.playerController.player pause];
+    self.playerController.player = nil;
+    _state = PlayerbackStateUnknown;
+    _resumeWhenActive = NO;
     [self.playerController.view removeFromSuperview];
 }
 
@@ -172,49 +180,94 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
 
 - (void)setURL:(int)videoSource:(std::string&)videoUrl
 {
+    const bool stopped = _state == PlayerbackStatePlaying || _state == PlayerbackStatePaused;
     [self clean];
 
-    if (videoSource == 1)
-        self.playerController.player =
-            [[[AVPlayer alloc] initWithURL:[NSURL URLWithString:@(videoUrl.c_str())]] autorelease];
-    else
-        self.playerController.player =
-            [[[AVPlayer alloc] initWithURL:[NSURL fileURLWithPath:@(videoUrl.c_str())]] autorelease];
+    NSString* path = [[[NSString alloc] initWithBytes:videoUrl.data()
+                                             length:videoUrl.size()
+                                           encoding:NSUTF8StringEncoding] autorelease];
+    NSURL* url = nil;
+    if (path.length)
+        url = videoSource == 1 ? [NSURL URLWithString:path] : [NSURL fileURLWithPath:path];
+    if (url.scheme.length)
+        self.playerController.player = [[[AVPlayer alloc] initWithURL:url] autorelease];
 
     [self setRepeatEnabled:_repeatEnabled];
     [self setKeepRatioEnabled:_keepRatioEnabled];
     [self setUserInteractionEnabled:_userInteractionEnabled];
     [self showPlaybackControls:_showPlaybackControls];
 
-    auto view     = cc::Director::getInstance()->getRenderView();
-    auto nativeView = (CCRenderView*)view->getNativeView();
-    [nativeView addSubview:self.playerController.view];
+    // A clone can receive its source before being added to a running scene.
+    [self setVisible:_videoPlayer->isRunning() && _videoPlayer->isVisible()];
+    if (auto* view = cc::Director::getInstance()->getRenderView())
+        [(CCRenderView*)view->getNativeView() addSubview:self.playerController.view];
     [self registerPlayerEventListener];
+
+    // A STOPPED callback can change the source again. Finish installing this
+    // player first and leave the callback's choice untouched on return.
+    if (stopped && _videoPlayer)
+        _videoPlayer->onPlayEvent((int)VideoPlayer::EventType::STOPPED);
 }
 
 - (void)videoFinished:(NSNotification*)notification
 {
-    // Lua may release the final VideoPlayer reference while handling COMPLETED.
-    // Keep the wrapper alive, and check its detached owner before looping.
+    if (![NSThread isMainThread])
+    {
+        dispatch_async(dispatch_get_main_queue(), ^{ [self videoFinished:notification]; });
+        return;
+    }
+    AVPlayerItem* item = notification.object;
+    if (!_videoPlayer || item != self.playerController.player.currentItem || _state != PlayerbackStatePlaying)
+        return;
+
     [self retain];
     _state = PlayerbackStateCompleted;
-    if (_videoPlayer)
+    const bool running = _videoPlayer->isRunning();
+    _videoPlayer->onPlayEvent((int)VideoPlayer::EventType::COMPLETED);
+    // The callback can stop or detach the widget, destroy it or replace the item.
+    if (_videoPlayer && _repeatEnabled && _state == PlayerbackStateCompleted &&
+        item == self.playerController.player.currentItem && (!running || _videoPlayer->isRunning()))
     {
-        cc::IntrusivePtr<VideoPlayer> keepAlive(_videoPlayer);
-        _videoPlayer->onPlayEvent((int)VideoPlayer::EventType::COMPLETED);
-        if (_videoPlayer && _repeatEnabled)
-        {
-            [self seekTo:0];
-            [self play];
-        }
+        [self seekTo:0];
+        [self play];
     }
     [self release];
+}
+
+- (void)videoFailed:(AVPlayerItem*)item
+{
+    if (!_videoPlayer || item != self.playerController.player.currentItem ||
+        _state == PlayerbackStateFailed || _state == PlayerbackStopped)
+        return;
+    [self.playerController.player pause];
+    _state = PlayerbackStateFailed;
+    _videoPlayer->onPlayEvent((int)VideoPlayer::EventType::ERROR);
+}
+
+- (void)failedToPlayToEnd:(NSNotification*)notification
+{
+    dispatch_async(dispatch_get_main_queue(), ^{ [self videoFailed:notification.object]; });
+}
+
+- (void)observeValueForKeyPath:(NSString*)keyPath ofObject:(id)object
+                        change:(NSDictionary*)change context:(void*)context
+{
+    if (context != &itemStatusContext)
+    {
+        [super observeValueForKeyPath:keyPath ofObject:object change:change context:context];
+        return;
+    }
+    // Unsupported assets fail before playback and send no end notification.
+    // Never enter Lua from a KVO delivery or from a media worker thread.
+    if ([(AVPlayerItem*)object status] == AVPlayerItemStatusFailed)
+        dispatch_async(dispatch_get_main_queue(), ^{ [self videoFailed:object]; });
 }
 
 - (void)seekTo:(float)sec
 {
     if (self.playerController.player)
-        [self.playerController.player seekToTime:CMTimeMake(sec, 1)];
+        [self.playerController.player seekToTime:CMTimeMakeWithSeconds(sec, seekTimescale)
+                                 toleranceBefore:kCMTimeZero toleranceAfter:kCMTimeZero];
 }
 
 - (void)setVisible:(BOOL)visible
@@ -233,7 +286,13 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
 
 - (void)play
 {
-    if (self.playerController.player && _state != PlayerbackStatePlaying)
+    if (!_videoPlayer || _state == PlayerbackStateFailed) return;
+    if (!self.playerController.player || self.playerController.player.currentItem.status == AVPlayerItemStatusFailed)
+    {
+        [self videoFailed:self.playerController.player.currentItem];
+        return;
+    }
+    if (_state != PlayerbackStatePlaying)
     {
         [self.playerController.player play];
         _state = PlayerbackStatePlaying;
@@ -266,28 +325,53 @@ typedef NS_ENUM(NSInteger, PlayerbackState) {
         [self.playerController.player pause];
         _state = PlayerbackStopped;
 
-        // stop() will be invoked in dealloc, which is invoked by _videoPlayer's destructor,
-        // so do't send the message when _videoPlayer is being deleted.
         if (_videoPlayer)
             _videoPlayer->onPlayEvent((int)VideoPlayer::EventType::STOPPED);
     }
 }
 
+- (void)willResignActive:(NSNotification*)notification
+{
+    // Suspend the native player without turning an OS interruption into a
+    // script pause. Respect pauses made in the AVKit controls as well.
+    AVPlayer* player = self.playerController.player;
+    _resumeWhenActive = _state == PlayerbackStatePlaying && player.rate != 0;
+    if (_resumeWhenActive) [player pause];
+}
+
+- (void)didBecomeActive:(NSNotification*)notification
+{
+    if (!_resumeWhenActive) return;
+    _resumeWhenActive = NO;
+    if (_videoPlayer && _state == PlayerbackStatePlaying)
+        [self.playerController.player play];
+}
+
 - (void)registerPlayerEventListener
 {
-    if (self.playerController.player)
-        [[NSNotificationCenter defaultCenter] addObserver:self
-                                                 selector:@selector(videoFinished:)
-                                                     name:AVPlayerItemDidPlayToEndTimeNotification
-                                                   object:self.playerController.player.currentItem];
+    AVPlayerItem* item = self.playerController.player.currentItem;
+    if (!item) return;
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(willResignActive:)
+        name:UIApplicationWillResignActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(didBecomeActive:)
+        name:UIApplicationDidBecomeActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(videoFinished:)
+        name:AVPlayerItemDidPlayToEndTimeNotification object:item];
+    [[NSNotificationCenter defaultCenter] addObserver:self selector:@selector(failedToPlayToEnd:)
+        name:AVPlayerItemFailedToPlayToEndTimeNotification object:item];
+    [item addObserver:self forKeyPath:@"status"
+              options:NSKeyValueObservingOptionInitial | NSKeyValueObservingOptionNew context:&itemStatusContext];
 }
 
 - (void)removePlayerEventListener
 {
-    if (self.playerController.player)
-        [[NSNotificationCenter defaultCenter] removeObserver:self
-                                                        name:AVPlayerItemDidPlayToEndTimeNotification
-                                                      object:self.playerController.player.currentItem];
+    AVPlayerItem* item = self.playerController.player.currentItem;
+    if (!item) return;
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationWillResignActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:UIApplicationDidBecomeActiveNotification object:nil];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemDidPlayToEndTimeNotification object:item];
+    [[NSNotificationCenter defaultCenter] removeObserver:self name:AVPlayerItemFailedToPlayToEndTimeNotification object:item];
+    [item removeObserver:self forKeyPath:@"status" context:&itemStatusContext];
 }
 
 @end
@@ -322,9 +406,12 @@ VideoPlayer::~VideoPlayer()
 void VideoPlayer::setFileName(std::string_view fileName)
 {
     cc::IntrusivePtr<VideoPlayer> keepAlive(this);
-    _videoURL    = FileUtils::getInstance()->fullPathForFilename(fileName);
+    // Preserve a missing file request for play() and clone(), but only pass
+    // a resolved path to AVPlayer. An explicit empty source still clears it.
+    auto resolved = FileUtils::getInstance()->fullPathForFilename(fileName);
+    _videoURL    = resolved.empty() ? std::string(fileName) : resolved;
     _videoSource = VideoPlayer::Source::FILENAME;
-    [((UIVideoViewWrapperIos*)_videoContext) setURL:(int) _videoSource:_videoURL];
+    [((UIVideoViewWrapperIos*)_videoContext) setURL:(int) _videoSource:resolved];
 }
 
 void VideoPlayer::setURL(std::string_view videoUrl)
@@ -456,7 +543,7 @@ void VideoPlayer::stop()
 void VideoPlayer::seekTo(float sec)
 {
     if (!std::isfinite(sec) || sec < 0 ||
-        static_cast<double>(sec) >= static_cast<double>(std::numeric_limits<int64_t>::max())) return;
+        static_cast<double>(sec) >= static_cast<double>(std::numeric_limits<int64_t>::max()) / seekTimescale) return;
     if (!_videoURL.empty())
     {
         [((UIVideoViewWrapperIos*)_videoContext) seekTo:sec];
