@@ -18,6 +18,7 @@
 #include "renderer/backend/GraphicsInfo.h"
 #include "renderer/backend/RenderTarget.h"
 #include <algorithm>
+#include <cmath>
 #ifdef CC_USE_VULKAN
 #include "base/Log.h"
 #include "base/threading/MessageQueue.h"
@@ -796,10 +797,7 @@ void CommandBufferGFX::updatePipelineState(const RenderTarget* rt, const Pipelin
 
 void CommandBufferGFX::setLineWidth(float lineWidth)
 {
-    if (lineWidth > 0.0f)
-        _pstateinfo.rasterizerState.lineWidth = lineWidth;
-    else
-        _pstateinfo.rasterizerState.lineWidth = 1.f;
+    _lineWidth = std::isfinite(lineWidth) && lineWidth > 0.f ? lineWidth : 1.f;
 }
 
 void CommandBufferGFX::setScissorRect(bool isEnabled, float x, float y, float width, float height)
@@ -910,10 +908,11 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
     const auto& attributes = getAttributesFromProgramState(_programState);
     _pstateinfo.inputState.attributes = attributes;
     const auto* layout = &attributes;
-    _pstateinfo.dynamicStates =
-        // gfx::DynamicStateFlagBit::VIEWPORT |
-        // gfx::DynamicStateFlagBit::SCISSOR |
-        gfx::DynamicStateFlagBit::LINE_WIDTH;
+    // Keep the requested width out of the pipeline cache key.
+    const auto primitive = _pstateinfo.primitive;
+    const bool drawLines = primitive == gfx::PrimitiveMode::LINE_LIST || primitive == gfx::PrimitiveMode::LINE_STRIP ||
+                           primitive == gfx::PrimitiveMode::LINE_LOOP;
+    _pstateinfo.dynamicStates = drawLines ? gfx::DynamicStateFlagBit::LINE_WIDTH : gfx::DynamicStateFlagBit::NONE;
 
     const auto& program = _renderPipeline->getProgram();
     _pstateinfo.shader  = program->getHandler();
@@ -1000,6 +999,8 @@ void CommandBufferGFX::prepareDrawing(bool useIndex, const gfx::DrawInfo& drawIn
     }
     it->second.used = true;
     _cb->bindInputAssembler(it->second.assembler);
+    if (drawLines)
+        _cb->setLineWidth(_lineWidth);
     _cb->draw(drawInfo);
 }
 

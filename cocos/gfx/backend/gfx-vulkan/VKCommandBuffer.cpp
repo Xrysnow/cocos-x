@@ -370,10 +370,13 @@ void CCVKCommandBuffer::setScissor(const Rect &rect) {
 }
 
 void CCVKCommandBuffer::setLineWidth(float width) {
-    if (math::isNotEqualF(_curDynamicStates.lineWidth, width)) {
-        _curDynamicStates.lineWidth = width;
-        vkCmdSetLineWidth(_gpuCommandBuffer->vkCommandBuffer, width);
-    }
+    const auto *context = CCVKDevice::getInstance()->gpuContext();
+    const auto &range = context->physicalDeviceProperties.limits.lineWidthRange;
+    const float effectiveWidth = context->physicalDeviceFeatures2.features.wideLines
+                                     ? std::clamp(width, range[0], range[1])
+                                     : 1.F;
+    // New recordings and static pipeline binds invalidate even an unchanged width.
+    vkCmdSetLineWidth(_gpuCommandBuffer->vkCommandBuffer, effectiveWidth);
 }
 
 void CCVKCommandBuffer::setDepthBias(float constant, float clamp, float slope) {

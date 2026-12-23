@@ -161,6 +161,7 @@ private:
     std::unordered_map<VertexLayout, cc::gfx::AttributeList, LayoutHash> _attributeLists;
     cc::Vector<TextureBackend*> _tmpTextures;
 
+    float _lineWidth     = 1.f;
     CullMode _cullMode   = CullMode::NONE;
     bool _scissorEnabled = false;
     cc::gfx::Rect _scissorRect;
