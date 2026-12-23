@@ -99,7 +99,9 @@ if(CC_ENABLE_PHYSX)
     include(physics/CMakeLists.txt)
 endif()
 include(math/CMakeLists.txt)
-include(navmesh/CMakeLists.txt)
+if(CC_USE_NAVMESH)
+    include(navmesh/CMakeLists.txt)
+endif()
 include(renderer/CMakeLists.txt)
 include(base/CMakeLists.txt)
 include(io/CMakeLists.txt)
@@ -173,6 +175,7 @@ endif()
 target_compile_definitions(${COCOS_CORE_LIB} PUBLIC
     CC_ENABLE_VIDEO_PLATFORM=$<BOOL:${CC_ENABLE_VIDEO_PLATFORM}>
     CC_USE_PHYSICS=$<BOOL:${CC_ENABLE_PHYSX}>
+    CC_USE_NAVMESH=$<BOOL:${CC_USE_NAVMESH}>
     CC_USE_PHYSICS_2D=$<BOOL:${CC_USE_PHYSICS_2D}>)
 
 # Hosts should provide a stable product ID before adding cocos-x. Do not derive
@@ -212,6 +215,7 @@ if(CC_ENABLE_PHYSX)
 endif()
 
 # use external libs
+set(BUILD_EXT_RECAST ${CC_USE_NAVMESH})
 set(BUILD_EXT_CHIPMUNK ${CC_USE_PHYSICS_2D})
 add_subdirectory(${COCOS_ROOT_PATH}/external ${ENGINE_BINARY_PATH}/external)
 if(LINUX)

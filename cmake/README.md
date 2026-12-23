@@ -5,6 +5,10 @@ Chipmunk and `cc::physics2d`. Set `CC_ENABLE_PHYSX=OFF` to omit the 3D
 sources, Lua bindings and the entire PhysX build. Consumers inherit the
 numeric macros `CC_USE_PHYSICS_2D` and `CC_USE_PHYSICS` from the core target.
 
+Navigation is independent of both physics modules. Set `CC_USE_NAVMESH=OFF`
+to omit Recast, navigation sources and their Lua bindings. The core target
+exports `CC_USE_NAVMESH` as 1 (default) or 0.
+
 ## Bundled PhysX-Cross
 
 Initialize the [PhysX-Cross submodule](../external/.gitmodules) at

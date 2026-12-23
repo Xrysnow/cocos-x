@@ -29,7 +29,6 @@ set(lua_bindings_manual_headers
     manual/lua_conversion/detail/cocos/object.hpp
     manual/lua_conversion/detail/cocos/containers.hpp
     manual/lua_conversion/detail/record.hpp
-    manual/lua_conversion/detail/cocos/navmesh.hpp
     manual/lua_conversion/detail/cocos/value_types.hpp
     manual/lua_conversion/detail/cocos/render_types.hpp
     manual/lua_conversion/detail/cocos/particle_types.hpp
@@ -83,7 +82,6 @@ set(lua_bindings_auto_headers
     auto/cclua_3d_auto.hpp
     auto/cclua_geometry_auto.hpp
     auto/cclua_base_auto.hpp
-    auto/cclua_navmesh_auto.hpp
     auto/cclua_ui_auto.hpp
     auto/cclua_extension_auto.hpp
     auto/cclua_backend_auto.hpp
@@ -107,10 +105,15 @@ set(lua_bindings_auto_files
     auto/cclua_ui_auto.cpp
     auto/cclua_ui_auto01.cpp
     auto/cclua_ui_auto02.cpp
-    auto/cclua_navmesh_auto.cpp
     auto/cclua_backend_auto.cpp
     manual/backend/cclua_backend_manual.cpp
     )
+
+if(CC_USE_NAVMESH)
+    list(APPEND lua_bindings_manual_headers manual/lua_conversion/detail/cocos/navmesh.hpp)
+    list(APPEND lua_bindings_auto_headers auto/cclua_navmesh_auto.hpp)
+    list(APPEND lua_bindings_auto_files auto/cclua_navmesh_auto.cpp)
+endif()
 
 if(CC_USE_PHYSICS_2D)
     list(APPEND lua_bindings_manual_headers

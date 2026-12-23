@@ -13,20 +13,19 @@ namespace lua
                 "collisionQueryRange", "pathOptimizationRange", "separationWeight", "updateFlags",
                 "obstacleAvoidanceType", "queryFilterType"})) return false;
             cc::NavMeshAgentParam value;
-            if (!record_detail::number(L, lo, "radius", &value.radius, fName) ||
+            if (!record_detail::number(L, lo, "radius", &value.radius, fName, 0.f) ||
                 !record_detail::number(L, lo, "height", &value.height, fName) ||
-                !record_detail::number(L, lo, "maxAcceleration", &value.maxAcceleration, fName) ||
-                !record_detail::number(L, lo, "maxSpeed", &value.maxSpeed, fName) ||
+                !record_detail::number(L, lo, "maxAcceleration", &value.maxAcceleration, fName, 0.f) ||
+                !record_detail::number(L, lo, "maxSpeed", &value.maxSpeed, fName, 0.f) ||
                 !record_detail::number(L, lo, "collisionQueryRange", &value.collisionQueryRange, fName) ||
                 !record_detail::number(L, lo, "pathOptimizationRange", &value.pathOptimizationRange, fName) ||
-                !record_detail::number(L, lo, "separationWeight", &value.separationWeight, fName) ||
+                !record_detail::number(L, lo, "separationWeight", &value.separationWeight, fName, 0.f) ||
                 !record_detail::number(L, lo, "updateFlags", &value.updateFlags, fName) ||
                 !record_detail::number(L, lo, "obstacleAvoidanceType", &value.obstacleAvoidanceType, fName) ||
                 !record_detail::number(L, lo, "queryFilterType", &value.queryFilterType, fName)) return false;
             constexpr unsigned flags = DT_CROWD_ANTICIPATE_TURNS | DT_CROWD_OBSTACLE_AVOIDANCE |
                 DT_CROWD_SEPARATION | DT_CROWD_OPTIMIZE_VIS | DT_CROWD_OPTIMIZE_TOPO;
-            if (value.radius < 0 || value.height <= 0 || value.maxAcceleration < 0 || value.maxSpeed < 0 ||
-                value.collisionQueryRange <= 0 || value.pathOptimizationRange <= 0 || value.separationWeight < 0 ||
+            if (value.height <= 0 || value.collisionQueryRange <= 0 || value.pathOptimizationRange <= 0 ||
                 (value.updateFlags & ~flags) != 0 || value.obstacleAvoidanceType >= DT_CROWD_MAX_OBSTAVOIDANCE_PARAMS ||
                 value.queryFilterType >= DT_CROWD_MAX_QUERY_FILTER_TYPE) return false;
             *outValue = value;

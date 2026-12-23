@@ -29,7 +29,8 @@ namespace lua::record_detail
     }
 
     template<typename T>
-    bool number(lua_State* L, int index, const char* key, T* out, const char* name)
+    bool number(lua_State* L, int index, const char* key, T* out, const char* name,
+        T minimum = std::numeric_limits<T>::lowest())
     {
         static_assert(std::is_arithmetic_v<T> && !std::is_same_v<T, bool>);
         static_assert(!std::is_integral_v<T> || std::numeric_limits<T>::digits <= std::numeric_limits<double>::digits);
@@ -38,8 +39,9 @@ namespace lua::record_detail
         lua_rawget(L, index);
         if (lua_isnil(L, -1)) { lua_pop(L, 1); return true; }
         double value = 0;
+        // Check the input before a narrowing conversion can turn a negative value into -0.
         bool ok = luaval_to_native(L, -1, &value, name) && std::isfinite(value) &&
-            value >= static_cast<double>(std::numeric_limits<T>::lowest()) &&
+            value >= static_cast<double>(minimum) &&
             value <= static_cast<double>(std::numeric_limits<T>::max());
         if constexpr (std::is_integral_v<T>) ok = ok && std::trunc(value) == value;
         lua_pop(L, 1);
