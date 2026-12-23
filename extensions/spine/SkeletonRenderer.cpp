@@ -28,7 +28,10 @@
  *****************************************************************************/
 
 #include <algorithm>
+#include <cstring>
 #include <spine/Extension.h>
+#include <spine/Version.h>
+#include <rapidjson/document.h>
 #include <spine/spine-cocos.h>
 
 USING_NS_CC;
@@ -37,6 +40,50 @@ namespace spine {
 
 	namespace {
 		CocosTextureLoader textureLoader;
+
+		// A failed image load leaves a page without a renderer object.
+		bool usableAtlas(Atlas *atlas) {
+			auto &pages = atlas->getPages();
+			if (!pages.size()) return false;
+			for (size_t i = 0; i < pages.size(); ++i)
+				if (!pages[i]->getRendererObject()) return false;
+			return true;
+		}
+
+		// The 4.1 reader asserts on malformed JSON and requires a bones array.
+		// Pass the validated buffer itself to Spine, without reopening the file.
+		bool validJsonHeader(const std::string &text) {
+			if (text.empty() || text.find('\0') != std::string::npos) return false;
+			rapidjson::Document root;
+			root.Parse<rapidjson::kParseValidateEncodingFlag>(text.data(), text.size());
+			if (root.HasParseError() || !root.IsObject() || !root.HasMember("bones")) return false;
+			const auto &bones = root["bones"];
+			if (!bones.IsArray() || bones.Empty()) return false;
+			for (const auto &bone : bones.GetArray())
+				if (!bone.IsObject() || !bone.HasMember("name") || !bone["name"].IsString()) return false;
+			if (root.HasMember("skeleton")) {
+				const auto &header = root["skeleton"];
+				if (!header.IsObject() || !header.HasMember("spine") || !header["spine"].IsString()) return false;
+				const auto &version = header["spine"];
+				if (version.GetStringLength() > 126 ||
+					std::strncmp(version.GetString(), SPINE_VERSION_STRING, sizeof(SPINE_VERSION_STRING) - 1) != 0)
+					return false;
+			}
+			return true;
+		}
+
+		// The binary reader assumes even the fixed header is present. A 4.1
+		// version uses one length byte (encoded string size + 1) after the hash.
+		bool validBinaryHeader(const Data &data) {
+			const auto size = data.getSize();
+			if (size < 9 || size > std::numeric_limits<int>::max()) return false;
+			const auto *bytes = data.getBytes();
+			const int length = bytes[8] - 1;
+			constexpr int versionLength = sizeof(SPINE_VERSION_STRING) - 1;
+			// Four bounds floats, nonessential flag and at least two counts.
+			return length >= versionLength && length < 127 && size >= 9 + length + 19 &&
+				std::memcmp(bytes + 9, SPINE_VERSION_STRING, versionLength) == 0;
+		}
 
 		int computeTotalCoordCount(Skeleton &skeleton, int startSlotIndex, int endSlotIndex);
 		cc::Rect computeBoundingRect(const float *coords, int vertexCount);
@@ -74,11 +121,13 @@ namespace spine {
 
 	cc::IntrusivePtr<SkeletonRenderer> SkeletonRenderer::createWithFile(const std::string &skeletonDataFile, Atlas *atlas, float scale) {
 		cc::IntrusivePtr node{new SkeletonRenderer(skeletonDataFile, atlas, scale)};
+		if (!node->_skeleton) return nullptr;
 		return node;
 	}
 
 	cc::IntrusivePtr<SkeletonRenderer> SkeletonRenderer::createWithFile(const std::string &skeletonDataFile, const std::string &atlasFile, float scale) {
 		cc::IntrusivePtr node{new SkeletonRenderer(skeletonDataFile, atlasFile, scale)};
+		if (!node->_skeleton) return nullptr;
 		return node;
 	}
 
@@ -149,69 +198,48 @@ namespace spine {
 	}
 
 	void SkeletonRenderer::initWithJsonFile(const std::string &skeletonDataFile, Atlas *atlas, float scale) {
+		if (!atlas || skeletonDataFile.empty() || skeletonDataFile.find('\0') != std::string::npos) return;
+		const auto text = FileUtils::getInstance()->getStringFromFile(skeletonDataFile);
+		if (!validJsonHeader(text)) return;
 		_atlas = atlas;
 		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
-
 		SkeletonJson json(_attachmentLoader);
 		json.setScale(scale);
-		SkeletonData *skeletonData = json.readSkeletonDataFile(skeletonDataFile.c_str());
-		CCASSERT(skeletonData, (!json.getError().isEmpty() ? json.getError().buffer() : "Error reading skeleton data."));
-
+		SkeletonData *skeletonData = json.readSkeletonData(text.c_str());
+		if (!skeletonData) return;
 		_ownsSkeleton = true;
 		setSkeletonData(skeletonData, true);
-
 		initialize();
 	}
 
 	void SkeletonRenderer::initWithJsonFile(const std::string &skeletonDataFile, const std::string &atlasFile, float scale) {
+		if (atlasFile.empty() || atlasFile.find('\0') != std::string::npos) return;
 		_atlas = new (__FILE__, __LINE__) Atlas(atlasFile.c_str(), &textureLoader, true);
-		CCASSERT(_atlas, "Error reading atlas file.");
-
-		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
-
-		SkeletonJson json(_attachmentLoader);
-		json.setScale(scale);
-		SkeletonData *skeletonData = json.readSkeletonDataFile(skeletonDataFile.c_str());
-		CCASSERT(skeletonData, (!json.getError().isEmpty() ? json.getError().buffer() : "Error reading skeleton data."));
-
-		_ownsSkeleton = true;
 		_ownsAtlas = true;
-		setSkeletonData(skeletonData, true);
-
-		initialize();
+		if (usableAtlas(_atlas)) initWithJsonFile(skeletonDataFile, _atlas, scale);
 	}
 
 	void SkeletonRenderer::initWithBinaryFile(const std::string &skeletonDataFile, Atlas *atlas, float scale) {
+		if (!atlas || skeletonDataFile.empty() || skeletonDataFile.find('\0') != std::string::npos) return;
+		const auto data = FileUtils::getInstance()->getDataFromFile(skeletonDataFile);
+		if (!validBinaryHeader(data)) return;
 		_atlas = atlas;
 		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
-
 		SkeletonBinary binary(_attachmentLoader);
 		binary.setScale(scale);
-		SkeletonData *skeletonData = binary.readSkeletonDataFile(skeletonDataFile.c_str());
-		CCASSERT(skeletonData, (!binary.getError().isEmpty() ? binary.getError().buffer() : "Error reading skeleton data."));
+		SkeletonData *skeletonData = binary.readSkeletonData(data.getBytes(), static_cast<int>(data.getSize()));
+		if (!skeletonData) return;
 		_ownsSkeleton = true;
 		setSkeletonData(skeletonData, true);
-
 		initialize();
 	}
 
 	void SkeletonRenderer::initWithBinaryFile(const std::string &skeletonDataFile, const std::string &atlasFile, float scale) {
+		if (atlasFile.empty() || atlasFile.find('\0') != std::string::npos) return;
 		_atlas = new (__FILE__, __LINE__) Atlas(atlasFile.c_str(), &textureLoader, true);
-		CCASSERT(_atlas, "Error reading atlas file.");
-
-		_attachmentLoader = new (__FILE__, __LINE__) CocosAtlasAttachmentLoader(_atlas);
-
-		SkeletonBinary binary(_attachmentLoader);
-		binary.setScale(scale);
-		SkeletonData *skeletonData = binary.readSkeletonDataFile(skeletonDataFile.c_str());
-		CCASSERT(skeletonData, (!binary.getError().isEmpty() ? binary.getError().buffer() : "Error reading skeleton data."));
-		_ownsSkeleton = true;
 		_ownsAtlas = true;
-		setSkeletonData(skeletonData, true);
-
-		initialize();
+		if (usableAtlas(_atlas)) initWithBinaryFile(skeletonDataFile, _atlas, scale);
 	}
-
 
 	void SkeletonRenderer::update(float deltaTime) {
 		Node::update(deltaTime);
@@ -642,14 +670,17 @@ namespace spine {
 	}
 
 	Bone *SkeletonRenderer::findBone(const std::string &boneName) const {
+		if (boneName.empty() || boneName.find('\0') != std::string::npos) return nullptr;
 		return _skeleton->findBone(boneName.c_str());
 	}
 
 	Slot *SkeletonRenderer::findSlot(const std::string &slotName) const {
+		if (slotName.empty() || slotName.find('\0') != std::string::npos) return nullptr;
 		return _skeleton->findSlot(slotName.c_str());
 	}
 
 	void SkeletonRenderer::setSkin(const std::string &skinName) {
+		if (skinName.find('\0') != std::string::npos) return;
 		_skeleton->setSkin(skinName.empty() ? 0 : skinName.c_str());
 	}
 	void SkeletonRenderer::setSkin(const char *skinName) {
@@ -657,17 +688,23 @@ namespace spine {
 	}
 
 	Attachment *SkeletonRenderer::getAttachment(const std::string &slotName, const std::string &attachmentName) const {
-		return _skeleton->getAttachment(slotName.c_str(), attachmentName.c_str());
+		if (attachmentName.find('\0') != std::string::npos) return nullptr;
+		auto *slot = findSlot(slotName);
+		return slot ? _skeleton->getAttachment(slot->getData().getIndex(), attachmentName.c_str()) : nullptr;
 	}
+
 	bool SkeletonRenderer::setAttachment(const std::string &slotName, const std::string &attachmentName) {
-		bool result = _skeleton->getAttachment(slotName.c_str(), attachmentName.empty() ? 0 : attachmentName.c_str()) ? true : false;
-		_skeleton->setAttachment(slotName.c_str(), attachmentName.empty() ? 0 : attachmentName.c_str());
-		return result;
+		if (attachmentName.find('\0') != std::string::npos) return false;
+		return setAttachment(slotName, attachmentName.c_str());
 	}
 	bool SkeletonRenderer::setAttachment(const std::string &slotName, const char *attachmentName) {
-		bool result = _skeleton->getAttachment(slotName.c_str(), attachmentName) ? true : false;
-		_skeleton->setAttachment(slotName.c_str(), attachmentName);
-		return result;
+		auto *slot = findSlot(slotName);
+		if (!slot) return false;
+		const bool clear = !attachmentName || !*attachmentName;
+		auto *attachment = clear ? nullptr : _skeleton->getAttachment(slot->getData().getIndex(), attachmentName);
+		if (!clear && !attachment) return false;
+		slot->setAttachment(attachment);
+		return attachment != nullptr;
 	}
 
 	void SkeletonRenderer::setTwoColorTint(bool enabled) {

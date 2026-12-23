@@ -30,6 +30,8 @@
 #include <algorithm>
 #include <spine/Extension.h>
 #include <spine/SkeletonAnimation.h>
+#include <spine/SkeletonAnimationEvents.h>
+#include <utility>
 #include <spine/spine-cocos.h>
 
 USING_NS_CC;
@@ -40,6 +42,8 @@ using std::vector;
 namespace spine {
 
 	namespace {
+		thread_local detail::UnhandledEvent unhandledEvent = nullptr;
+
 		// Keep the active callable alive when a callback replaces or clears its own slot.
 		template<typename Listener, typename... Args>
 		void invokeListener(Listener listener, Args... args) {
@@ -89,24 +93,28 @@ namespace spine {
 	cc::IntrusivePtr<SkeletonAnimation> SkeletonAnimation::createWithJsonFile(const std::string &skeletonJsonFile, Atlas *atlas, float scale) {
 		cc::IntrusivePtr node{new SkeletonAnimation()};
 		node->initWithJsonFile(skeletonJsonFile, atlas, scale);
+		if (!node->_state) return nullptr;
 		return node;
 	}
 
 	cc::IntrusivePtr<SkeletonAnimation> SkeletonAnimation::createWithJsonFile(const std::string &skeletonJsonFile, const std::string &atlasFile, float scale) {
 		cc::IntrusivePtr node{new SkeletonAnimation()};
 		node->initWithJsonFile(skeletonJsonFile, atlasFile, scale);
+		if (!node->_state) return nullptr;
 		return node;
 	}
 
 	cc::IntrusivePtr<SkeletonAnimation> SkeletonAnimation::createWithBinaryFile(const std::string &skeletonBinaryFile, Atlas *atlas, float scale) {
 		cc::IntrusivePtr node{new SkeletonAnimation()};
 		node->initWithBinaryFile(skeletonBinaryFile, atlas, scale);
+		if (!node->_state) return nullptr;
 		return node;
 	}
 
 	cc::IntrusivePtr<SkeletonAnimation> SkeletonAnimation::createWithBinaryFile(const std::string &skeletonBinaryFile, const std::string &atlasFile, float scale) {
 		cc::IntrusivePtr node{new SkeletonAnimation()};
 		node->initWithBinaryFile(skeletonBinaryFile, atlasFile, scale);
+		if (!node->_state) return nullptr;
 		return node;
 	}
 
@@ -128,6 +136,7 @@ namespace spine {
 	}
 
 	SkeletonAnimation::~SkeletonAnimation() {
+		if (!_state) return;
 		// Detach callbacks before releasing state. Never retain a node during destruction.
 		_state->setListener(static_cast<AnimationStateListenerObject *>(nullptr));
 		_state->setRendererObject(nullptr);
@@ -187,12 +196,14 @@ namespace spine {
 	}
 
 	void SkeletonAnimation::setMix(const std::string &fromAnimation, const std::string &toAnimation, float duration) {
-		_state->getData()->setMix(fromAnimation.c_str(), toAnimation.c_str(), duration);
+		auto *from = findAnimation(fromAnimation);
+		auto *to = findAnimation(toAnimation);
+		if (from && to) _state->getData()->setMix(from, to, duration);
 	}
 
 	TrackEntry *SkeletonAnimation::setAnimation(int trackIndex, const std::string &name, bool loop) {
 		const cc::IntrusivePtr<SkeletonAnimation> keepAlive(this);
-		Animation *animation = _skeleton->getData()->findAnimation(name.c_str());
+		Animation *animation = findAnimation(name);
 		if (!animation) {
 			log("Spine: Animation not found: %s", name.c_str());
 			return 0;
@@ -202,7 +213,7 @@ namespace spine {
 
 	TrackEntry *SkeletonAnimation::addAnimation(int trackIndex, const std::string &name, bool loop, float delay) {
 		const cc::IntrusivePtr<SkeletonAnimation> keepAlive(this);
-		Animation *animation = _skeleton->getData()->findAnimation(name.c_str());
+		Animation *animation = findAnimation(name);
 		if (!animation) {
 			log("Spine: Animation not found: %s", name.c_str());
 			return 0;
@@ -226,6 +237,7 @@ namespace spine {
 	}
 
 	Animation *SkeletonAnimation::findAnimation(const std::string &name) const {
+		if (name.empty() || name.find('\0') != std::string::npos) return nullptr;
 		return _skeleton->getData()->findAnimation(name.c_str());
 	}
 
@@ -243,27 +255,32 @@ namespace spine {
 		_state->clearTrack(trackIndex);
 	}
 
+	detail::UnhandledEvent detail::exchangeUnhandledEvent(UnhandledEvent listener) {
+		return std::exchange(unhandledEvent, listener);
+	}
+
 	void SkeletonAnimation::onAnimationStateEvent(TrackEntry *entry, EventType type, Event *event) {
 		switch (type) {
 			case EventType_Start:
-				invokeListener(_startListener, entry);
+				if (_startListener) return invokeListener(_startListener, entry);
 				break;
 			case EventType_Interrupt:
-				invokeListener(_interruptListener, entry);
+				if (_interruptListener) return invokeListener(_interruptListener, entry);
 				break;
 			case EventType_End:
-				invokeListener(_endListener, entry);
+				if (_endListener) return invokeListener(_endListener, entry);
 				break;
 			case EventType_Dispose:
-				invokeListener(_disposeListener, entry);
+				if (_disposeListener) return invokeListener(_disposeListener, entry);
 				break;
 			case EventType_Complete:
-				invokeListener(_completeListener, entry);
+				if (_completeListener) return invokeListener(_completeListener, entry);
 				break;
 			case EventType_Event:
-				invokeListener(_eventListener, entry, event);
+				if (_eventListener) return invokeListener(_eventListener, entry, event);
 				break;
 		}
+		if (unhandledEvent) unhandledEvent(this, type, entry, event);
 	}
 
 	void SkeletonAnimation::onTrackEntryEvent(TrackEntry *entry, EventType type, Event *event) {

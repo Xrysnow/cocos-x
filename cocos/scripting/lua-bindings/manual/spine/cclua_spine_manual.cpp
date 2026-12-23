@@ -26,7 +26,9 @@
 #include "scripting/lua-bindings/auto/cclua_spine_auto.hpp"
 #include "lua_conversion/lua_conversion.hpp"
 #include "spine/spine-cocos.h"
+#include "spine/SkeletonAnimationEvents.h"
 #include <cmath>
+#include <deque>
 #include <limits>
 #include <utility>
 
@@ -85,21 +87,77 @@ Snapshot eventSnapshot(spine::EventType type, spine::TrackEntry* entry, spine::E
     return result;
 }
 
+// Spine 4.1 drains notifications before finishing delay/mix/trackEnd writes.
+// Reentering Lua there can recycle that TrackEntry on another track. Keep only
+// value snapshots until the command returns, including notifications appended
+// by nested commands on this node. Other nodes dispatch independently.
+struct Notifications {
+    struct Item { spine::EventType type; Callback callback; Snapshot value; };
+    static thread_local Notifications* current;
+    Notifications* previous = current;
+    cc::IntrusivePtr<Node> owner;
+    std::deque<Item> items;
+    spine::detail::UnhandledEvent previousUnhandled;
+
+    explicit Notifications(Node* node) : owner(node),
+        previousUnhandled(spine::detail::exchangeUnhandledEvent(unhandled)) { current = this; }
+    ~Notifications() {
+        current = previous;
+        spine::detail::exchangeUnhandledEvent(previousUnhandled);
+    }
+
+    static Notifications* find(Node* node) {
+        for (auto* scope = current; scope; scope = scope->previous)
+            if (scope->owner.get() == node) return scope;
+        return nullptr;
+    }
+
+    static void unhandled(Node* self, spine::EventType type, spine::TrackEntry* entry, spine::Event* event) {
+        if (auto* scope = find(self))
+            scope->items.push_back({type, {}, eventSnapshot(type, entry, event)});
+    }
+
+    template<typename Command>
+    static void run(Node* self, Command command) {
+        if (find(self)) {
+            command();
+            return;
+        }
+        Notifications scope(self);
+        command();
+        while (!scope.items.empty()) {
+            auto item = std::move(scope.items.front());
+            scope.items.pop_front();
+            if (item.callback) item.callback(item.value);
+        }
+    }
+
+    static void emit(Node* self, spine::EventType type, const Callback& callback, Snapshot value) {
+        if (auto* scope = find(self))
+            scope->items.push_back({type, callback, std::move(value)});
+        else
+            callback(value);
+    }
+};
+thread_local Notifications* Notifications::current = nullptr;
+
 void setListener(Node* self, Channel channel, Callback callback)
 {
+    // As with the native queue, resolve a replacement made before delivery.
+    if (auto* scope = Notifications::find(self))
+        for (auto& item : scope->items)
+            if (item.type == channel.value) item.callback = callback;
     if (channel.value == spine::EventType_Event) {
         spine::EventListener listener;
-        if (callback) listener = [callback = std::move(callback)](spine::TrackEntry* entry, spine::Event* event) {
-            const auto snapshot = eventSnapshot(spine::EventType_Event, entry, event);
-            callback(snapshot);
+        if (callback) listener = [self, callback = std::move(callback)](spine::TrackEntry* entry, spine::Event* event) {
+            Notifications::emit(self, spine::EventType_Event, callback, eventSnapshot(spine::EventType_Event, entry, event));
         };
         self->setEventListener(listener);
         return;
     }
     spine::StartListener listener;
-    if (callback) listener = [callback = std::move(callback), type = channel.value](spine::TrackEntry* entry) {
-        const auto snapshot = eventSnapshot(type, entry, nullptr);
-        callback(snapshot);
+    if (callback) listener = [self, callback = std::move(callback), type = channel.value](spine::TrackEntry* entry) {
+        Notifications::emit(self, type, callback, eventSnapshot(type, entry, nullptr));
     };
     switch (channel.value) {
     case spine::EventType_Start: self->setStartListener(listener); break;
@@ -190,10 +248,10 @@ static int spine_addAnimation(lua_State* lua_S)
 {
     LUA_INVOKE_HEADER("sp.SkeletonAnimation", "sp.SkeletonAnimation:addAnimation");
     const auto command = [](spine_binding::Node* self, spine_binding::Track track, const std::string& name, bool loop, float delay) {
-        self->addAnimation(track.value, name, loop, delay);
+        spine_binding::Notifications::run(self, [&] { self->addAnimation(track.value, name, loop, delay); });
     };
     const auto withoutDelay = [](spine_binding::Node* self, spine_binding::Track track, const std::string& name, bool loop) {
-        self->addAnimation(track.value, name, loop);
+        spine_binding::Notifications::run(self, [&] { self->addAnimation(track.value, name, loop); });
     };
     LUA_TRY_INVOKE(4, command);
     LUA_TRY_INVOKE(3, withoutDelay);
@@ -203,7 +261,9 @@ static int spine_addAnimation(lua_State* lua_S)
 static int spine_setEmptyAnimation(lua_State* lua_S)
 {
     LUA_INVOKE_HEADER("sp.SkeletonAnimation", "sp.SkeletonAnimation:setEmptyAnimation");
-    const auto command = [](spine_binding::Node* self, spine_binding::Track track, float mix) { self->setEmptyAnimation(track.value, mix); };
+    const auto command = [](spine_binding::Node* self, spine_binding::Track track, float mix) {
+        spine_binding::Notifications::run(self, [&] { self->setEmptyAnimation(track.value, mix); });
+    };
     LUA_TRY_INVOKE(2, command);
     LUA_INVOKE_FOOTER("2");
 }
@@ -212,9 +272,11 @@ static int spine_addEmptyAnimation(lua_State* lua_S)
 {
     LUA_INVOKE_HEADER("sp.SkeletonAnimation", "sp.SkeletonAnimation:addEmptyAnimation");
     const auto command = [](spine_binding::Node* self, spine_binding::Track track, float mix, float delay) {
-        self->addEmptyAnimation(track.value, mix, delay);
+        spine_binding::Notifications::run(self, [&] { self->addEmptyAnimation(track.value, mix, delay); });
     };
-    const auto withoutDelay = [](spine_binding::Node* self, spine_binding::Track track, float mix) { self->addEmptyAnimation(track.value, mix); };
+    const auto withoutDelay = [](spine_binding::Node* self, spine_binding::Track track, float mix) {
+        spine_binding::Notifications::run(self, [&] { self->addEmptyAnimation(track.value, mix); });
+    };
     LUA_TRY_INVOKE(3, command);
     LUA_TRY_INVOKE(2, withoutDelay);
     LUA_INVOKE_FOOTER("2,3");

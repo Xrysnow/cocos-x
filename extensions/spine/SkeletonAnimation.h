@@ -113,7 +113,7 @@ namespace spine {
 		virtual void initialize() override;
 
 	protected:
-		AnimationState *_state;
+		AnimationState *_state = nullptr;
 
 		bool _ownsAnimationStateData;
 		bool _updateOnlyIfVisible;

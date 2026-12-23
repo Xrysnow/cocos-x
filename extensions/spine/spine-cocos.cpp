@@ -74,7 +74,6 @@ CocosTextureLoader::~CocosTextureLoader() {}
 
 void CocosTextureLoader::load(AtlasPage &page, const spine::String &path) {
 	Texture2D *texture = Director::getInstance()->getTextureCache()->addImage(path.buffer());
-	CCASSERT(texture != nullptr, "Invalid image");
 	if (texture) {
 		texture->retain();
 		Texture2D::TexParams textureParams(filter(page.minFilter), filter(page.magFilter), wrap(page.uWrap), wrap(page.vWrap));
@@ -98,6 +97,7 @@ CocosExtension::CocosExtension() : DefaultSpineExtension() {}
 CocosExtension::~CocosExtension() {}
 
 char *CocosExtension::_readFile(const spine::String &path, int *length) {
+	*length = 0;
 	Data data = FileUtils::getInstance()->getDataFromFile(path.buffer());
 	if (data.isNull()) return nullptr;
 

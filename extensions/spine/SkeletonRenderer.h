@@ -133,21 +133,21 @@ namespace spine {
 		void setupGLProgramState(bool twoColorTintEnabled);
 		virtual void drawDebug(cc::Renderer *renderer, const cc::Mat4 &transform, uint32_t transformFlags);
 
-		bool _ownsSkeletonData;
-		bool _ownsSkeleton;
+		bool _ownsSkeletonData = false;
+		bool _ownsSkeleton = false;
 		bool _ownsAtlas = false;
 		Atlas *_atlas;
 		AttachmentLoader *_attachmentLoader;
 		cc::CustomCommand _debugCommand;
 		cc::BlendFunc _blendFunc;
 		bool _premultipliedAlpha;
-		Skeleton *_skeleton;
+		Skeleton *_skeleton = nullptr;
 		float _timeScale;
 		bool _debugSlots;
 		bool _debugBones;
 		bool _debugMeshes;
 		bool _debugBoundingRect;
-		SkeletonClipping *_clipper;		
+		SkeletonClipping *_clipper = nullptr;
 		cc::Rect _boundingRect;
 
 		int _startSlotIndex;
