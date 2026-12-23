@@ -129,7 +129,6 @@ public class CocosEditBox extends EditText {
 
     private int mInputFlagConstraints;
     private int mInputModeConstraints;
-    private  int mMaxLength;
 
     public Boolean getChangedTextProgrammatically() {
         return changedTextProgrammatically;
@@ -172,10 +171,9 @@ public class CocosEditBox extends EditText {
     }
 
 
-    public  void setMaxLength(int maxLength){
-        this.mMaxLength = maxLength;
-
-        this.setFilters(new InputFilter[]{new InputFilter.LengthFilter(this.mMaxLength) });
+    public void setMaxLength(int maxLength) {
+        // EditBox clones copy the default -1 (unlimited). LengthFilter(-1) rejects all input.
+        setFilters(maxLength < 0 ? new InputFilter[0] : new InputFilter[]{new InputFilter.LengthFilter(maxLength)});
     }
 
     public void setMultilineEnabled(boolean flag){

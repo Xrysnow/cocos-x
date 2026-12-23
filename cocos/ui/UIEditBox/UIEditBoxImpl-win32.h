@@ -67,6 +67,7 @@ public:
 private:
     void createEditCtrl(bool singleLine);
     void cleanupEditCtrl();
+    void finishEditing();
     std::string getText() const;
     void _WindowProc(HWND, UINT, WPARAM, LPARAM);
 
@@ -75,8 +76,8 @@ private:
     static LRESULT CALLBACK hookGLFWWindowProc(HWND hwnd, UINT uMsg, WPARAM wParam, LPARAM lParam);
 
     HWND _hwndEdit;
+    HFONT _font = nullptr;
     bool _changedTextManually;
-    bool _hasFocus;
     EditBoxDelegate::EditBoxEndAction _endAction;
     static WNDPROC s_prevCocosWndProc;
 

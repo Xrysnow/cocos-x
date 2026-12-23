@@ -60,6 +60,7 @@
 - (void)setFont:(UIFont*)font;
 - (void)updateFrame:(CGRect)rect;
 
+- (void)invalidate;
 - (void)openKeyboard;
 - (void)closeKeyboard;
 

@@ -67,11 +67,19 @@
     return self;
 }
 
+- (void)invalidate
+{
+    // The keyboard may retain the field or a scheduled animation beyond
+    // destruction of its C++ owner. Detach before resigning first responder.
+    [NSObject cancelPreviousPerformRequestsWithTarget:self selector:@selector(animationSelector) object:nil];
+    self.editBox = nullptr;
+    [self.textInput ccui_setDelegate:nil];
+    self.textInput = nil;
+}
+
 - (void)dealloc
 {
-    // custom setter cleanup
-    self.textInput = nil;
-
+    [self invalidate];
     [super dealloc];
 }
 
@@ -99,6 +107,10 @@
     textInput.ccui_placeholderTextColor = _textInput.ccui_placeholderTextColor ?: [UIColor lightGrayColor];
 
     [_textInput resignFirstResponder];
+    [_textInput ccui_setDelegate:nil];
+    if ([_textInput isKindOfClass:[UIControl class]])
+        [(UIControl*)_textInput removeTarget:self action:@selector(textChanged:)
+                             forControlEvents:UIControlEventEditingChanged];
     [_textInput removeFromSuperview];
     [_textInput release];
 
@@ -345,8 +357,11 @@
 
 - (void)closeKeyboard
 {
-    [self.textInput resignFirstResponder];
-    [self.textInput removeFromSuperview];
+    // Resigning can invoke Lua and release this wrapper.
+    auto* input = [self.textInput retain];
+    [input resignFirstResponder];
+    [input removeFromSuperview];
+    [input release];
 }
 
 - (BOOL)textFieldShouldReturn:(UITextField*)sender
@@ -403,7 +418,9 @@
 {
     if (self.keyboardReturnType == cc::ui::EditBox::KeyboardReturnType::DONE && [text isEqualToString:@"\n"])
     {
+        self.returnPressed = YES;
         [self closeKeyboard];
+        return NO;
     }
 
     int maxLength = getEditBoxImplIOS()->getMaxLength();

@@ -56,6 +56,7 @@ EditBoxImplIOS::EditBoxImplIOS(EditBox* pEditText) : EditBoxImplCommon(pEditText
 
 EditBoxImplIOS::~EditBoxImplIOS()
 {
+    [_systemControl invalidate];
     [_systemControl release];
     _systemControl = nil;
 }
