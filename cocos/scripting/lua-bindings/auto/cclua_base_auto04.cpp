@@ -55,10 +55,10 @@ int lua_cc_ParticleBatchNode_insertChild(lua_State* lua_S)
 	LUA_TRY_INVOKE(2, &cc::ParticleBatchNode::insertChild);
 	LUA_INVOKE_FOOTER("2");
 }
-int lua_cc_ParticleBatchNode_removeAllChildrenWithCleanup(lua_State* lua_S)
+int lua_cc_ParticleBatchNode_removeAllChildrenWithCleanup_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.ParticleBatchNode", "cc.ParticleBatchNode:removeAllChildrenWithCleanup");
-	LUA_TRY_INVOKE(1, &cc::ParticleBatchNode::removeAllChildrenWithCleanup);
+	LUA_TRY_INVOKE(1, static_cast<void(cc::ParticleBatchNode::*)(bool)>(&cc::ParticleBatchNode::removeAllChildrenWithCleanup));
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_ParticleBatchNode_removeChildAtIndex(lua_State* lua_S)
@@ -112,7 +112,7 @@ int luaReg_Core_ccParticleBatchNode(lua_State* lua_S)
 	LUA_METHOD("initWithFile", lua_cc_ParticleBatchNode_initWithFile);
 	LUA_METHOD("initWithTexture", lua_cc_ParticleBatchNode_initWithTexture);
 	LUA_METHOD("insertChild", lua_cc_ParticleBatchNode_insertChild);
-	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_ParticleBatchNode_removeAllChildrenWithCleanup);
+	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_ParticleBatchNode_removeAllChildrenWithCleanup_1);
 	LUA_METHOD("removeChildAtIndex", lua_cc_ParticleBatchNode_removeChildAtIndex);
 	LUA_METHOD("setBlendFunc", lua_cc_ParticleBatchNode_setBlendFunc);
 	LUA_METHOD("setTexture", lua_cc_ParticleBatchNode_setTexture);

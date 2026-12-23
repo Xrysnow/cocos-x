@@ -895,10 +895,10 @@ int lua_cc_Label_isWrapEnabled(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Label::isWrapEnabled);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_Label_removeAllChildrenWithCleanup(lua_State* lua_S)
+int lua_cc_Label_removeAllChildrenWithCleanup_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Label", "cc.Label:removeAllChildrenWithCleanup");
-	LUA_TRY_INVOKE(1, &cc::Label::removeAllChildrenWithCleanup);
+	LUA_TRY_INVOKE(1, static_cast<void(cc::Label::*)(bool)>(&cc::Label::removeAllChildrenWithCleanup));
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_Label_requestSystemFontRefresh(lua_State* lua_S)
@@ -1148,7 +1148,7 @@ int luaReg_Core_ccLabel(lua_State* lua_S)
 	LUA_METHOD("isClipMarginEnabled", lua_cc_Label_isClipMarginEnabled);
 	LUA_METHOD("isShadowEnabled", lua_cc_Label_isShadowEnabled);
 	LUA_METHOD("isWrapEnabled", lua_cc_Label_isWrapEnabled);
-	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_Label_removeAllChildrenWithCleanup);
+	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_Label_removeAllChildrenWithCleanup_1);
 	LUA_METHOD("requestSystemFontRefresh", lua_cc_Label_requestSystemFontRefresh);
 	LUA_METHOD("setAdditionalKerning", lua_cc_Label_setAdditionalKerning);
 	LUA_METHOD("setAlignment", lua_cc_Label_setAlignment);
@@ -1367,10 +1367,10 @@ int lua_cc_Sprite_isTextureRectRotated(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Sprite::isTextureRectRotated);
 	LUA_INVOKE_FOOTER("0");
 }
-int lua_cc_Sprite_removeAllChildrenWithCleanup(lua_State* lua_S)
+int lua_cc_Sprite_removeAllChildrenWithCleanup_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Sprite", "cc.Sprite:removeAllChildrenWithCleanup");
-	LUA_TRY_INVOKE(1, &cc::Sprite::removeAllChildrenWithCleanup);
+	LUA_TRY_INVOKE(1, static_cast<void(cc::Sprite::*)(bool)>(&cc::Sprite::removeAllChildrenWithCleanup));
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_Sprite_setAtlasIndex(lua_State* lua_S)
@@ -1528,7 +1528,7 @@ int luaReg_Core_ccSprite(lua_State* lua_S)
 	LUA_METHOD("isFrameDisplayed", lua_cc_Sprite_isFrameDisplayed);
 	LUA_METHOD("isStretchEnabled", lua_cc_Sprite_isStretchEnabled);
 	LUA_METHOD("isTextureRectRotated", lua_cc_Sprite_isTextureRectRotated);
-	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_Sprite_removeAllChildrenWithCleanup);
+	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_Sprite_removeAllChildrenWithCleanup_1);
 	LUA_METHOD("setAtlasIndex", lua_cc_Sprite_setAtlasIndex);
 	LUA_METHOD("setBatchNode", lua_cc_Sprite_setBatchNode);
 	LUA_METHOD("setBlendFunc", lua_cc_Sprite_setBlendFunc);

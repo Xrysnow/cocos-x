@@ -833,10 +833,10 @@ int lua_cc_SpriteBatchNode_rebuildIndexInOrder(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(2, &cc::SpriteBatchNode::rebuildIndexInOrder);
 	LUA_INVOKE_FOOTER("2");
 }
-int lua_cc_SpriteBatchNode_removeAllChildrenWithCleanup(lua_State* lua_S)
+int lua_cc_SpriteBatchNode_removeAllChildrenWithCleanup_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.SpriteBatchNode", "cc.SpriteBatchNode:removeAllChildrenWithCleanup");
-	LUA_TRY_INVOKE(1, &cc::SpriteBatchNode::removeAllChildrenWithCleanup);
+	LUA_TRY_INVOKE(1, static_cast<void(cc::SpriteBatchNode::*)(bool)>(&cc::SpriteBatchNode::removeAllChildrenWithCleanup));
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_SpriteBatchNode_removeChildAtIndex(lua_State* lua_S)
@@ -915,7 +915,7 @@ int luaReg_Core_ccSpriteBatchNode(lua_State* lua_S)
 	LUA_METHOD("insertQuadFromSprite", lua_cc_SpriteBatchNode_insertQuadFromSprite);
 	LUA_METHOD("lowestAtlasIndexInChild", lua_cc_SpriteBatchNode_lowestAtlasIndexInChild);
 	LUA_METHOD("rebuildIndexInOrder", lua_cc_SpriteBatchNode_rebuildIndexInOrder);
-	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_SpriteBatchNode_removeAllChildrenWithCleanup);
+	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_SpriteBatchNode_removeAllChildrenWithCleanup_1);
 	LUA_METHOD("removeChildAtIndex", lua_cc_SpriteBatchNode_removeChildAtIndex);
 	LUA_METHOD("removeSpriteFromAtlas", lua_cc_SpriteBatchNode_removeSpriteFromAtlas);
 	LUA_METHOD("reorderBatch", lua_cc_SpriteBatchNode_reorderBatch);
@@ -935,10 +935,10 @@ int lua_cc_ParallaxNode_addChild_1(lua_State* lua_S)
 	LUA_TRY_INVOKE(4, (static_cast<void(cc::ParallaxNode::*)(cc::IntrusivePtr<cc::Node>, int, const cc::Vec2&, const cc::Vec2&)>(&cc::ParallaxNode::addChild)));
 	LUA_INVOKE_FOOTER("4");
 }
-int lua_cc_ParallaxNode_removeAllChildrenWithCleanup(lua_State* lua_S)
+int lua_cc_ParallaxNode_removeAllChildrenWithCleanup_1(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.ParallaxNode", "cc.ParallaxNode:removeAllChildrenWithCleanup");
-	LUA_TRY_INVOKE(1, &cc::ParallaxNode::removeAllChildrenWithCleanup);
+	LUA_TRY_INVOKE(1, static_cast<void(cc::ParallaxNode::*)(bool)>(&cc::ParallaxNode::removeAllChildrenWithCleanup));
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_cc_ParallaxNode_create(lua_State* lua_S)
@@ -954,7 +954,7 @@ int luaReg_Core_ccParallaxNode(lua_State* lua_S)
 		cc::ParallaxNode, "cc.Node",
 		nullptr, nullptr);
 	LUA_METHOD("addChild", lua_cc_ParallaxNode_addChild_1);
-	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_ParallaxNode_removeAllChildrenWithCleanup);
+	LUA_METHOD("removeAllChildrenWithCleanup", lua_cc_ParallaxNode_removeAllChildrenWithCleanup_1);
 	LUA_METHOD("create", lua_cc_ParallaxNode_create);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);

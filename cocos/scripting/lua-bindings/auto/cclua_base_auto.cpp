@@ -1196,6 +1196,13 @@ int lua_cc_Node_pause(lua_State* lua_S)
 	LUA_TRY_INVOKE(0, &cc::Node::pause);
 	LUA_INVOKE_FOOTER("0");
 }
+int lua_cc_Node_removeAllChildren_1(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:removeAllChildren");
+	LUA_TRY_INVOKE(0, static_cast<void(cc::Node::*)()>(&cc::Node::removeAllChildren));
+	LUA_TRY_INVOKE(1, static_cast<void(cc::Node::*)(bool)>(&cc::Node::removeAllChildrenWithCleanup));
+	LUA_INVOKE_FOOTER("0,1");
+}
 int lua_cc_Node_removeAllComponents(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Node", "cc.Node:removeAllComponents");
@@ -1229,6 +1236,13 @@ int lua_cc_Node_removeComponent(lua_State* lua_S)
 	LUA_TRY_INVOKE_R_OVERLOAD(1, static_cast<bool(cc::Node::*)(cc::Component*)>(&cc::Node::removeComponent));
 	LUA_TRY_INVOKE_R_OVERLOAD(1, static_cast<bool(cc::Node::*)(std::string_view)>(&cc::Node::removeComponent));
 	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_Node_removeFromParent_1(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Node", "cc.Node:removeFromParent");
+	LUA_TRY_INVOKE(0, static_cast<void(cc::Node::*)()>(&cc::Node::removeFromParent));
+	LUA_TRY_INVOKE(1, static_cast<void(cc::Node::*)(bool)>(&cc::Node::removeFromParentAndCleanup));
+	LUA_INVOKE_FOOTER("0,1");
 }
 int lua_cc_Node_reorderChild(lua_State* lua_S)
 {
@@ -1718,11 +1732,13 @@ LUA_METHOD("getPhysicsBody", lua_cc_Node_getPhysicsBody_1);
 	LUA_METHOD("isScheduled", lua_cc_Node_isScheduled_1);
 	LUA_METHOD("isVisible", lua_cc_Node_isVisible);
 	LUA_METHOD("pause", lua_cc_Node_pause);
+	LUA_METHOD("removeAllChildren", lua_cc_Node_removeAllChildren_1);
 	LUA_METHOD("removeAllComponents", lua_cc_Node_removeAllComponents);
 	LUA_METHOD("removeChild", lua_cc_Node_removeChild);
 	LUA_METHOD("removeChildByName", lua_cc_Node_removeChildByName);
 	LUA_METHOD("removeChildByTag", lua_cc_Node_removeChildByTag);
 	LUA_METHOD("removeComponent", lua_cc_Node_removeComponent);
+	LUA_METHOD("removeFromParent", lua_cc_Node_removeFromParent_1);
 	LUA_METHOD("reorderChild", lua_cc_Node_reorderChild);
 	LUA_METHOD("resetChild", lua_cc_Node_resetChild);
 	LUA_METHOD("resume", lua_cc_Node_resume);
