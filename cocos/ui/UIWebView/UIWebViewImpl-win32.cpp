@@ -44,6 +44,7 @@
 #include <cstdlib>
 #include <memory>
 #include <string>
+#include <unordered_map>
 #include <utility>
 #include "WebView2.h"
 #include "ntcvt/ntcvt.hpp"
@@ -101,6 +102,40 @@ std::string htmlFromUri(std::string_view text)
     return text.substr(0, 15) == "data:text/html," ? utils::urlDecode(text.substr(15)) : std::string{};
 }
 
+std::wstring htmlWithBase(std::string_view html, std::string_view baseURL)
+{
+    auto document = toWide(html);
+    if (baseURL.empty())
+        return document;
+
+    // NavigateToString has no base URL argument. Install the base before any
+    // relative resources are parsed, keeping a leading standards-mode doctype.
+    std::wstring base = L"<base href=\"";
+    for (wchar_t ch : toWide(baseURL))
+    {
+        switch (ch)
+        {
+        case L'&': base += L"&amp;"; break;
+        case L'"': base += L"&quot;"; break;
+        case L'<': base += L"&lt;"; break;
+        case L'>': base += L"&gt;"; break;
+        default: base += ch; break;
+        }
+    }
+    base += L"\">";
+    auto offset = document.find_first_not_of(L"\ufeff \t\r\n\f");
+    if (offset == std::wstring::npos)
+        offset = document.size();
+    if (_wcsnicmp(document.c_str() + offset, L"<!doctype", 9) == 0)
+    {
+        const auto end = document.find(L'>', offset);
+        if (end != std::wstring::npos)
+            offset = end + 1;
+    }
+    document.insert(offset, base);
+    return document;
+}
+
 std::string getDataURI(std::string_view data, std::string_view mimeType)
 {
     return std::string{"data:"}.append(mimeType).append(";base64,").append(utils::urlEncode(utils::base64Encode(data)));
@@ -143,6 +178,9 @@ class Win32WebControl
         ComPtr<ICoreWebView2> webview;
         ComPtr<ICoreWebView2Controller> controller;
         Token message, permission, starting, completed, newWindow;
+        // get_Source still names the previous document when navigation is cancelled.
+        // Redirects share an ID, while superseded requests can finish out of order.
+        std::unordered_map<UINT64, std::string> pendingURLs;
         std::string jsScheme;
         bool scalesPageToFit = false;
         std::function<bool(std::string_view)> shouldStart;
@@ -157,6 +195,7 @@ class Win32WebControl
             // Invalidate notification owners before COM calls can reenter us.
             shouldStart = nullptr;
             didFinish = didFail = onJS = nullptr;
+            pendingURLs.clear();
             auto view = std::move(webview);
             auto control = std::move(controller);
             if (view)
@@ -339,11 +378,11 @@ public:
         if (state->ready()) controller->put_ZoomFactor(state->scalesPageToFit ? getDeviceScaleFactor() : 1.0);
     }
     void setJavascriptInterfaceScheme(std::string_view scheme) { _state->jsScheme = scheme; }
-    void loadHTMLString(std::string_view html, std::string_view)
+    void loadHTMLString(std::string_view html, std::string_view baseURL)
     {
         const auto state = _state;
         const auto view = state->webview;
-        if (state->ready()) view->NavigateToString(toWide(html).c_str());
+        if (state->ready()) view->NavigateToString(htmlWithBase(html, baseURL).c_str());
     }
     void loadURL(std::string_view url, bool cleanCachedData)
     {
@@ -416,8 +455,6 @@ public:
         const auto state = _state;
         if (!state->ready()) return;
         ShowWindow(state->window, visible ? SW_SHOW : SW_HIDE);
-        if (!visible && state->ready())
-            SetWindowPos(state->window, nullptr, 0, 0, 0, 0, SWP_NOZORDER | SWP_NOMOVE | SWP_NOACTIVATE);
     }
     void setBounces(bool) {}
     void setOpacityWebView(float) {}
@@ -529,7 +566,7 @@ private:
                         args->put_Cancel(TRUE);
                         return S_OK;
                     }
-                    const auto url = takeUtf8(uri);
+                    auto url = takeUtf8(uri);
                     const auto js = state->onJS;
                     const auto shouldStart = state->shouldStart;
                     const auto scheme = url.substr(0, url.find(':'));
@@ -542,6 +579,9 @@ private:
                     {
                         allow = shouldStart(url);
                     }
+                    UINT64 id{};
+                    if (state->ready() && SUCCEEDED(args->get_NavigationId(&id)))
+                        state->pendingURLs.insert_or_assign(id, std::move(url));
                     if (!allow || !state->ready()) args->put_Cancel(TRUE);
                     return S_OK;
                 }))) return false;
@@ -553,8 +593,18 @@ private:
                     if (!state || !state->ready()) return S_OK;
                     WebViewCallbackScope scope;
                     BOOL success = FALSE;
-                    const auto callback = SUCCEEDED(args->get_IsSuccess(&success)) && success ? state->didFinish : state->didFail;
-                    const auto url = sourceURL(sender);
+                    const bool loaded = SUCCEEDED(args->get_IsSuccess(&success)) && success;
+                    const auto callback = loaded ? state->didFinish : state->didFail;
+                    UINT64 id{};
+                    std::string url;
+                    if (SUCCEEDED(args->get_NavigationId(&id)))
+                    {
+                        auto request = state->pendingURLs.extract(id);
+                        if (!loaded && request)
+                            url = std::move(request.mapped());
+                    }
+                    if (url.empty())
+                        url = sourceURL(sender);
                     if (callback) callback(url);
                     return S_OK;
                 }))) return false;
@@ -613,9 +663,14 @@ void WebViewImpl::loadData(const Data& data, std::string_view MIMEType, std::str
 void WebViewImpl::loadHTMLString(std::string_view text, std::string_view baseURL)
 {
     if (!isInitialized()) return;
-    const auto html = htmlFromUri(text);
-    _systemWebControl->loadHTMLString(text.empty() ? std::string_view("<html></html>") :
-                                    html.empty() ? text : std::string_view(html), baseURL);
+    if (text.starts_with("data:text/html,"))
+    {
+        const auto html = htmlFromUri(text);
+        _systemWebControl->loadHTMLString(html.empty() ? std::string_view("<html></html>") : std::string_view(html),
+                                          baseURL);
+        return;
+    }
+    _systemWebControl->loadHTMLString(text.empty() ? std::string_view("<html></html>") : text, baseURL);
 }
 void WebViewImpl::loadURL(std::string_view url, bool cleanCachedData) { _systemWebControl->loadURL(url, cleanCachedData); }
 void WebViewImpl::loadFile(std::string_view file) { _systemWebControl->loadFile(file); }

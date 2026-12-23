@@ -43,6 +43,16 @@ NSString* webViewString(std::string_view value)
                                     length:value.size()
                                   encoding:NSUTF8StringEncoding] autorelease];
 }
+
+NSURL* webViewBaseURL(std::string_view baseURL)
+{
+    NSString* base = webViewString(baseURL);
+    if (!base) return nil;
+    NSURL* url = [NSURL URLWithString:base];
+    if (url.scheme.length) return url;
+    if (base.isAbsolutePath) return [NSURL fileURLWithPath:base];
+    return [[NSBundle mainBundle].resourceURL URLByAppendingPathComponent:base];
+}
 }
 
 @interface UIWebViewWrapper : NSObject
@@ -113,7 +123,11 @@ NSString* webViewString(std::string_view value)
     self = [super init];
     if (self)
     {
-        self.wkWebView          = nil;
+        self.wkWebView = [[WKWebView alloc] init];
+        if (!self.wkWebView) { [self release]; return nil; }
+        self.wkWebView.hidden = YES;
+        self.wkWebView.UIDelegate = self;
+        self.wkWebView.navigationDelegate = self;
         self.shouldStartLoading = nullptr;
         self.didFinishLoading   = nullptr;
         self.didFailLoading     = nullptr;
@@ -139,44 +153,27 @@ NSString* webViewString(std::string_view value)
 
 - (void)setupWebView
 {
-    if (!self.wkWebView)
-    {
-        self.wkWebView                    = [[WKWebView alloc] init];
-        self.wkWebView.UIDelegate         = self;
-        self.wkWebView.navigationDelegate = self;
-    }
     if (!self.wkWebView.superview)
     {
         auto view     = cc::Director::getInstance()->getRenderView();
-        auto nativeView = (CCRenderView*)view->getNativeView();
-        [nativeView addSubview:self.wkWebView];
+        if (view)
+            [(CCRenderView*)view->getNativeView() addSubview:self.wkWebView];
     }
 }
 
 - (void)setVisible:(bool)visible
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
+    [self setupWebView];
     self.wkWebView.hidden = !visible;
 }
 
 - (void)setBounces:(bool)bounces
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
     self.wkWebView.scrollView.bounces = bounces;
 }
 
 - (void)setOpacityWebView:(float)opacity
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
     self.wkWebView.alpha = opacity;
     [self.wkWebView setOpaque:YES];
 }
@@ -188,20 +185,13 @@ NSString* webViewString(std::string_view value)
 
 - (void)setBackgroundTransparent
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
     [self.wkWebView setOpaque:NO];
     [self.wkWebView setBackgroundColor:[UIColor clearColor]];
 }
 
 - (void)setFrameWithX:(float)x y:(float)y width:(float)width height:(float)height
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
+    [self setupWebView];
     CGRect newFrame = CGRectMake(x, y, width, height);
     if (!CGRectEqualToRect(self.wkWebView.frame, newFrame))
     {
@@ -219,34 +209,22 @@ NSString* webViewString(std::string_view value)
     textEncodingName:(std::string_view)encodingName
              baseURL:(std::string_view)baseURL
 {
-    auto path = [[NSBundle mainBundle] resourcePath];
-    path      = [path stringByAppendingPathComponent:webViewString(baseURL)];
-    auto url  = [NSURL fileURLWithPath:path];
-
+    [self setupWebView];
     [self.wkWebView loadData:[NSData dataWithBytes:data.data() length:data.length()]
                      MIMEType:webViewString(MIMEType)
         characterEncodingName:webViewString(encodingName)
-                      baseURL:url];
+                      baseURL:webViewBaseURL(baseURL)];
 }
 
 - (void)loadHTMLString:(std::string_view)string baseURL:(std::string_view)baseURL
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
-    auto path = [[NSBundle mainBundle] resourcePath];
-    path      = [path stringByAppendingPathComponent:webViewString(baseURL)];
-    auto url  = [NSURL fileURLWithPath:path];
-    [self.wkWebView loadHTMLString:webViewString(string) baseURL:url];
+    [self setupWebView];
+    [self.wkWebView loadHTMLString:webViewString(string) baseURL:webViewBaseURL(baseURL)];
 }
 
 - (void)loadUrl:(std::string_view)urlString cleanCachedData:(BOOL)needCleanCachedData
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
+    [self setupWebView];
     NSURL* url = [NSURL URLWithString:webViewString(urlString)];
     if (!url)
         return;
@@ -264,10 +242,7 @@ NSString* webViewString(std::string_view value)
 
 - (void)loadFile:(std::string_view)filePath
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
+    [self setupWebView];
     NSURL* url            = [NSURL fileURLWithPath:webViewString(filePath)];
     NSURLRequest* request = [NSURLRequest requestWithURL:url];
     [self.wkWebView loadRequest:request];
@@ -305,10 +280,7 @@ NSString* webViewString(std::string_view value)
 
 - (void)evaluateJS:(std::string_view)js
 {
-    if (!self.wkWebView)
-    {
-        [self setupWebView];
-    }
+    [self setupWebView];
     [self.wkWebView evaluateJavaScript:webViewString(js) completionHandler:nil];
 }
 
@@ -341,7 +313,8 @@ NSString* webViewString(std::string_view value)
     }
     if (shouldStart && url)
     {
-        if (shouldStart(std::string([url UTF8String], [url lengthOfBytesUsingEncoding:NSUTF8StringEncoding])))
+        if (shouldStart(std::string([url UTF8String], [url lengthOfBytesUsingEncoding:NSUTF8StringEncoding])) &&
+            webView.navigationDelegate == self)
             decisionHandler(WKNavigationActionPolicyAllow);
         else
             decisionHandler(WKNavigationActionPolicyCancel);
@@ -369,15 +342,18 @@ NSString* webViewString(std::string_view value)
 
 - (void)webView:(WKWebView*)webView didFailProvisionalNavigation:(WKNavigation*)navigation withError:(NSError*)error
 {
+    [self webView:webView didFailNavigation:navigation withError:error];
+}
+
+- (void)webView:(WKWebView*)webView didFailNavigation:(WKNavigation*)navigation withError:(NSError*)error
+{
     [self retain];
     auto callback = self.didFailLoading;
     if (callback)
     {
-        NSString* errorInfo = error.userInfo[NSURLErrorFailingURLStringErrorKey];
-        if (errorInfo)
-        {
-            callback(std::string([errorInfo UTF8String], [errorInfo lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
-        }
+        NSString* errorInfo = [error.userInfo[NSURLErrorFailingURLErrorKey] absoluteString] ?:
+            error.userInfo[NSURLErrorFailingURLStringErrorKey] ?: webView.URL.absoluteString ?: @"";
+        callback(std::string([errorInfo UTF8String], [errorInfo lengthOfBytesUsingEncoding:NSUTF8StringEncoding]));
     }
     [self release];
 }
