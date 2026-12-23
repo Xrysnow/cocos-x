@@ -642,13 +642,13 @@ void PhysicsWorld::removeBody(PhysicsBody* body)
     auto removeCopy = body->_joints;
     for (auto&& joint : removeCopy)
     {
-        removeJoint(joint, true);
+        if (joint->getWorld() == this)
+            removeJoint(joint, true);
     }
-    body->_joints.clear();
 
     removeBodyOrDelay(body);
-    _bodies.eraseObject(body);
     body->_world = nullptr;
+    _bodies.eraseObject(body);
 }
 
 void PhysicsWorld::removeBodyOrDelay(PhysicsBody* body)
@@ -676,13 +676,8 @@ void PhysicsWorld::removeJoint(PhysicsJoint* joint, bool destroy)
 {
     if (joint)
     {
-        if (joint->getWorld() != this && destroy)
-        {
-            CCLOG(
-                "physics warning: the joint is not in this world, it won't be destroyed until the body it connects is "
-                "destroyed");
+        if (joint->getWorld() != this)
             return;
-        }
 
         joint->_destroyMark = destroy;
 
@@ -694,10 +689,8 @@ void PhysicsWorld::removeJoint(PhysicsJoint* joint, bool destroy)
             removedFromDelayAdd = true;
         }
 
-        if (cpSpaceIsLocked(_cpSpace))
+        if (!removedFromDelayAdd && cpSpaceIsLocked(_cpSpace))
         {
-            if (removedFromDelayAdd)
-                return;
             if (std::find(_delayRemoveJoints.rbegin(), _delayRemoveJoints.rend(), joint) == _delayRemoveJoints.rend())
             {
                 _delayRemoveJoints.emplace_back(joint);
@@ -719,11 +712,9 @@ void PhysicsWorld::updateJoints()
 
     for (auto&& joint : _delayAddJoints)
     {
-        joint->_world = this;
         if (joint->initJoint())
         {
-            // A detached, initialized joint keeps its constraints, but no longer belongs to
-            // a space or either body's list. Reattach those objects without rebuilding them.
+            // A detached joint keeps its constraints. Reattach without rebuilding them.
             for (auto* constraint : joint->_cpConstraints)
             {
                 if (!cpSpaceContainsConstraint(_cpSpace, constraint))
@@ -731,27 +722,22 @@ void PhysicsWorld::updateJoints()
                     cpSpaceAddConstraint(_cpSpace, constraint);
                 }
             }
-            for (auto* body : {joint->_bodyA, joint->_bodyB})
-            {
-                if (body && std::find(body->_joints.begin(), body->_joints.end(), joint) == body->_joints.end())
-                {
-                    body->_joints.emplace_back(joint);
-                }
-            }
             _joints.emplace_back(joint);
         }
         else
         {
-            delete joint;
+            joint->_destroyMark = true;
+            doRemoveJoint(joint);
         }
     }
     _delayAddJoints.clear();
 
-    for (auto&& joint : _delayRemoveJoints)
+    std::vector<PhysicsJoint*> pending;
+    pending.swap(_delayRemoveJoints);
+    for (auto* joint : pending)
     {
         doRemoveJoint(joint);
     }
-    _delayRemoveJoints.clear();
 
     for (auto&& joint : _joints)
     {
@@ -777,26 +763,34 @@ void PhysicsWorld::addJoint(PhysicsJoint* joint)
 {
     if (joint)
     {
-        CCASSERT(joint->getWorld() == nullptr, "Can not add joint already add to other world!");
-
-        joint->_world = this;
+        if (joint->_world && joint->_world != this)
+            return;
         auto it       = std::find(_delayRemoveJoints.begin(), _delayRemoveJoints.end(), joint);
         if (it != _delayRemoveJoints.end())
         {
             _delayRemoveJoints.erase(it);
+            joint->_destroyMark = false;
             return;
         }
 
-        if (std::find(_delayAddJoints.begin(), _delayAddJoints.end(), joint) == _delayAddJoints.end())
+        if (joint->_world)
+            return;
+        joint->_world = this;
+        for (auto* body : {joint->_bodyA, joint->_bodyB})
         {
-            _delayAddJoints.emplace_back(joint);
+            // Even an endpoint outside _bodies must outlive a queued or locked constraint.
+            body->retain();
+            if (std::erase(body->_detachedJoints, joint))
+                body->_joints.emplace_back(joint);
         }
+        _delayAddJoints.emplace_back(joint);
     }
 }
 
 void PhysicsWorld::removeAllJoints(bool destroy)
 {
     auto removeCopy = _joints;
+    removeCopy.insert(removeCopy.end(), _delayAddJoints.begin(), _delayAddJoints.end());
     for (auto&& joint : removeCopy)
     {
         removeJoint(joint, destroy);
@@ -833,31 +827,34 @@ void PhysicsWorld::doRemoveBody(PhysicsBody* body)
 
 void PhysicsWorld::doRemoveJoint(PhysicsJoint* joint)
 {
+    // Balance addJoint only after unlinking or transferring the joint to both endpoints.
+    cc::IntrusivePtr a{joint->_bodyA, cc::adopt_ref};
+    cc::IntrusivePtr b{joint->_bodyB, cc::adopt_ref};
     for (auto&& constraint : joint->_cpConstraints)
     {
-        cpSpaceRemoveConstraint(_cpSpace, constraint);
+        if (cpSpaceContainsConstraint(_cpSpace, constraint))
+            cpSpaceRemoveConstraint(_cpSpace, constraint);
     }
     _joints.remove(joint);
+    std::erase(_delayRemoveJoints, joint);
     joint->_world = nullptr;
-
-    if (joint->getBodyA())
-    {
-        joint->getBodyA()->removeJoint(joint);
-    }
-
-    if (joint->getBodyB())
-    {
-        joint->getBodyB()->removeJoint(joint);
-    }
 
     if (joint->_destroyMark)
     {
         delete joint;
+        return;
+    }
+
+    for (auto* body : {joint->_bodyA, joint->_bodyB})
+    {
+        body->removeJoint(joint);
+        body->_detachedJoints.emplace_back(joint);
     }
 }
 
 void PhysicsWorld::removeAllBodies()
 {
+    removeAllJoints(true);
     for (auto&& child : _bodies)
     {
         removeBodyOrDelay(child);
@@ -1050,7 +1047,8 @@ PhysicsWorld::PhysicsWorld()
 
 PhysicsWorld::~PhysicsWorld()
 {
-    removeAllJoints(true);
+    if (_scriptCleanup)
+        _scriptCleanup(this);
     removeAllBodies();
     if (_cpSpace)
     {

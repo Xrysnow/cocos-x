@@ -110,9 +110,8 @@ public:
     /**
      * Adds a joint to this physics world.
      *
-     * This joint will be added to this physics world at next frame.
-     * @attention If this joint is already added to another physics world, it will be removed from that world first and
-     * then add to this world.
+     * The world holds both bodies from submission until removal. Constraints are installed at the next step.
+     * A joint already owned by another world must be detached from that world first.
      * @param   joint   A pointer to an existing PhysicsJoint object.
      */
     virtual void addJoint(PhysicsJoint* joint);
@@ -120,8 +119,9 @@ public:
     /**
      * Remove a joint from this physics world.
      *
-     * If this world is not locked, the joint is removed immediately, otherwise at next frame.
-     * If this joint is connected with a body, it will be removed from the body also.
+     * Removal of an active constraint is deferred while the world is locked. Destruction is the default.
+     * With destroy=false the joint disappears from both body lists and can be added again.
+     * A detached or never-added joint is destroyed when either body dies.
      * @param   joint   A pointer to an existing PhysicsJoint object.
      * @param   destroy   true this joint will be destroyed after remove from this world, false otherwise.
      */
@@ -130,7 +130,7 @@ public:
     /**
      * Remove all joints from this physics world.
      *
-     * @attention This function is invoked in the destructor of this physics world, you do not use this api in common.
+     * Includes pending additions. The ownership rules are the same as for removeJoint.
      * @param   destroy   true all joints will be destroyed after remove from this world, false otherwise.
      */
     virtual void removeAllJoints(bool destroy = true);
@@ -340,6 +340,10 @@ public:
      */
     void setPostUpdateCallback(const std::function<void()>& callback);
 
+    // A world belongs to its scene. Script handles must be invalidated before the address can be reused.
+    using ScriptCleanup = void (*)(PhysicsWorld*) noexcept;
+    void setScriptCleanup(ScriptCleanup cleanup) { _scriptCleanup = cleanup; }
+
     /**
      * Get the debug draw mask.
      *
@@ -426,6 +430,7 @@ protected:
 
     std::function<void()> _preUpdateCallback;
     std::function<void()> _postUpdateCallback;
+    ScriptCleanup _scriptCleanup = nullptr;
 
 protected:
     PhysicsWorld();

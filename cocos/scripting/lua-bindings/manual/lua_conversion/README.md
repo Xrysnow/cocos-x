@@ -162,6 +162,15 @@ These adapters use shared invocation and `LUA_INVOKE_FOOTER`; Geometry's
 generated methods also use the shared default footer. `cc.Ray:intersects` is
 not registered. Native C++ geometry APIs and value ownership are unchanged.
 
+## Borrowed 2D physics worlds
+
+`Scene:getPhysicsWorld()` returns nil until the scene initializes 2D physics.
+Repeated initialization preserves the same world. Scene and body getters
+share its userdata. Keeping that userdata in Lua does not keep the scene
+alive. When the scene destroys the world, its [conversion](detail/cocos/physics2d.hpp)
+clears the cached pointer and removes the address from tolua's cache.
+`tolua.isnull(world)` then returns true and method calls reject the old handle.
+
 ## 3D physics handles
 
 `cc.physics` receivers store the scene generation and component identifier.

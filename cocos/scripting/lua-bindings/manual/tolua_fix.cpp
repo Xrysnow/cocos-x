@@ -135,7 +135,6 @@ TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid)
 {
     void* ptr        = NULL;
     const char* type = NULL;
-    void** ud        = NULL;
     if (refid == 0)
         return -1;
 
@@ -181,8 +180,18 @@ TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid)
     lua_rawset(L, -3);         /* delete refid_type[refid], stack: refid_type */
     lua_pop(L, 1);             /* stack: - */
 
-    // get ubox
+    tolua_remove_value_from_root(L, ptr);
+    return toluafix_invalidate_usertype(L, ptr, type);
+}
+
+TOLUA_API int toluafix_invalidate_usertype(lua_State* L, void* ptr, const char* type)
+{
     luaL_getmetatable(L, type);      /* stack: mt */
+    if (!lua_istable(L, -1))
+    {
+        lua_pop(L, 1);
+        return -1;
+    }
     lua_pushstring(L, "tolua_ubox"); /* stack: mt key */
     lua_rawget(L, -2);               /* stack: mt ubox */
     if (lua_isnil(L, -1))
@@ -193,15 +202,11 @@ TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid)
         lua_rawget(L, LUA_REGISTRYINDEX); /* stack: mt ubox */
     };
 
-    // cleanup root
-    tolua_remove_value_from_root(L, ptr);
-
     lua_pushlightuserdata(L, ptr); /* stack: mt ubox ptr */
     lua_rawget(L, -2);             /* stack: mt ubox ud */
     if (lua_isnil(L, -1))
     {
         // Lua object has released (GC), C++ object not in ubox.
-        // printf("[LUA ERROR] remove CCObject with NULL ubox, refid: %d, ptr: %x, type: %s\n", refid, (int)ptr, type);
         lua_pop(L, 3);
         return -3;
     }
@@ -210,11 +215,10 @@ TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid)
     lua_pushvalue(L, LUA_REGISTRYINDEX);
     lua_setfenv(L, -2);
 
-    ud = (void**)lua_touserdata(L, -1);
+    auto ud = static_cast<void**>(lua_touserdata(L, -1));
     lua_pop(L, 1); /* stack: mt ubox */
     if (ud == NULL)
     {
-        printf("[LUA ERROR] remove CCObject with NULL userdata, refid: %d, ptr: %p, type: %s\n", refid, ptr, type);
         lua_pop(L, 2);
         return -1;
     }
@@ -227,7 +231,6 @@ TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid)
     lua_rawset(L, -3);             /* ubox[ptr] = nil, stack: mt ubox */
 
     lua_pop(L, 2);
-    // printf("[LUA] remove CCObject, refid: %d, ptr: %x, type: %s\n", refid, (int)ptr, type);
     return 0;
 }
 

@@ -116,12 +116,12 @@ PhysicsBody::PhysicsBody()
 
 PhysicsBody::~PhysicsBody()
 {
-    for (auto&& joint : _joints)
-    {
-        PhysicsBody* other = joint->getBodyA() == this ? joint->getBodyB() : joint->getBodyA();
-        other->removeJoint(joint);
-        delete joint;
-    }
+    // A joint unlinks itself from both endpoints before either Chipmunk body is freed.
+    // World-owned joints hold both endpoints until their constraints have been removed.
+    while (!_joints.empty())
+        delete _joints.back();
+    while (!_detachedJoints.empty())
+        delete _detachedJoints.back();
 
     if (_cpBody)
     {
@@ -299,12 +299,8 @@ bool PhysicsBody::init()
 
 void PhysicsBody::removeJoint(PhysicsJoint* joint)
 {
-    auto it = std::find(_joints.begin(), _joints.end(), joint);
-
-    if (it != _joints.end())
-    {
-        _joints.erase(it);
-    }
+    std::erase(_joints, joint);
+    std::erase(_detachedJoints, joint);
 }
 
 void PhysicsBody::setDynamic(bool dynamic)
@@ -975,19 +971,15 @@ void PhysicsBody::addToPhysicsWorld()
     if (_owner)
     {
         auto scene = _owner->getScene();
-        if (scene)
-            scene->getPhysicsWorld()->addBody(this);
+        if (auto world = scene ? scene->getPhysicsWorld() : nullptr)
+            world->addBody(this);
     }
 }
 
 void PhysicsBody::removeFromPhysicsWorld()
 {
-    if (_owner)
-    {
-        auto scene = _owner->getScene();
-        if (scene)
-            scene->getPhysicsWorld()->removeBody(this);
-    }
+    if (_world)
+        _world->removeBody(this);
 }
 
 }  // namespace cc::physics2d

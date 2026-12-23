@@ -571,6 +571,8 @@ protected:
 
 protected:
     std::vector<PhysicsJoint*> _joints;
+    // Detached constraints still reference both bodies, but are not visible through getJoints().
+    std::vector<PhysicsJoint*> _detachedJoints;
     Vector<PhysicsShape*> _shapes;
     PhysicsWorld* _world;
 

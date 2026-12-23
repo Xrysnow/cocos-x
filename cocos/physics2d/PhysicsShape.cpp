@@ -494,9 +494,17 @@ bool PhysicsShapeBox::init(const Vec2& size,
 
 Vec2 PhysicsShapeBox::getSize() const
 {
-    cpShape* shape = _cpShapes.front();
-    return PhysicsHelper::cpv2vec2(cpv(cpvdist(cpPolyShapeGetVert(shape, 1), cpPolyShapeGetVert(shape, 2)),
-                                       cpvdist(cpPolyShapeGetVert(shape, 0), cpPolyShapeGetVert(shape, 1))));
+    // The hull builder can rotate or reverse the input vertices. Measure each local axis.
+    auto* shape = _cpShapes.front();
+    auto low = cpPolyShapeGetVert(shape, 0);
+    auto high = low;
+    for (int i = 1; i < cpPolyShapeGetCount(shape); ++i)
+    {
+        const auto point = cpPolyShapeGetVert(shape, i);
+        low = cpv(cpfmin(low.x, point.x), cpfmin(low.y, point.y));
+        high = cpv(cpfmax(high.x, point.x), cpfmax(high.y, point.y));
+    }
+    return PhysicsHelper::cpv2vec2(cpvsub(high, low));
 }
 
 // PhysicsShapePolygon

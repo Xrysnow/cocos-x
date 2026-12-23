@@ -56,7 +56,8 @@ class WriteCache;
  */
 
 /**
- * @brief An PhysicsJoint object connects two physics bodies together.
+ * @brief A PhysicsJoint connects two distinct bodies.
+ * A joint outside the world lives until either body is destroyed. Lua references do not extend its lifetime.
  */
 class CC_DLL PhysicsJoint
 {
@@ -76,6 +77,10 @@ public:
 
     /**Get the physics world.*/
     PhysicsWorld* getWorld() const { return _world; }
+
+    // Lua borrows the native joint. The first endpoint to die also destroys an orphaned joint.
+    using ScriptCleanup = void (*)(PhysicsJoint*) noexcept;
+    void setScriptCleanup(ScriptCleanup cleanup) { _scriptCleanup = cleanup; }
 
     /**
      * Get this joint's tag.
@@ -103,7 +108,7 @@ public:
     /** Enable/disable the collision between two bodies. */
     void setCollisionEnable(bool enable);
 
-    /** Remove the joint from the world. */
+    /** Detach without destroying the joint, equivalent to removeJoint(joint, false). */
     void removeFormWorld();
 
     /** Set the max force between two bodies. */
@@ -139,6 +144,7 @@ protected:
     float _maxForce;
 
     bool _initDirty;
+    ScriptCleanup _scriptCleanup = nullptr;
 
     friend class PhysicsBody;
     friend class PhysicsWorld;

@@ -7,6 +7,24 @@
 namespace lua
 {
 #if CC_USE_PHYSICS_2D
+	template<>
+	struct to_lua<cc::physics2d::PhysicsWorld*> {
+		using World = cc::physics2d::PhysicsWorld;
+
+		static void F(lua_State* L, World* world) {
+			if (!L) return;
+			if (!world) { lua_pushnil(L); return; }
+			if (!cc::isRefScriptContext(L))
+				throw std::logic_error("PhysicsWorld requires the active Lua context and its host thread");
+			world->setScriptCleanup([](World* value) noexcept {
+				if (auto* active = static_cast<lua_State*>(cc::getRefScriptContext()))
+					toluafix_invalidate_usertype(active, value, "cc.physics2d.PhysicsWorld");
+			});
+			// Reuse the standard non-owning pointer conversion and its identity cache.
+			to_lua<const World*>::F(L, world);
+		}
+	};
+
 	LUA_TO_NATIVE_STRUCT3(cc::physics2d::PhysicsMaterial, density, restitution, friction);
 
 	LUA_TO_LUA_STRUCT3(cc::physics2d::PhysicsMaterial, density, restitution, friction);

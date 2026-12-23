@@ -939,7 +939,14 @@ int register_cc_physics(lua_State* state) {
         {"ControllerContact", EventType::ControllerContact}, {"ControllerTrigger", EventType::ControllerTrigger}});
     lua_setfield(state, -2, "physics");
     lua_getfield(state, LUA_REGISTRYINDEX, "cc.Scene");
-    if (lua_istable(state, -1)) functions(state, sceneMethods);
+    // tolua routes __newindex on class tables to their parent. These methods belong to Scene only.
+    if (lua_istable(state, -1)) {
+        for (const luaL_Reg* method = sceneMethods; method->name; ++method) {
+            lua_pushstring(state, method->name);
+            lua_pushcfunction(state, method->func);
+            lua_rawset(state, -3);
+        }
+    }
     lua_settop(state, top);
     return 0;
 }

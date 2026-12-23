@@ -117,11 +117,10 @@ namespace lua
 			binding_argument<Targ> arg;
 			if (!arg.template read<Checked>(L, argTop + 1 - Index))
 				return false;
-			if constexpr ((Checked || (std::is_pointer_v<T> && is_value_type_v<std::remove_pointer_t<T>>)) &&
-				(RequireSelf || std::is_member_function_pointer_v<Callable>) && sizeof...(Fargs) == 0) {
-				if constexpr (std::is_pointer_v<T>) {
-					if (!arg.get()) return false;
-				}
+			// A nil or invalidated receiver is never callable, including unchecked builds.
+			if constexpr (std::is_pointer_v<T> && sizeof...(Fargs) == 0 &&
+				(RequireSelf || std::is_member_function_pointer_v<Callable>)) {
+				if (!arg.get()) return false;
 			}
 			static_assert(Index > 0);
 			return _invoke_helper<Index - 1, Checked, RequireSelf, Callable, Targs...>::F(L, argTop, argCur, results, callable, std::forward<Fargs>(args)..., arg.get());

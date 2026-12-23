@@ -67,6 +67,7 @@ Scene::~Scene()
     _physics3D.reset();
 #endif
 #if CC_USE_NAVMESH
+    CC_SAFE_RELEASE(_navMeshDebugCamera);
     CC_SAFE_RELEASE(_navMesh);
 #endif
     _director->getEventDispatcher()->removeEventListener(_event);
@@ -276,11 +277,23 @@ bool Scene::initWithPhysics()
 
 bool Scene::initPhysicsWorld()
 {
+    if (_physicsWorld)
+        return true;
     _physicsWorld = physics2d::PhysicsWorld::construct(this);
     if (!_physicsWorld)
         return false;
+    for (auto child : getChildren())
+        addChildToPhysicsWorld(child);
     setContentSize(_director->getWinSize());
     return true;
+}
+
+void Scene::addChildToPhysicsWorld(Node* child)
+{
+    if (auto body = child->getPhysicsBody())
+        _physicsWorld->addBody(body);
+    for (auto node : child->getChildren())
+        addChildToPhysicsWorld(node);
 }
 #endif
 

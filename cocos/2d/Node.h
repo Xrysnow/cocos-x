@@ -2040,12 +2040,13 @@ protected:
 public:
     void setPhysicsBody(physics2d::PhysicsBody* physicsBody)
     {
-        if (_physicsBody != nullptr)
-        {
+        // An attached body may be owned solely by its node. Do not release it and then reuse it.
+        if (_physicsBody == physicsBody || (physicsBody && physicsBody->getOwner()))
+            return;
+        if (_physicsBody)
             removeComponent(_physicsBody);
-        }
-
-        addComponent(physicsBody);
+        if (physicsBody)
+            addComponent(physicsBody);
     }
     physics2d::PhysicsBody* getPhysicsBody() const { return _physicsBody; }
 

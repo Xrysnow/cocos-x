@@ -83,6 +83,9 @@ TOLUA_API int toluafix_pushusertype_ccobject(lua_State* L, int uid, int* p_refid
  */
 TOLUA_API int toluafix_remove_ccobject_by_refid(lua_State* L, int refid);
 
+// Clear the cached userdata without taking ownership of the native object.
+TOLUA_API int toluafix_invalidate_usertype(lua_State* L, void* ptr, const char* type);
+
 /**
  * Get the reference id of the Lua function at the given acceptable index lo of stack.
  * Meanwhile add reference about the Lua function through the toluafix_refid_function_mapping table in the Lua registry.

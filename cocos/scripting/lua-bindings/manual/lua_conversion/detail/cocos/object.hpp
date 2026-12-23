@@ -103,6 +103,15 @@ namespace lua
 			if(!inValue) { lua_pushnil(L); return; }
 			const auto className = getClassNameByType<T>();
 			if(className.empty()) { lua_pushnil(L); return; }
+#if CC_USE_PHYSICS_2D
+			if constexpr (std::is_convertible_v<T*, cc::physics2d::PhysicsJoint*>) {
+				// All joint subclasses share the base class's tolua identity cache.
+				inValue->setScriptCleanup([](cc::physics2d::PhysicsJoint* joint) noexcept {
+					if (auto* active = static_cast<lua_State*>(cc::getRefScriptContext()))
+						toluafix_invalidate_usertype(active, joint, "cc.physics2d.PhysicsJoint");
+				});
+			}
+#endif
 			lua_getfield(L, LUA_REGISTRYINDEX, className.c_str());
 			if (lua_isnil(L, -1)) // leave nil on stack
 				return;
@@ -124,15 +133,9 @@ namespace lua
 				lua_gettable(L, lo);
 				lo = lua_gettop(L);
 			}
-			// Ref userdata must retain its registration/canonical-address checks
-			// even when optional argument validation is disabled.
-			if constexpr (Checked || std::is_convertible_v<T*, const cc::RefCounted*>)
-				return to_native<T*>::F(L, lo, outValue);
-			else {
-				if (lua_isnil(L, lo)) *outValue = nullptr;
-				else *outValue = static_cast<T*>(*static_cast<void**>(lua_touserdata(L, lo)));
-				return true;
-			}
+			// Borrowed userdata can be invalidated just like Ref objects. Validate both
+			// the class and the stored pointer independently of optional argument checks.
+			return to_native<T*>::F(L, lo, outValue);
 		}
 	};
 

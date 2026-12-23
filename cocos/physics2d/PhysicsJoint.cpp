@@ -134,6 +134,13 @@ PhysicsJoint::PhysicsJoint()
 
 PhysicsJoint::~PhysicsJoint()
 {
+    if (_scriptCleanup)
+        _scriptCleanup(this);
+    if (_bodyA)
+        _bodyA->removeJoint(this);
+    if (_bodyB)
+        _bodyB->removeJoint(this);
+
     // reset the shapes collision group
     setCollisionEnable(true);
 
@@ -148,20 +155,14 @@ PhysicsJoint::~PhysicsJoint()
 
 bool PhysicsJoint::init(cc::physics2d::PhysicsBody* a, cc::physics2d::PhysicsBody* b)
 {
-    do
-    {
-        CCASSERT(a != nullptr && b != nullptr, "the body passed in is nil");
-        CCASSERT(a != b, "the two bodies are equal");
+    if (!a || !b || a == b)
+        return false;
 
-        _bodyA = a;
-        _bodyB = b;
-        _bodyA->_joints.emplace_back(this);
-        _bodyB->_joints.emplace_back(this);
-
-        return true;
-    } while (false);
-
-    return false;
+    _bodyA = a;
+    _bodyB = b;
+    _bodyA->_joints.emplace_back(this);
+    _bodyB->_joints.emplace_back(this);
+    return true;
 }
 
 bool PhysicsJoint::initJoint()
@@ -270,6 +271,7 @@ bool PhysicsJointFixed::createConstraints()
 {
     do
     {
+        CC_BREAK_IF(!_bodyA->getNode() || !_bodyB->getNode());
         _bodyA->getNode()->setPosition(_anchr);
         _bodyB->getNode()->setPosition(_anchr);
 
