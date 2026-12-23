@@ -132,12 +132,12 @@ public:
     bool setProgramState(cc::IntrusivePtr<backend::ProgramState> state) override;
 
     /*
-     * Get AABB
+     * Return an independent snapshot of the cached bounds.
      * If the mesh has animations, it can't be calculated accurately,
      * because a bone can transform the vertices, and the untransformed vertices are used
      * to calculate the AABB.
      */
-    const AABB& getAABB() const;
+    AABB getAABB() const;
 
     /*
      * Get AABB Recursively

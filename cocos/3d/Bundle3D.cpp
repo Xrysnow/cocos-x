@@ -2330,7 +2330,7 @@ cc::AABB Bundle3D::calculateAABB(const std::vector<float>& vertex,
 
     indices.for_each ([&](uint32_t i) {
         Vec3 point(vertex[i * stride], vertex[i * stride + 1], vertex[i * stride + 2]);
-        aabb.updateMinMax(&point, 1); 
+        aabb.expandToInclude(point);
     });
 
     return aabb;

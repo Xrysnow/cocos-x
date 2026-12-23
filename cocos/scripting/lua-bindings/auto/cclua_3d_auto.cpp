@@ -466,6 +466,12 @@ int lua_cc_MeshRenderer_genMaterial(lua_State* lua_S)
 	LUA_TRY_INVOKE(0, [](cc::MeshRenderer* obj){{return obj->genMaterial();}});
 	LUA_INVOKE_FOOTER("0,1");
 }
+int lua_cc_MeshRenderer_getAABB(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.MeshRenderer", "cc.MeshRenderer:getAABB");
+	LUA_TRY_INVOKE_R(0, &cc::MeshRenderer::getAABB);
+	LUA_INVOKE_FOOTER("0");
+}
 int lua_cc_MeshRenderer_getAttachNode(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.MeshRenderer", "cc.MeshRenderer:getAttachNode");
@@ -616,6 +622,7 @@ int luaReg_ThreeD_ccMeshRenderer(lua_State* lua_S)
 		cc::MeshRenderer, "cc.Node",
 		nullptr, nullptr);
 	LUA_METHOD("genMaterial", lua_cc_MeshRenderer_genMaterial);
+	LUA_METHOD("getAABB", lua_cc_MeshRenderer_getAABB);
 	LUA_METHOD("getAttachNode", lua_cc_MeshRenderer_getAttachNode);
 	LUA_METHOD("getBlendFunc", lua_cc_MeshRenderer_getBlendFunc);
 	LUA_METHOD("getLightMask", lua_cc_MeshRenderer_getLightMask);

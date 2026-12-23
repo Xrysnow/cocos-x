@@ -21,10 +21,22 @@ int lua_cc_AABB_containPoint(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(1, &cc::AABB::containPoint);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_AABB_expandToInclude(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:expandToInclude");
+	LUA_TRY_INVOKE(1, &cc::AABB::expandToInclude);
+	LUA_INVOKE_FOOTER("1");
+}
 int lua_cc_AABB_getCenter(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:getCenter");
 	LUA_TRY_INVOKE_R(0, &cc::AABB::getCenter);
+	LUA_INVOKE_FOOTER("0");
+}
+int lua_cc_AABB_getCorners(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:getCorners");
+	LUA_TRY_INVOKE_R(0, &cc::AABB::getCorners);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_cc_AABB_getMax(lua_State* lua_S)
@@ -63,6 +75,12 @@ int lua_cc_AABB_transform(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::AABB::transform);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_AABB_updateMinMax(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:updateMinMax");
+	LUA_TRY_INVOKE_R(1, &cc::AABB::updateMinMax);
+	LUA_INVOKE_FOOTER("1");
+}
 int luaReg_Geometry_ccAABB(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -70,13 +88,16 @@ int luaReg_Geometry_ccAABB(lua_State* lua_S)
 		lua_cc_AABB_new, lua::value_collect<cc::AABB>);
 	LUA_METHOD("new", lua_cc_AABB_new);
 	LUA_METHOD("containPoint", lua_cc_AABB_containPoint);
+	LUA_METHOD("expandToInclude", lua_cc_AABB_expandToInclude);
 	LUA_METHOD("getCenter", lua_cc_AABB_getCenter);
+	LUA_METHOD("getCorners", lua_cc_AABB_getCorners);
 	LUA_METHOD("getMax", lua_cc_AABB_getMax);
 	LUA_METHOD("getMin", lua_cc_AABB_getMin);
 	LUA_METHOD("isEmpty", lua_cc_AABB_isEmpty);
 	LUA_METHOD("reset", lua_cc_AABB_reset);
 	LUA_METHOD("set", lua_cc_AABB_set);
 	LUA_METHOD("transform", lua_cc_AABB_transform);
+	LUA_METHOD("updateMinMax", lua_cc_AABB_updateMinMax);
 	LUA_CLS_END();
 	lua::register_value_metatable<cc::AABB>(lua_S, "cc.AABB");
 	LUA_ENTRY_END(1);
@@ -100,6 +121,12 @@ int lua_cc_OBB_getCenter(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.OBB", "cc.OBB:getCenter");
 	LUA_TRY_INVOKE_R(0, &cc::OBB::getCenter);
+	LUA_INVOKE_FOOTER("0");
+}
+int lua_cc_OBB_getCorners(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.OBB", "cc.OBB:getCorners");
+	LUA_TRY_INVOKE_R(0, &cc::OBB::getCorners);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_cc_OBB_getExtents(lua_State* lua_S)
@@ -150,6 +177,12 @@ int lua_cc_OBB_transform(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::OBB::transform);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_OBB_fromPoints(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("cc.OBB", "cc.OBB:fromPoints");
+	LUA_TRY_INVOKE_R(1, &cc::OBB::fromPoints);
+	LUA_SINVOKE_FOOTER("1");
+}
 int luaReg_Geometry_ccOBB(lua_State* lua_S)
 {
 	LUA_ENTRY("cc");
@@ -158,6 +191,7 @@ int luaReg_Geometry_ccOBB(lua_State* lua_S)
 	LUA_METHOD("new", lua_cc_OBB_new);
 	LUA_METHOD("containPoint", lua_cc_OBB_containPoint);
 	LUA_METHOD("getCenter", lua_cc_OBB_getCenter);
+	LUA_METHOD("getCorners", lua_cc_OBB_getCorners);
 	LUA_METHOD("getExtents", lua_cc_OBB_getExtents);
 	LUA_METHOD("getXAxis", lua_cc_OBB_getXAxis);
 	LUA_METHOD("getYAxis", lua_cc_OBB_getYAxis);
@@ -166,6 +200,7 @@ int luaReg_Geometry_ccOBB(lua_State* lua_S)
 	LUA_METHOD("reset", lua_cc_OBB_reset);
 	LUA_METHOD("set", lua_cc_OBB_set);
 	LUA_METHOD("transform", lua_cc_OBB_transform);
+	LUA_METHOD("fromPoints", lua_cc_OBB_fromPoints);
 	LUA_CLS_END();
 	lua::register_value_metatable<cc::OBB>(lua_S, "cc.OBB");
 	LUA_ENTRY_END(1);
@@ -191,6 +226,13 @@ int lua_cc_Ray_getOrigin(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::Ray::getOrigin);
 	LUA_INVOKE_FOOTER("0");
 }
+int lua_cc_Ray_intersectDistance(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Ray", "cc.Ray:intersectDistance");
+	LUA_TRY_INVOKE_R_OVERLOAD(1, static_cast<std::optional<float>(cc::Ray::*)(const cc::OBB&)const>(&cc::Ray::intersectDistance));
+	LUA_TRY_INVOKE_R_OVERLOAD(1, static_cast<std::optional<float>(cc::Ray::*)(const cc::AABB&)const>(&cc::Ray::intersectDistance));
+	LUA_INVOKE_FOOTER("1");
+}
 int lua_cc_Ray_set(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.Ray", "cc.Ray:set");
@@ -211,6 +253,7 @@ int luaReg_Geometry_ccRay(lua_State* lua_S)
 	LUA_METHOD("new", lua_cc_Ray_new);
 	LUA_METHOD("getDirection", lua_cc_Ray_getDirection);
 	LUA_METHOD("getOrigin", lua_cc_Ray_getOrigin);
+	LUA_METHOD("intersectDistance", lua_cc_Ray_intersectDistance);
 	LUA_METHOD("set", lua_cc_Ray_set);
 	LUA_METHOD("transform", lua_cc_Ray_transform);
 	LUA_CLS_END();

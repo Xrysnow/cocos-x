@@ -7,6 +7,8 @@
 #include <cmath>
 #include <functional>
 #include <limits>
+#include <span>
+#include <vector>
 #include <type_traits>
 #include <utility>
 
@@ -94,6 +96,16 @@ namespace lua
 			return binding_read<T>::template F<Checked>(L, index, &value);
 		}
 		decltype(auto) get() { return std::forward<Targ>(value); }
+	};
+
+	// Keep the contiguous copy alive until the synchronous native call returns.
+	template<typename T>
+	struct binding_argument<std::span<const T>, std::enable_if_t<!std::is_same_v<T, bool>>> {
+		std::vector<T> storage;
+		template<bool Checked> bool read(lua_State* L, int index) {
+			return to_native<std::vector<T>>::F(L, index, &storage);
+		}
+		std::span<const T> get() const { return storage; }
 	};
 
 	template<typename Targ>

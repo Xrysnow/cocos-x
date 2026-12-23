@@ -26,6 +26,8 @@
 #ifndef __CC_AABB_H__
 #define __CC_AABB_H__
 
+#include <array>
+#include <span>
 #include "base/Macros.h"
 #include "math/Math.h"
 
@@ -70,7 +72,8 @@ public:
      */
     Vec3 getCenter() const;
 
-    /* Near face, specified counter-clockwise looking towards the origin from the positive z-axis.
+    /** Returns eight independent corners in face order.
+     * Near face, specified counter-clockwise looking towards the origin from the positive z-axis.
      * verts[0] : left top front
      * verts[1] : left bottom front
      * verts[2] : right bottom front
@@ -82,7 +85,7 @@ public:
      * verts[6] : left bottom back
      * verts[7] : left top back
      */
-    void getCorners(Vec3* dst) const;
+    std::array<Vec3, 8> getCorners() const;
 
     /**
      * Tests whether this bounding box intersects the specified bounding object.
@@ -115,10 +118,11 @@ public:
      */
     bool isEmpty() const;
 
-    /**
-     * update the _min and _max from the given point.
-     */
-    void updateMinMax(const Vec3* point, ssize_t num);
+    /** Expands the bounds to include one point. */
+    void expandToInclude(const Vec3& point);
+
+    /** Expands the bounds to include all points. An empty input leaves the box unchanged. */
+    void updateMinMax(std::span<const Vec3> points);
 
     /**
      * Transforms the bounding box by the given transformation matrix.

@@ -26,6 +26,7 @@
 #ifndef __CC_OBB_H__
 #define __CC_OBB_H__
 
+#include <optional>
 #include "3d/AABB.h"
 
 NS_CC_BEGIN
@@ -46,19 +47,10 @@ class CC_DLL OBB
 public:
     OBB();
 
-    /*
-     * Construct obb from oriented bounding box
-     *
-     * @lua NA
-     */
-    OBB(const AABB& aabb);
+    explicit OBB(const AABB& aabb);
 
-    /*
-     * Construct obb from points
-     *
-     * @lua NA
-     */
-    OBB(const Vec3* verts, int num);
+    /** Fits a box to a nonempty set of finite points. Degenerate axes may have zero extent. */
+    static std::optional<OBB> fromPoints(std::span<const Vec3> points);
 
     /**
      * Gets the center of the bounding box.
@@ -100,19 +92,20 @@ public:
      */
     void reset();
 
-    /* face to the obb's -z direction
+    /** Returns eight independent corners in face order.
+     * Front face
      * verts[0] : left top front
      * verts[1] : left bottom front
      * verts[2] : right bottom front
      * verts[3] : right top front
      *
-     * face to the obb's z direction
+     * Back face
      * verts[4] : right top back
      * verts[5] : right bottom back
      * verts[6] : left bottom back
      * verts[7] : left top back
      */
-    void getCorners(Vec3* verts) const;
+    std::array<Vec3, 8> getCorners() const;
 
     /*
      * Check intersect with other

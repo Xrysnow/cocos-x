@@ -173,18 +173,30 @@ excluding the receiver. Siblings are visited in child order. Use
 
 ## Geometry bridges
 
-`cc.AABB:getCorners()` and `cc.OBB:getCorners()` take no arguments and return
-`std::array<Vec3, 8>` through the shared conversion: one Lua array containing
-exactly eight independent Vec3 tables, in native corner order.
+Core, UI, ThreeD and Geometry bind the native query results directly. The
+[argument holder](detail/invoke.hpp) copies a Lua array into a vector and lends
+a `std::span<const T>` to the synchronous call. The callee must consume the
+elements before it returns. Mutable spans and `vector<bool>` are excluded.
 
-`cc.AABB:updateMinMax(points)` takes a `std::vector<Vec3>` (one Lua array),
-updates the existing box and returns no Lua values. There is no separate count
-argument. An empty input preserves the box's bounds. Input points are not
-modified.
+- `AABB:getCorners()` and `OBB:getCorners()` return eight independent Vec3
+  tables in native corner order. `AABB:updateMinMax(points)` consumes one array
+  and returns zero values. An empty array leaves the bounds unchanged.
+- `OBB:fromPoints(points)` returns a Lua-owned box or nil for an empty or
+  non-finite cloud. [GeometryCompat.lua](../3d/GeometryCompat.lua) accepts
+  `OBB:new(points, count)` with an array and a checked prefix length. Raw
+  pointers have no verifiable capacity and are rejected.
+- `Ray:intersectDistance(box)` accepts an AABB or OBB and returns a number or
+  nil. A ray starting on or inside the box has distance zero. The Lua class
+  has no `intersects` method.
+- `MeshRenderer:getAABB()` gives Lua an independent value. Mutating or
+  collecting it leaves the renderer's cached bounds intact.
 
-These adapters use shared invocation and `LUA_INVOKE_FOOTER`; Geometry's
-generated methods also use the shared default footer. `cc.Ray:intersects` is
-not registered. Native C++ geometry APIs and value ownership are unchanged.
+[QueryCompat.lua](../base/QueryCompat.lua) handles the old camera output
+placeholder, orbit units and signed tile flags. The new record fields are
+defined in [value_types.hpp](detail/cocos/value_types.hpp).
+[WidgetCompat.lua](../ui/WidgetCompat.lua) preserves the optional output table
+and the single boolean result. `hitTestDetailed` distinguishes a local plane
+intersection outside the rectangle from a missing intersection.
 
 ## Borrowed 2D physics worlds
 

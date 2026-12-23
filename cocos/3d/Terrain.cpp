@@ -1341,7 +1341,7 @@ void Terrain::Chunk::calculateAABB()
 {
     auto pos = ccstd::pod_vector_from<Vec3>(_originalVertices.begin(), _originalVertices.end(),
                    [](const auto& it) { return it._position; });
-    _aabb.updateMinMax(&pos[0], pos.size());
+    _aabb.updateMinMax(pos);
 }
 
 void Terrain::Chunk::calculateSlope()

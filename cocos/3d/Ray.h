@@ -26,6 +26,7 @@
 #ifndef __CC_RAY_H_
 #define __CC_RAY_H_
 
+#include <optional>
 #include "math/Math.h"
 #include "3d/AABB.h"
 #include "3d/OBB.h"
@@ -73,15 +74,13 @@ public:
      */
     ~Ray();
 
-    /**
-     * Check whether this ray intersects with the specified AABB.
-     */
-    bool intersects(const AABB& aabb, float* distance = nullptr) const;
+    bool intersects(const AABB& box) const { return intersectDistance(box).has_value(); }
+    bool intersects(const OBB& box) const { return intersectDistance(box).has_value(); }
 
-    /**
-     * Check whether this ray intersects with the specified OBB.
-     */
-    bool intersects(const OBB& obb, float* distance = nullptr) const;
+    /** Nearest forward distance, zero on or inside the box, empty on a miss. */
+    std::optional<float> intersectDistance(const AABB& box) const;
+    /** Nearest forward distance, zero on or inside the box, empty on a miss. */
+    std::optional<float> intersectDistance(const OBB& box) const;
 
     float dist(const Plane& plane) const;
     Vec3 intersects(const Plane& plane) const;

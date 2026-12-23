@@ -24,6 +24,7 @@
  ****************************************************************************/
 
 #include "3d/AABB.h"
+#include <algorithm>
 
 NS_CC_BEGIN
 
@@ -47,9 +48,9 @@ Vec3 AABB::getCenter() const
     return center;
 }
 
-void AABB::getCorners(Vec3* dst) const
+std::array<Vec3, 8> AABB::getCorners() const
 {
-    assert(dst);
+    std::array<Vec3, 8> dst;
 
     // Near face, specified counter-clockwise looking towards the origin from the positive z-axis.
     // Left-top-front.
@@ -70,6 +71,7 @@ void AABB::getCorners(Vec3* dst) const
     dst[6].set(_min.x, _min.y, _min.z);
     // Left-top-back.
     dst[7].set(_min.x, _max.y, _min.z);
+    return dst;
 }
 
 bool AABB::intersects(const AABB& aabb) const
@@ -126,66 +128,33 @@ bool AABB::isEmpty() const
     return _min.x > _max.x || _min.y > _max.y || _min.z > _max.z;
 }
 
-void AABB::updateMinMax(const Vec3* point, ssize_t num)
+void AABB::expandToInclude(const Vec3& point)
 {
-    for (ssize_t i = 0; i < num; i++)
-    {
-        // Leftmost point.
-        if (point[i].x < _min.x)
-            _min.x = point[i].x;
+    _min.x = std::min(_min.x, point.x);
+    _min.y = std::min(_min.y, point.y);
+    _min.z = std::min(_min.z, point.z);
+    _max.x = std::max(_max.x, point.x);
+    _max.y = std::max(_max.y, point.y);
+    _max.z = std::max(_max.z, point.z);
+}
 
-        // Lowest point.
-        if (point[i].y < _min.y)
-            _min.y = point[i].y;
-
-        // Farthest point.
-        if (point[i].z < _min.z)
-            _min.z = point[i].z;
-
-        // Rightmost point.
-        if (point[i].x > _max.x)
-            _max.x = point[i].x;
-
-        // Highest point.
-        if (point[i].y > _max.y)
-            _max.y = point[i].y;
-
-        // Nearest point.
-        if (point[i].z > _max.z)
-            _max.z = point[i].z;
-    }
+void AABB::updateMinMax(std::span<const Vec3> points)
+{
+    for (const auto& point : points)
+        expandToInclude(point);
 }
 
 void AABB::transform(const Mat4& mat)
 {
-    Vec3 corners[8];
-    // Near face, specified counter-clockwise
-    // Left-top-front.
-    corners[0].set(_min.x, _max.y, _max.z);
-    // Left-bottom-front.
-    corners[1].set(_min.x, _min.y, _max.z);
-    // Right-bottom-front.
-    corners[2].set(_max.x, _min.y, _max.z);
-    // Right-top-front.
-    corners[3].set(_max.x, _max.y, _max.z);
-
-    // Far face, specified clockwise
-    // Right-top-back.
-    corners[4].set(_max.x, _max.y, _min.z);
-    // Right-bottom-back.
-    corners[5].set(_max.x, _min.y, _min.z);
-    // Left-bottom-back.
-    corners[6].set(_min.x, _min.y, _min.z);
-    // Left-top-back.
-    corners[7].set(_min.x, _max.y, _min.z);
-
-    // Transform the corners, recalculate the min and max points along the way.
-    for (int i = 0; i < 8; i++)
-        mat.transformPoint(&corners[i]);
-
+    if (isEmpty())
+        return;
+    auto corners = getCorners();
     reset();
-
-    updateMinMax(corners, 8);
+    for (auto& corner : corners)
+    {
+        mat.transformPoint(&corner);
+        expandToInclude(corner);
+    }
 }
 
 NS_CC_END

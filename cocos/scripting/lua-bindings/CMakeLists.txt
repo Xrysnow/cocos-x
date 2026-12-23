@@ -213,6 +213,7 @@ embed_binding_lua(manual/haptics/Haptics.lua manual/haptics/cclua_haptics.cpp Ha
 embed_binding_lua(manual/base/RenderViewCompat.lua auto/cclua_base_retained.cpp RenderViewCompatLua.h renderViewCompatLua)
 embed_binding_lua(manual/base/QueryCompat.lua auto/cclua_base_retained.cpp QueryCompatLua.h queryCompatLua)
 embed_binding_lua(manual/ui/WidgetCompat.lua manual/ui/cclua_ui_manual.cpp WidgetCompatLua.h widgetCompatLua)
+embed_binding_lua(manual/3d/GeometryCompat.lua manual/3d/cclua_3d_manual.cpp GeometryCompatLua.h geometryCompatLua)
 
 add_library(${COCOS_LUA_LIB} STATIC ${lua_bindings_files})
 add_library(luacocos2d ALIAS ${COCOS_LUA_LIB})

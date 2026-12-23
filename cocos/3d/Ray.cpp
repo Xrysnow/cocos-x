@@ -22,6 +22,9 @@ THE SOFTWARE.
 ****************************************************************************/
 
 #include "3d/Ray.h"
+#include <algorithm>
+#include <cmath>
+#include <limits>
 
 NS_CC_BEGIN
 
@@ -39,128 +42,35 @@ Ray::Ray(const Vec3& origin, const Vec3& direction)
 
 Ray::~Ray() {}
 
-bool Ray::intersects(const AABB& box, float* distance) const
+std::optional<float> Ray::intersectDistance(const AABB& box) const
 {
-    float lowt = 0.0f;
-    float t;
-    bool hit = false;
-    Vec3 hitpoint;
-    const Vec3& min     = box.getMin();
-    const Vec3& max     = box.getMax();
-    const Vec3& rayorig = _origin;
-    const Vec3& raydir  = _direction;
-
-    // Check origin inside first
-    if (rayorig > min && rayorig < max)
-        return true;
-
-    // Check each face in turn, only check closest 3
-    // Min x
-    if (rayorig.x <= min.x && raydir.x > 0)
-    {
-        t = (min.x - rayorig.x) / raydir.x;
-        if (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.y >= min.y && hitpoint.y <= max.y && hitpoint.z >= min.z && hitpoint.z <= max.z &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-    // Max x
-    if (rayorig.x >= max.x && raydir.x < 0)
-    {
-        t = (max.x - rayorig.x) / raydir.x;
-        if (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.y >= min.y && hitpoint.y <= max.y && hitpoint.z >= min.z && hitpoint.z <= max.z &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-    // Min y
-    if (rayorig.y <= min.y && raydir.y > 0)
-    {
-        t = (min.y - rayorig.y) / raydir.y;
-        if (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.x >= min.x && hitpoint.x <= max.x && hitpoint.z >= min.z && hitpoint.z <= max.z &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-    // Max y
-    if (rayorig.y >= max.y && raydir.y < 0)
-    {
-        t = (max.y - rayorig.y) / raydir.y;
-        if
-
-            (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.x >= min.x && hitpoint.x <= max.x && hitpoint.z >= min.z && hitpoint.z <= max.z &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-    // Min z
-    if (rayorig.z <= min.z && raydir.z > 0)
-    {
-        t = (min.z - rayorig.z) / raydir.z;
-        if (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.x >= min.x && hitpoint.x <= max.x && hitpoint.y >= min.y && hitpoint.y <= max.y &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-    // Max z
-    if (rayorig.z >= max.z && raydir.z < 0)
-    {
-        t = (max.z - rayorig.z) / raydir.z;
-        if (t >= 0)
-        {
-            // Substitute t back into ray and check bounds and dist
-            hitpoint = rayorig + raydir * t;
-            if (hitpoint.x >= min.x && hitpoint.x <= max.x && hitpoint.y >= min.y && hitpoint.y <= max.y &&
-                (!hit || t < lowt))
-            {
-                hit  = true;
-                lowt = t;
-            }
-        }
-    }
-
-    if (distance)
-        *distance = lowt;
-
-    return hit;
+    if (box.isEmpty())
+        return std::nullopt;
+    float enter = 0.0f;
+    float exit = (std::numeric_limits<float>::max)();
+    const auto clip = [&](float origin, float direction, float low, float high) {
+        if (!std::isfinite(origin) || !std::isfinite(direction) || !std::isfinite(low) || !std::isfinite(high))
+            return false;
+        if (direction == 0.0f)
+            return low <= origin && origin <= high;
+        float a = (low - origin) / direction;
+        float b = (high - origin) / direction;
+        if (a > b)
+            std::swap(a, b);
+        enter = std::max(enter, a);
+        exit = std::min(exit, b);
+        return enter <= exit;
+    };
+    const auto& low = box.getMin();
+    const auto& high = box.getMax();
+    if (!clip(_origin.x, _direction.x, low.x, high.x) ||
+        !clip(_origin.y, _direction.y, low.y, high.y) ||
+        !clip(_origin.z, _direction.z, low.z, high.z))
+        return std::nullopt;
+    return enter;
 }
 
-bool Ray::intersects(const OBB& obb, float* distance) const
+std::optional<float> Ray::intersectDistance(const OBB& obb) const
 {
     const AABB aabb(-obb.getExtents(), obb.getExtents());
 
@@ -185,11 +95,12 @@ bool Ray::intersects(const OBB& obb, float* distance) const
     mat.m[13] = obb.getCenter().y;
     mat.m[14] = obb.getCenter().z;
 
-    mat = mat.getInversed();
+    if (!mat.inverse())
+        return std::nullopt;
 
     ray.transform(mat);
 
-    return ray.intersects(aabb, distance);
+    return ray.intersectDistance(aabb);
 }
 
 float Ray::dist(const Plane& plane) const

@@ -24,6 +24,8 @@
  ****************************************************************************/
 
 #include "3d/OBB.h"
+#include <algorithm>
+#include <cmath>
 
 NS_CC_BEGIN
 
@@ -33,47 +35,43 @@ NS_CC_BEGIN
     a.m[i + 4 * j] = (float)(g - s * (h + g * tau)); \
     a.m[k + 4 * l] = (float)(h + s * (g - h * tau));
 
-static Mat4 _getConvarianceMatrix(const Vec3* vertPos, int vertCount)
+static Mat4 covarianceMatrix(std::span<const Vec3> points)
 {
-    int i;
-    Mat4 Cov;
-
-    double S1[3];
-    double S2[3][3];
-
-    S1[0] = S1[1] = S1[2] = 0.0;
-    S2[0][0] = S2[1][0] = S2[2][0] = 0.0;
-    S2[0][1] = S2[1][1] = S2[2][1] = 0.0;
-    S2[0][2] = S2[1][2] = S2[2][2] = 0.0;
-
-    // get center of mass
-    for (i = 0; i < vertCount; i++)
+    // Center in double precision before accumulating, especially for small clouds
+    // far from the origin. A common scale preserves the eigenvectors.
+    double x = 0, y = 0, z = 0;
+    for (const auto& point : points)
     {
-        S1[0] += vertPos[i].x;
-        S1[1] += vertPos[i].y;
-        S1[2] += vertPos[i].z;
-
-        S2[0][0] += vertPos[i].x * vertPos[i].x;
-        S2[1][1] += vertPos[i].y * vertPos[i].y;
-        S2[2][2] += vertPos[i].z * vertPos[i].z;
-        S2[0][1] += vertPos[i].x * vertPos[i].y;
-        S2[0][2] += vertPos[i].x * vertPos[i].z;
-        S2[1][2] += vertPos[i].y * vertPos[i].z;
+        x += point.x;
+        y += point.y;
+        z += point.z;
     }
+    x /= points.size();
+    y /= points.size();
+    z /= points.size();
 
-    float n = (float)vertCount;
-    // now get covariances
-    Cov.m[0]  = (float)(S2[0][0] - S1[0] * S1[0] / n) / n;
-    Cov.m[5]  = (float)(S2[1][1] - S1[1] * S1[1] / n) / n;
-    Cov.m[10] = (float)(S2[2][2] - S1[2] * S1[2] / n) / n;
-    Cov.m[4]  = (float)(S2[0][1] - S1[0] * S1[1] / n) / n;
-    Cov.m[9]  = (float)(S2[1][2] - S1[1] * S1[2] / n) / n;
-    Cov.m[8]  = (float)(S2[0][2] - S1[0] * S1[2] / n) / n;
-    Cov.m[1]  = Cov.m[4];
-    Cov.m[2]  = Cov.m[8];
-    Cov.m[6]  = Cov.m[9];
-
-    return Cov;
+    double xx = 0, yy = 0, zz = 0, xy = 0, xz = 0, yz = 0;
+    for (const auto& point : points)
+    {
+        const double dx = point.x - x, dy = point.y - y, dz = point.z - z;
+        xx += dx * dx;
+        yy += dy * dy;
+        zz += dz * dz;
+        xy += dx * dy;
+        xz += dx * dz;
+        yz += dy * dz;
+    }
+    const double scale = xx + yy + zz;
+    if (scale == 0)
+        return Mat4::IDENTITY;
+    Mat4 covariance = Mat4::IDENTITY;
+    covariance.m[0] = static_cast<float>(xx / scale);
+    covariance.m[5] = static_cast<float>(yy / scale);
+    covariance.m[10] = static_cast<float>(zz / scale);
+    covariance.m[1] = covariance.m[4] = static_cast<float>(xy / scale);
+    covariance.m[2] = covariance.m[8] = static_cast<float>(xz / scale);
+    covariance.m[6] = covariance.m[9] = static_cast<float>(yz / scale);
+    return covariance;
 }
 
 static float& _getElement(Vec3& point, int index)
@@ -199,25 +197,6 @@ static void _getEigenVectors(Mat4* vout, Vec3* dout, Mat4 a)
     return;
 }
 
-static Mat4 _getOBBOrientation(const Vec3* vertPos, int num)
-{
-    Mat4 Cov;
-
-    if (num <= 0)
-        return Mat4::IDENTITY;
-
-    Cov = _getConvarianceMatrix(vertPos, num);
-
-    // now get eigenvectors
-    Mat4 Evecs;
-    Vec3 Evals;
-    _getEigenVectors(&Evecs, &Evals, Cov);
-
-    Evecs.transpose();
-
-    return Evecs;
-}
-
 OBB::OBB()
 {
     reset();
@@ -239,51 +218,43 @@ OBB::OBB(const AABB& aabb)
     computeExtAxis();
 }
 
-OBB::OBB(const Vec3* verts, int num)
+std::optional<OBB> OBB::fromPoints(std::span<const Vec3> points)
 {
-    if (!verts)
-        return;
+    if (points.empty())
+        return std::nullopt;
+    for (const auto& point : points)
+        if (!std::isfinite(point.x) || !std::isfinite(point.y) || !std::isfinite(point.z))
+            return std::nullopt;
 
-    reset();
+    Mat4 toLocal;
+    Vec3 eigenvalues;
+    _getEigenVectors(&toLocal, &eigenvalues, covarianceMatrix(points));
+    AABB bounds;
+    for (const auto& point : points)
+        bounds.expandToInclude(toLocal * point);
 
-    Mat4 matTransform = _getOBBOrientation(verts, num);
-
-    //	For matTransform is orthogonal, so the inverse matrix is just rotate it;
-    matTransform.transpose();
-
-    Vec3 vecMax = matTransform * Vec3(verts[0].x, verts[0].y, verts[0].z);
-
-    Vec3 vecMin = vecMax;
-
-    for (int i = 1; i < num; i++)
+    toLocal.transpose();
+    const auto& low = bounds.getMin();
+    const auto& high = bounds.getMax();
+    const Vec3 center = toLocal * (low * 0.5f + high * 0.5f);
+    const auto x = Vec3(toLocal.m[0], toLocal.m[1], toLocal.m[2]).getNormalized();
+    const auto y = Vec3(toLocal.m[4], toLocal.m[5], toLocal.m[6]).getNormalized();
+    const auto z = Vec3(toLocal.m[8], toLocal.m[9], toLocal.m[10]).getNormalized();
+    // Use the same projections as containPoint, including for flat or collinear clouds.
+    Vec3 extents = Vec3::ZERO;
+    for (const auto& point : points)
     {
-        Vec3 vect = matTransform * Vec3(verts[i].x, verts[i].y, verts[i].z);
-
-        vecMax.x = vecMax.x > vect.x ? vecMax.x : vect.x;
-        vecMax.y = vecMax.y > vect.y ? vecMax.y : vect.y;
-        vecMax.z = vecMax.z > vect.z ? vecMax.z : vect.z;
-
-        vecMin.x = vecMin.x < vect.x ? vecMin.x : vect.x;
-        vecMin.y = vecMin.y < vect.y ? vecMin.y : vect.y;
-        vecMin.z = vecMin.z < vect.z ? vecMin.z : vect.z;
+        const auto delta = point - center;
+        const Vec3 distance(std::abs(delta.dot(x)), std::abs(delta.dot(y)), std::abs(delta.dot(z)));
+        if (!std::isfinite(distance.x) || !std::isfinite(distance.y) || !std::isfinite(distance.z))
+            return std::nullopt;
+        extents.x = std::max(extents.x, distance.x);
+        extents.y = std::max(extents.y, distance.y);
+        extents.z = std::max(extents.z, distance.z);
     }
-
-    matTransform.transpose();
-
-    _xAxis.set(matTransform.m[0], matTransform.m[1], matTransform.m[2]);
-    _yAxis.set(matTransform.m[4], matTransform.m[5], matTransform.m[6]);
-    _zAxis.set(matTransform.m[8], matTransform.m[9], matTransform.m[10]);
-
-    _center = 0.5f * (vecMax + vecMin);
-    _center *= matTransform;
-
-    _xAxis.normalize();
-    _yAxis.normalize();
-    _zAxis.normalize();
-
-    _extents = 0.5f * (vecMax - vecMin);
-
-    computeExtAxis();
+    OBB box;
+    box.set(center, x, y, z, extents);
+    return box;
 }
 
 bool OBB::containPoint(const Vec3& point) const
@@ -320,8 +291,9 @@ void OBB::reset()
     memset(this, 0, sizeof(OBB));
 }
 
-void OBB::getCorners(Vec3* verts) const
+std::array<Vec3, 8> OBB::getCorners() const
 {
+    std::array<Vec3, 8> verts;
     verts[0] = _center - _extentX + _extentY + _extentZ;  // left top front
     verts[1] = _center - _extentX - _extentY + _extentZ;  // left bottom front
     verts[2] = _center + _extentX - _extentY + _extentZ;  // right bottom front
@@ -331,6 +303,7 @@ void OBB::getCorners(Vec3* verts) const
     verts[5] = _center + _extentX - _extentY - _extentZ;  // right bottom back
     verts[6] = _center - _extentX - _extentY - _extentZ;  // left bottom back
     verts[7] = _center - _extentX + _extentY - _extentZ;  // left top back
+    return verts;
 }
 
 float OBB::projectPoint(const Vec3& point, const Vec3& axis) const
@@ -342,8 +315,7 @@ float OBB::projectPoint(const Vec3& point, const Vec3& axis) const
 
 void OBB::getInterval(const OBB& box, const Vec3& axis, float& min, float& max) const
 {
-    Vec3 corners[8];
-    box.getCorners(corners);
+    const auto corners = box.getCorners();
     float value;
     min = max = projectPoint(axis, corners[0]);
     for (int i = 1; i < 8; i++)
@@ -356,8 +328,7 @@ void OBB::getInterval(const OBB& box, const Vec3& axis, float& min, float& max) 
 
 Vec3 OBB::getEdgeDirection(int index) const
 {
-    Vec3 corners[8];
-    getCorners(corners);
+    const auto corners = getCorners();
 
     Vec3 tmpLine;
     switch (index)
@@ -383,8 +354,7 @@ Vec3 OBB::getEdgeDirection(int index) const
 
 Vec3 OBB::getFaceDirection(int index) const
 {
-    Vec3 corners[8];
-    getCorners(corners);
+    const auto corners = getCorners();
 
     Vec3 faceDirection, v0, v1;
     switch (index)

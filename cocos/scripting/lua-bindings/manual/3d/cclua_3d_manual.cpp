@@ -26,42 +26,21 @@
 #include "scripting/lua-bindings/auto/cclua_3d_auto.hpp"
 #include "scripting/lua-bindings/auto/cclua_geometry_auto.hpp"
 #include "scripting/lua-bindings/manual/lua_conversion/lua_conversion.hpp"
-#include "scripting/lua-bindings/manual/LuaBasicConversions.h"
-#include "3d/Bundle3D.h"
 #include "3d/MeshRenderer.h"
 #include "3d/Terrain.h"
-#include <array>
-#include <vector>
+#include "GeometryCompatLua.h"
 
 // ThreeD bridges only: shared conversion/invocation owns checks, diagnostics and callbacks.
 namespace three_d_binding {
-struct AABBBorrow { cc::AABB* pointer; };
 struct Intersection { bool hit; cc::Vec3 point; };
 }
 namespace lua {
-template<> struct to_lua<three_d_binding::AABBBorrow> {
-    static void F(lua_State* L, const three_d_binding::AABBBorrow& value) {
-        // Preserve the existing cached identity without assigning ownership or a Ref owner.
-        tolua_pushusertype(L, value.pointer, "cc.AABB");
-    }
-};
 template<> struct to_lua<three_d_binding::Intersection> {
     static void F(lua_State* L, const three_d_binding::Intersection& value) {
         native_to_luaval(L, value.hit);
         native_to_luaval(L, value.point);
     }
 };
-}
-
-int cclua_3d_MeshRenderer_getAABB(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.MeshRenderer", "cc.MeshRenderer:getAABB");
-    // Explicit non-owning borrow. Ref self is not an automatically retained value owner.
-    const auto borrow = [](cc::MeshRenderer* self) -> three_d_binding::AABBBorrow {
-        return {const_cast<cc::AABB*>(&self->getAABB())};
-    };
-    LUA_TRY_INVOKE_R(0, borrow);
-    LUA_INVOKE_FOOTER("0");
 }
 
 int cclua_3d_MeshRenderer_createAsync(lua_State* lua_S)
@@ -102,80 +81,12 @@ static int register_all_cc_3d_manual(lua_State* L)
 {
     lua_pushstring(L, "cc.MeshRenderer");
     lua_rawget(L, LUA_REGISTRYINDEX);
-    tolua_function(L, "getAABB", cclua_3d_MeshRenderer_getAABB);
     tolua_function(L, "createAsync", cclua_3d_MeshRenderer_createAsync);
     lua_pop(L, 1);
     lua_pushstring(L, "cc.Terrain");
     lua_rawget(L, LUA_REGISTRYINDEX);
     tolua_function(L, "intersectRay", cclua_3d_Terrain_intersectRay);
     lua_pop(L, 1);
-    return 0;
-}
-
-int cclua_3d_AABB_getCorners(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:getCorners");
-    const auto corners = [](const cc::AABB* self) {
-        std::array<cc::Vec3, 8> result{};
-        self->getCorners(result.data());
-        return result;
-    };
-    LUA_TRY_INVOKE_R(0, corners);
-    LUA_INVOKE_FOOTER("0");
-}
-
-int cclua_3d_AABB_updateMinMax(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.AABB", "cc.AABB:updateMinMax");
-    const auto update = [](cc::AABB* self, const std::vector<cc::Vec3>& points) {
-        self->updateMinMax(points.data(), static_cast<ssize_t>(points.size()));
-    };
-    LUA_TRY_INVOKE_R(1, update);
-    LUA_INVOKE_FOOTER("1");
-}
-
-int cclua_3d_OBB_getCorners(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.OBB", "cc.OBB:getCorners");
-    const auto corners = [](const cc::OBB* self) {
-        std::array<cc::Vec3, 8> result{};
-        self->getCorners(result.data());
-        return result;
-    };
-    LUA_TRY_INVOKE_R(0, corners);
-    LUA_INVOKE_FOOTER("0");
-}
-
-// Retain the old native Vec3-buffer constructor; ordinary constructors are generated.
-static int cclua_3d_OBB_constructor(lua_State* L)
-{
-    if (lua_gettop(L) - 1 != 2)
-        return lua_tocfunction(L, lua_upvalueindex(1))(L);
-
-    const cc::Vec3* points = nullptr;
-    int count = 0;
-    if (!luaval_to_object<const cc::Vec3>(L, 2, "cc.Vec3", &points, "cc.OBB:OBB") || !points ||
-        !luaval_to_int32(L, 3, &count, "cc.OBB:OBB"))
-        return luaL_error(L, "invalid arguments in 'cc.OBB:OBB'");
-    lua::push_value_owned(L, new cc::OBB(points, count));
-    return 1;
-}
-
-int register_all_cocos3d_manual_class(lua_State* L)
-{
-    register_all_cc_geometry(L);
-    lua_getfield(L, LUA_REGISTRYINDEX, "cc.AABB");
-    tolua_function(L, "getCorners", cclua_3d_AABB_getCorners);
-    tolua_function(L, "updateMinMax", cclua_3d_AABB_updateMinMax);
-    lua_pop(L, 1);
-
-    lua_getfield(L, LUA_REGISTRYINDEX, "cc.OBB");
-    tolua_function(L, "getCorners", cclua_3d_OBB_getCorners);
-    lua_getfield(L, -1, "new");
-    lua_pushcclosure(L, cclua_3d_OBB_constructor, 1);
-    lua_setfield(L, -2, "new");
-    lua_pop(L, 1);
-
     return 0;
 }
 
@@ -186,7 +97,10 @@ int register_cocos3d_module(lua_State* L)
     {
         register_all_cc_3d(L);
         register_all_cc_3d_manual(L);
-        register_all_cocos3d_manual_class(L);
+        register_all_cc_geometry(L);
+        if (luaL_loadbuffer(L, geometryCompatLua, sizeof(geometryCompatLua) - 1, "@cc/GeometryCompat.lua") ||
+            lua_pcall(L, 0, 0, 0))
+            return lua_error(L);
     }
     lua_pop(L, 1);
 

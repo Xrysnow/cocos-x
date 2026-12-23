@@ -298,8 +298,7 @@ void Particle3DModelRender::render(Renderer* renderer, const Mat4& transform, Pa
         if (!_meshList.empty())
         {
             const AABB& aabb = _meshList[0]->getAABB();
-            Vec3 corners[8];
-            aabb.getCorners(corners);
+            const auto corners = aabb.getCorners();
             _meshSize = corners[3] - corners[6];
         }
     }

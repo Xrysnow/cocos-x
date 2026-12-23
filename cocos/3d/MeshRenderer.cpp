@@ -883,7 +883,7 @@ AABB MeshRenderer::getAABBRecursively()
     return getAABBRecursivelyImp(this);
 }
 
-const AABB& MeshRenderer::getAABB() const
+AABB MeshRenderer::getAABB() const
 {
     Mat4 nodeToWorldTransform(getNodeToWorldTransform());
 
