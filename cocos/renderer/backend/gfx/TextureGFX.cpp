@@ -176,6 +176,8 @@ void Texture2DGFX::updateSamplerDescriptor(const SamplerDescriptor& sampler)
     _sinfo.addressU   = UtilsGFX::toAddressMode(sampler.sAddressMode, isPow2);
     _sinfo.addressV   = UtilsGFX::toAddressMode(sampler.tAddressMode, isPow2);
     _sinfo.addressW   = _sinfo.addressU;
+    if (_texture)
+        _sampler = gfx::Device::getInstance()->getSampler(_sinfo);
 }
 
 void Texture2DGFX::update(const gfx::BufferDataList& buffers, const gfx::BufferTextureCopyList& regions)
@@ -337,6 +339,8 @@ void TextureCubeGFX::updateSamplerDescriptor(const SamplerDescriptor& sampler)
     _sinfo.addressU   = UtilsGFX::toAddressMode(sampler.sAddressMode, isPow2);
     _sinfo.addressV   = UtilsGFX::toAddressMode(sampler.tAddressMode, isPow2);
     _sinfo.addressW   = _sinfo.addressU;
+    if (_texture)
+        _sampler = gfx::Device::getInstance()->getSampler(_sinfo);
 }
 
 void TextureCubeGFX::updateFaceData(TextureCubeFace side, void* data, int index)

@@ -277,17 +277,13 @@ cc::gfx::Filter UtilsGFX::toMinFilter(SamplerFilter minFilter, bool hasMipmaps, 
     switch (minFilter)
     {
     case SamplerFilter::LINEAR:
-        return Filter::LINEAR;
     case SamplerFilter::LINEAR_MIPMAP_LINEAR:
-        return Filter::LINEAR;
     case SamplerFilter::LINEAR_MIPMAP_NEAREST:
-        return Filter::POINT;
-    case SamplerFilter::NEAREST:
-        return Filter::POINT;
-    case SamplerFilter::NEAREST_MIPMAP_NEAREST:
-        return Filter::POINT;
-    case SamplerFilter::NEAREST_MIPMAP_LINEAR:
         return Filter::LINEAR;
+    case SamplerFilter::NEAREST:
+    case SamplerFilter::NEAREST_MIPMAP_NEAREST:
+    case SamplerFilter::NEAREST_MIPMAP_LINEAR:
+        return Filter::POINT;
     default:
         break;
     }
