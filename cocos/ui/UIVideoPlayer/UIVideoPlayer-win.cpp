@@ -27,8 +27,11 @@
 #include "ui/UIVideoPlayer/UIVideoPlayer.h"
 
 #if CC_ENABLE_VIDEO_PLATFORM && (CC_TARGET_PLATFORM == CC_PLATFORM_WIN32)
-    #include <unordered_map>
-    #include <stdlib.h>
+    #include <algorithm>
+    #include <climits>
+    #include <memory>
+    #include <mutex>
+    #include <vector>
     #include <string>
     #include <cmath>
     #include <limits>
@@ -38,195 +41,136 @@
     #include "base/RefPtr.h"
     #include "ui/UIVideoPlayer/VideoPlayerEventQueue.h"
     #include "base/Director.h"
-    #include "base/EventListenerKeyboard.h"
     #include "platform/FileUtils.h"
-    #include "ui/UIHelper.h"
     #include "ui/UIVideoPlayer/MFMediaPlayer.h"
-    #include "yasio/tlx/byte_buffer.hpp"
     #include "ntcvt/ntcvt.hpp"
-    #include "ui/LayoutHelper.h"
-    #include "yasio/sz.hpp"
-//-----------------------------------------------------------------------------------------------------------
+    #include "2d/Sprite.h"
+    #include "renderer/Texture2D.h"
+    #include "renderer/ccShaders.h"
+    #include "renderer/backend/ProgramManager.h"
+    #include "renderer/backend/ProgramState.h"
+
+    #undef ERROR  // windows.h defines ERROR after UIVideoPlayer.h
 
 USING_NS_CC;
-
-//-----------------------------------------------------------------------------------------------------------
-
-    #define PS_SET_UNIFORM(ps, name, value)                       \
-        do                                                        \
-        {                                                         \
-            decltype(value) __v = value;                          \
-            auto __loc          = (ps)->getUniformLocation(name); \
-            (ps)->setUniform(__loc, &__v, sizeof(__v));           \
-        } while (false)
-
 using namespace cc::ui;
 
 namespace
 {
-/*
-* refer to: https://github.com/doyoulikerock/D3D11NV12Rendering/blob/master/D3D11NV12Rendering/PixelShader.hlsl
-// Converting 8-bit YUV to RGB888
-static const float3x3 YUVtoRGBCoeffMatrix =
-{
-    1.164383,  1.164383, 1.164383,
-    0.000000, -0.391762, 2.017232,
-    1.596027, -0.812968, 0.000000
-};
-*/
-
-// refer to:
-// https://docs.microsoft.com/en-us/windows/win32/medfound/recommended-8-bit-yuv-formats-for-video-rendering#nv12
-std::string_view NV12_FRAG = R"(
+// One texture per frame. YUY2 packs Y0/U/Y1/V in RGBA, NV12 packs Y rows
+// followed by interleaved UV rows in R8. Never interpolate across packed channels.
+constexpr char VIDEO_FRAG[] = R"(
 #ifdef GL_ES
-varying lowp vec4 v_fragmentColor;
-varying mediump vec2 v_texCoord;
-#else
-varying vec4 v_fragmentColor;
-varying vec2 v_texCoord;
+precision highp float;
+precision highp int;
 #endif
-
-uniform sampler2D u_tex0; // Y sample
-uniform sampler2D u_tex1; // UV sample
-uniform vec2 uv_scale;
-uniform float out_w;
-
-const mat3 YUVtoRGBCoeff = mat3(
-    1.16438356, 1.16438356,  1.16438356,
-    0.00000000, -0.213237017, 2.11241937,
-    1.79265225, -0.533004045, 0.00000000
-);
-
-const vec3 YUVOffsets = vec3(0.0627451017, 0.501960814, 0.501960814);
-
-vec3 YuvToRgb(vec3 YUV)
-{
-    YUV -= YUVOffsets;
-    return YUVtoRGBCoeff * YUV;
-}
+layout(location=0) in vec4 v_fragmentColor;
+layout(location=1) in vec2 v_texCoord;
+layout(binding=2) uniform sampler2D u_texture;
+layout(location=0) out vec4 cc_FragColor;
 
 void main()
 {
-    vec3 YUV;
-
-    /* For dual sampler */
-    //vec2 tXY = v_texCoord;
-    //YUV.x = texture2D(u_tex0, tXY).x;
-    //tXY.y += 0.015625; // why needs adjust 1.0/64 ?
-    //YUV.yz = texture2D(u_tex1, tXY).xw;
-
-    /* For single sampler */
-    vec2 tXY = v_texCoord * uv_scale;
-    YUV.x = texture2D(u_tex0, tXY).x;
-    
-    tXY.y *= 0.5;
-    tXY.y += 2.0 / 3.0;
-    
-    float UVOffs = floor(v_texCoord.x * out_w / 2.0) * 2;
-    float UPos = ((UVOffs * uv_scale.x) + 0.5) / out_w;
-    float VPos = ((UVOffs * uv_scale.x) + 1.5) / out_w;
-    
-    YUV.y = texture2D(u_tex0, vec2(UPos, tXY.y)).x;
-    YUV.z = texture2D(u_tex0, vec2(VPos, tXY.y)).x;
-
-    /* Convert YUV to RGB */
-    vec4 OutColor;
-    OutColor.xyz = YuvToRgb(YUV);
-    OutColor.w = 1.0;
-
-    gl_FragColor = v_fragmentColor * OutColor;
-}
-)"sv;
-
-// refer to:
-// https://docs.microsoft.com/en-us/windows/win32/medfound/recommended-8-bit-yuv-formats-for-video-rendering#yuy2
-std::string_view YUY2_FRAG = R"(
-
-#ifdef GL_ES
-varying lowp vec4 v_fragmentColor;
-varying mediump vec2 v_texCoord;
+#ifdef VIDEO_RGB32
+    vec3 rgb = texture(u_texture, v_texCoord).bgr;
 #else
-varying vec4 v_fragmentColor;
-varying vec2 v_texCoord;
+    ivec2 size = textureSize(u_texture, 0);
+    vec2 pos = v_texCoord * vec2(size);
+    ivec2 p = clamp(ivec2(pos), ivec2(0), size - 1);
+#ifdef VIDEO_NV12
+    ivec2 uv = ivec2(p.x / 2 * 2, size.y * 2 / 3 + p.y / 2);
+    vec3 yuv = vec3(texelFetch(u_texture, p, 0).r,
+                    texelFetch(u_texture, uv, 0).r,
+                    texelFetch(u_texture, uv + ivec2(1, 0), 0).r);
+#else
+    vec4 pair = texelFetch(u_texture, p, 0);
+    vec3 yuv = vec3(fract(pos.x) < 0.5 ? pair.r : pair.b, pair.g, pair.a);
 #endif
+    yuv -= vec3(16.0, 128.0, 128.0) / 255.0;
+#ifdef VIDEO_BT601
+    vec3 rgb = mat3(1.164384, 1.164384, 1.164384,
+                    0.0, -0.391762, 2.017232,
+                    1.596027, -0.812968, 0.0) * yuv;
+#else
+    vec3 rgb = mat3(1.164384, 1.164384, 1.164384,
+                    0.0, -0.213249, 2.112402,
+                    1.792741, -0.532909, 0.0) * yuv;
+#endif
+#endif
+    cc_FragColor = v_fragmentColor * vec4(rgb, 1.0);
+}
+)";
 
-uniform sampler2D u_tex0; // Y sample
-uniform sampler2D u_tex1; // UV sample
-uniform vec2 uv_scale;
-uniform float out_w; // texture width
-
-const mat3 YUVtoRGBCoeff = mat3(
-    1.16438356, 1.16438356,  1.16438356,
-    0.00000000, -0.213237017, 2.11241937,
-    1.79265225, -0.533004045, 0.00000000
-);
-
-const vec3 YUVOffsets = vec3(0.0627451017, 0.501960814, 0.501960814);
-
-vec3 YuvToRgb(vec3 YUV)
+struct VideoLayout
 {
-    YUV -= YUVOffsets;
-    return YUVtoRGBCoeff * YUV;
+    int width;
+    int height;
+    int visibleWidth;
+    int visibleHeight;
+    PixelFormat format;
+    uint32_t program;
+    const char* define;
+};
+
+bool getVideoLayout(MFMediaPlayer* player, size_t bytes, VideoLayout& layout)
+{
+    const size_t width = player->GetVideoWidth();
+    const size_t height = player->GetVideoHeight();
+    const auto type = player->GetVideoOutputFormat();
+    if (!width || !height || !bytes || bytes > INT_MAX || width > INT_MAX || height > INT_MAX)
+        return false;
+    const bool nv12 = type == MFVideoFormat_NV12;
+    const bool yuy2 = type == MFVideoFormat_YUY2;
+    if (!nv12 && !yuy2 && type != MFVideoFormat_RGB32)
+        return false;
+    if (((nv12 || yuy2) && (width & 1)) || (nv12 && (height & 1)))
+        return false;
+
+    const auto visibleWidth = yuy2 ? width / 2 : width;
+    const auto bytesPerTexel = nv12 ? 1U : 4U;
+    const auto rows = nv12 ? height * 3 / 2 : height;
+    // MF can pad decoded frames to a macroblock boundary. Match the actual
+    // sample length before allowing Texture2D to copy width * height texels.
+    for (const size_t pitch : {width, (width + 15u) & ~size_t(15)})
+    {
+        const size_t textureWidth = yuy2 ? pitch / 2 : pitch;
+        const auto stride = textureWidth * bytesPerTexel;
+        if (bytes % stride || bytes / stride < rows) continue;
+        const auto textureHeight = bytes / stride;
+        if (nv12 && textureHeight % 3) continue;
+        layout = {static_cast<int>(textureWidth), static_cast<int>(textureHeight),
+                  static_cast<int>(visibleWidth), static_cast<int>(height),
+                  nv12 ? PixelFormat::L8 : PixelFormat::RGBA8,
+                  nv12 ? 0x0fe2bc98U : yuy2 ? 0x0fe2bc99U : 0x0fe2bc9aU,
+                  nv12 ? "#define VIDEO_NV12\n" : yuy2 ? "" : "#define VIDEO_RGB32\n"};
+        return true;
+    }
+    return false;
 }
 
-void main()
-{
-    vec2 tXY = v_texCoord * uv_scale;
-
-    vec3 YUV;
-    
-    /* For dual sampler */
-    YUV.yz = texture2D(u_tex1, tXY).yw;
-    YUV.x = texture2D(u_tex0, tXY).x;
-	
-    /* For single sampler */
-    //YUV.yz = texture2D(u_tex0, tXY).yw;
-    //
-    //vec4 YUY2P = texture2D(u_tex0, tXY);
-    //float Pos = v_texCoord.x * out_w;
-    //YUV.x = floor(mod(Pos, 2.0)) == 0.0 ? YUY2P.z : YUY2P.x;
-
-    /* Convert YUV to RGB */
-    vec4 OutColor;
-    OutColor.xyz = YuvToRgb(YUV);
-    OutColor.w = 1.0;
-
-    gl_FragColor = v_fragmentColor * OutColor;
-}
-)"sv;
-
-enum
-{
-    VIDEO_PROGRAM_ID = 0x0fe2bc98,
-};
-enum class VideoSampleFormat
-{
-    UNKNOWN,
-    RGB32,
-    YUY2,
-    NV12,
-};
 using PlayerEventQueue = cc::ui::detail::VideoPlayerEventQueue<VideoPlayer, VideoPlayer::EventType>;
 
 struct VideoSampleBuffer
 {
-    tlx::byte_buffer data;
-    std::recursive_mutex mutex;
+    std::vector<uint8_t> data;
+    std::mutex mutex;
     bool dirty = false;
 };
 
 struct PrivateVideoDescriptor
 {
     MFMediaPlayer* _vplayer = nullptr;
-    Texture2D* _vtexture    = nullptr;
     Sprite* _vrender        = nullptr;
 
-    VideoSampleFormat _sampleFormat = VideoSampleFormat::UNKNOWN;
     std::shared_ptr<VideoSampleBuffer> _samples = std::make_shared<VideoSampleBuffer>();
     std::shared_ptr<PlayerEventQueue> _events;
     Scheduler* _scheduler = nullptr;
     EventListenerCustom* _resetListener = nullptr;
 
+    EventListenerCustom* _backgroundListener = nullptr;
+    EventListenerCustom* _foregroundListener = nullptr;
+    bool _resumeAfterBackground = false;
+    bool _inLifecycle = false;
     bool _scaleDirty = false;
 
     int _videoWidth  = 0;
@@ -244,50 +188,74 @@ struct PrivateVideoDescriptor
         _vplayer->SampleEvent = [samples](uint8_t* buffer, size_t len) {
             if (auto state = samples.lock())
             {
-                std::lock_guard<std::recursive_mutex> lock(state->mutex);
+                std::lock_guard<std::mutex> lock(state->mutex);
                 state->data.assign(buffer, buffer + len);
                 state->dirty = true;
             }
         };
     }
 
-    void closePlayer()
+    void closePlayer(VideoPlayer* owner)
     {
+        _resumeAfterBackground = false;
         if (_vplayer) _vplayer->Close();
         resetSamples();
+        if (_vrender)
+        {
+            owner->removeProtectedChild(_vrender);
+            _vrender = nullptr;
+        }
+    }
+
+    bool present(VideoPlayer* owner, const std::vector<uint8_t>& data)
+    {
+        VideoLayout layout;
+        if (!getVideoLayout(_vplayer, data.size(), layout))
+            return false;
+        cc::IntrusivePtr<Texture2D> texture{_vrender ? _vrender->getTexture() : new Texture2D()};
+        if (_vrender && (texture->getPixelsWide() != layout.width || texture->getPixelsHigh() != layout.height))
+            return false;
+        if (!texture->updateWithData(data.data(), data.size(), layout.format, layout.format,
+                                     layout.width, layout.height, false))
+            return false;
+        if (!_vrender)
+        {
+            auto* manager = ProgramManager::getInstance();
+            const bool bt601 = _vplayer->UsesBT601() && _vplayer->GetVideoOutputFormat() != MFVideoFormat_RGB32;
+            const auto programID = layout.program + (bt601 ? 4U : 0U);
+            manager->registerCustomProgramFactory(programID, positionTextureColor_vert,
+                std::string(layout.define) + (bt601 ? "#define VIDEO_BT601\n" : "") + VIDEO_FRAG,
+                VertexLayoutHelper::setupSprite);
+            auto* program = manager->getCustomProgram(programID);
+            if (!program) return false;
+            const auto scale = Director::getInstance()->getContentScaleFactor();
+            auto sprite = Sprite::createWithTexture(texture.get(),
+                Rect(0, 0, layout.visibleWidth / scale, layout.visibleHeight / scale));
+            if (!sprite || !sprite->setProgramState(cc::IntrusivePtr{new backend::ProgramState(program)}))
+                return false;
+            sprite->setFlippedY(_vplayer->GetVideoOutputFormat() == MFVideoFormat_RGB32);
+            _videoWidth = _vplayer->GetVideoWidth();
+            _videoHeight = _vplayer->GetVideoHeight();
+            owner->addProtectedChild(sprite.get());
+            _vrender = sprite.get();
+            _scaleDirty = true;
+        }
+        return true;
     }
 
     void rescaleTo(VideoPlayer* videoView)
     {
-        auto& videoSize = _vrender->getContentSize();
-        if (videoSize.x > 0 && videoSize.y > 0)
-        {  // rescale video to view node
-            auto& viewSize = videoView->getContentSize();
-            if (viewSize.x > 0 && viewSize.y > 0)
-            {
-                if (!videoView->isKeepAspectRatioEnabled())
-                {
-                    _vrender->setScale(viewSize.x / videoSize.x, viewSize.y / videoSize.y);
-                }
-                else
-                {
-                    const Vec2 originalScale{static_cast<float>(_videoWidth) / _vtexture->getPixelsWide(),
-                                             static_cast<float>(_videoHeight) / _vtexture->getPixelsHigh()};
-
-                    const auto aspectRatio =
-                        (std::min)(viewSize.x / videoSize.x, viewSize.y / (videoSize.y * originalScale.y));
-
-                    _vrender->setScale(originalScale.x * aspectRatio, originalScale.y * aspectRatio);
-                }
-
-                LayoutHelper::centerNode(_vrender);
-
-                _vrender->setVisible(true);
-            }
-            else
-                _vrender->setVisible(false);
+        const auto& view = videoView->getContentSize();
+        const auto& sprite = _vrender->getContentSize();
+        auto size = view;
+        if (videoView->isKeepAspectRatioEnabled())
+        {
+            const auto scale = (std::min)(view.x / _videoWidth, view.y / _videoHeight);
+            size = Vec2(_videoWidth * scale, _videoHeight * scale);
         }
-
+        _vrender->setScale(size.x / sprite.x, size.y / sprite.y);
+        _vrender->setPosition(view.x * 0.5f, view.y * 0.5f);
+        _vrender->setVisible(size.x > 0 && size.y > 0);
         _scaleDirty = false;
     }
 };
@@ -304,7 +272,7 @@ VideoPlayer::VideoPlayer()
     , _isUserInputEnabled(true)
     , _styleType(StyleType::DEFAULT)
 {
-    cc::IntrusivePtr<DrawNode> debugDrawNode;
+
     auto pvd      = new PrivateVideoDescriptor{};
     _videoContext = pvd;
     pvd->_scheduler = _director->getScheduler();
@@ -327,7 +295,8 @@ VideoPlayer::VideoPlayer()
             state->_samples = std::make_shared<VideoSampleBuffer>();
         });
     #if CC_VIDEOPLAYER_DEBUG_DRAW
-    _debugDrawNode = (debugDrawNode = DrawNode::create()).get();
+    auto debugDrawNode = DrawNode::create();
+    _debugDrawNode = debugDrawNode.get();
     addChild(_debugDrawNode);
     #endif
 
@@ -340,8 +309,20 @@ VideoPlayer::VideoPlayer()
         cc::log("Create VideoPlayer backend failed, hr=%d", (int)hr);
         return;
     }
-    pvd->_vrender = cc::IntrusivePtr{new Sprite()}.detach();
-    addProtectedChild(pvd->_vrender);
+    pvd->_backgroundListener = _eventDispatcher->addCustomEventListener("renderview_window_iconified",
+        [pvd](EventCustom*) {
+            const auto state = pvd->_vplayer->GetState();
+            if (state == MFPlayerState::Started || state == MFPlayerState::OpenPending)
+                pvd->_resumeAfterBackground = SUCCEEDED(pvd->_vplayer->Pause());
+        });
+    pvd->_foregroundListener = _eventDispatcher->addCustomEventListener("renderview_window_uniconified",
+        [pvd](EventCustom*) {
+            if (pvd->_resumeAfterBackground)
+            {
+                pvd->_resumeAfterBackground = false;
+                pvd->_vplayer->Play();
+            }
+        });
     pvd->resetSamples();
     auto scheduler = pvd->_scheduler;
     pvd->_vplayer->SessionEvent = [events, scheduler](int event) {
@@ -376,14 +357,14 @@ VideoPlayer::~VideoPlayer()
     // can only hold shared sample/notification state, never this descriptor.
     pvd->_events->shutdown();
     _eventDispatcher->removeEventListener(pvd->_resetListener);
+    if (pvd->_backgroundListener) _eventDispatcher->removeEventListener(pvd->_backgroundListener);
+    if (pvd->_foregroundListener) _eventDispatcher->removeEventListener(pvd->_foregroundListener);
     if (pvd->_vplayer)
     {
         pvd->_vplayer->Shutdown();
         pvd->_vplayer->Release();
     }
     removeAllProtectedChildren();
-    if (pvd->_vrender) pvd->_vrender->release();
-    if (pvd->_vtexture) pvd->_vtexture->release();
     pvd->_scheduler->release();
     delete pvd;
     _videoContext = nullptr;
@@ -395,7 +376,7 @@ void VideoPlayer::setFileName(std::string_view fileName)
     if (fullPath != _videoURL)
     {
         const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
-        state->closePlayer();
+        state->closePlayer(this);
         state->_events->invalidate();
         _isPlaying = false;
         _videoURL = std::move(fullPath);
@@ -408,7 +389,7 @@ void VideoPlayer::setURL(std::string_view videoUrl)
     if (_videoURL != videoUrl)
     {
         const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
-        state->closePlayer();
+        state->closePlayer(this);
         state->_events->invalidate();
         _isPlaying = false;
         _videoURL = videoUrl;
@@ -439,125 +420,29 @@ void VideoPlayer::draw(Renderer* renderer, const Mat4& transform, uint32_t flags
 {
     cc::ui::Widget::draw(renderer, transform, flags);
 
-    auto pvd     = (PrivateVideoDescriptor*)_videoContext;  //
-    auto vrender = pvd->_vrender;
-    if (!vrender)
-        return;
-    tlx::byte_buffer sampleBuffer;
-    bool sampleDirty;
+    const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
+    std::vector<uint8_t> sample;
     {
-        std::lock_guard<std::recursive_mutex> sampleLock(pvd->_samples->mutex);
-        sampleDirty = pvd->_samples->dirty;
-        pvd->_samples->dirty = false;
-        if (sampleDirty && vrender->isVisible()) sampleBuffer = std::move(pvd->_samples->data);
-    }
-    if (sampleDirty)
-    {
-        if (vrender->isVisible())
+        std::lock_guard<std::mutex> lock(state->_samples->mutex);
+        if (state->_samples->dirty)
         {
-            uint8_t* sampleData  = sampleBuffer.data();
-            size_t sampleDataLen = sampleBuffer.size();
-            auto rWidth = pvd->_videoWidth = pvd->_vplayer->GetVideoWidth();
-            auto rHeight = pvd->_videoHeight = pvd->_vplayer->GetVideoHeight();
-
-            Vec2 uvScale{1.0f, 1.0f};
-
-            bool needsInit = !pvd->_vtexture;
-            if (!pvd->_vtexture)
-            {
-                pvd->_vtexture = cc::IntrusivePtr{new Texture2D()}.detach();
-
-                auto programManager = ProgramManager::getInstance();
-
-                const auto sampleOutFormat = pvd->_vplayer->GetVideoOutputFormat();
-
-                if (sampleOutFormat == MFVideoFormat_YUY2)
-                    pvd->_sampleFormat = VideoSampleFormat::YUY2;
-                else if (sampleOutFormat == MFVideoFormat_NV12)
-                    pvd->_sampleFormat = VideoSampleFormat::NV12;
-                else if (sampleOutFormat == MFVideoFormat_RGB32)
-                    pvd->_sampleFormat = VideoSampleFormat::RGB32;
-
-                switch (pvd->_sampleFormat)
-                {
-                case VideoSampleFormat::YUY2:
-                case VideoSampleFormat::NV12:
-                {
-                    programManager->registerCustomProgramFactory(
-                        VIDEO_PROGRAM_ID, positionTextureColor_vert,
-                        std::string{pvd->_sampleFormat == VideoSampleFormat::NV12 ? NV12_FRAG : YUY2_FRAG},
-                        VertexLayoutHelper::setupSprite);
-                    auto program = programManager->getCustomProgram(VIDEO_PROGRAM_ID);
-                    pvd->_vrender->setProgramState(cc::IntrusivePtr{new backend::ProgramState(program)});
-                    break;
-                }
-                default:;
-                }
-            }
-
-            switch (pvd->_sampleFormat)
-            {
-            case VideoSampleFormat::NV12:
-            {
-                /* For single sampler */
-                int texelWidth  = YASIO_SZ_ALIGN(rWidth, 16);
-                int texelHeight = pvd->_vplayer->IsH264() ? YASIO_SZ_ALIGN(rHeight, 16) * 3 / 2 : rHeight * 3 / 2;
-                uvScale.x       = rWidth / (float)texelWidth;
-                uvScale.y       = rHeight / (float)texelHeight;
-                pvd->_vtexture->updateWithData(sampleData, sampleDataLen, PixelFormat::L8, PixelFormat::L8, texelWidth,
-                                              texelHeight, false);
-
-                /* For dual sampler */
-                // const int ySampleSize = rWidth * rHeight;
-                // pvd->_vtexture->updateWithData(sampleData, ySampleSize, PixelFormat::L8, PixelFormat::L8, rWidth,
-                //                                rHeight, false, 0);
-                // pvd->_vtexture->updateWithData(sampleData + ySampleSize, sampleDataLen - ySampleSize, PixelFormat::LA8,
-                //                               PixelFormat::LA8, rWidth >> 1, rHeight >> 1, false, 1);
-                break;
-            }
-            case VideoSampleFormat::YUY2:
-            {
-                int texelWidth = pvd->_vplayer->IsH264() ? (YASIO_SZ_ALIGN(rWidth, 16)) : (rWidth);
-                uvScale.x      = (float)rWidth / texelWidth;
-
-                /* For single sampler */
-                // pvd->_vtexture->updateWithData(sampleData, sampleDataLen, PixelFormat::RGBA8, PixelFormat::RGBA8,
-                //                               texelWidth >> 1, rHeight, false, 0);
-
-                /* For dual sampler */
-                pvd->_vtexture->updateWithData(sampleData, sampleDataLen, PixelFormat::LA8, PixelFormat::LA8,
-                                               texelWidth, rHeight, false, 0);
-                pvd->_vtexture->updateWithData(sampleData, sampleDataLen, PixelFormat::RGBA8, PixelFormat::RGBA8,
-                                               texelWidth >> 1, rHeight, false, 1);
-                break;
-            }
-            case VideoSampleFormat::RGB32:
-                pvd->_vtexture->updateWithData(sampleData, sampleDataLen, PixelFormat::RGBA8, PixelFormat::RGBA8,
-                                               rWidth, rHeight, false, 0);
-                break;
-            default:;
-            }
-            if (needsInit)
-            {
-                pvd->_vrender->initWithTexture(pvd->_vtexture);
-
-                if (pvd->_sampleFormat == VideoSampleFormat::NV12 || pvd->_sampleFormat == VideoSampleFormat::YUY2)
-                {
-                    auto ps = pvd->_vrender->getProgramState();
-                    PS_SET_UNIFORM(ps, "out_w", (float)rWidth);
-                    PS_SET_UNIFORM(ps, "uv_scale", uvScale);
-                }
-
-                pvd->_scaleDirty = true;
-            }
+            state->_samples->dirty = false;
+            sample.swap(state->_samples->data);
         }
     }
-    if (pvd->_scaleDirty || (flags & FLAGS_TRANSFORM_DIRTY))
-        pvd->rescaleTo(this);
+    if (!sample.empty() && !state->present(this, sample))
+    {
+        state->closePlayer(this);
+        state->_events->invalidate();
+        onPlayEvent(static_cast<int>(EventType::ERROR));
+        return;
+    }
+    if (state->_vrender && (state->_scaleDirty || (flags & FLAGS_TRANSFORM_DIRTY)))
+        state->rescaleTo(this);
 
     #if CC_VIDEOPLAYER_DEBUG_DRAW
+    const auto size = getContentSize();
     _debugDrawNode->clear();
-    auto size         = getContentSize();
     Point vertices[4] = {Point::ZERO, Point(size.width, 0), Point(size.width, size.height), Point(0, size.height)};
     _debugDrawNode->drawPoly(vertices, 4, true, Color4F(1.0, 1.0, 1.0, 1.0));
     #endif
@@ -566,7 +451,9 @@ void VideoPlayer::draw(Renderer* renderer, const Mat4& transform, uint32_t flags
 void VideoPlayer::setContentSize(const Size& contentSize)
 {
     Widget::setContentSize(contentSize);
-    reinterpret_cast<PrivateVideoDescriptor*>(_videoContext)->_originalViewSize = contentSize;
+    auto* state = static_cast<PrivateVideoDescriptor*>(_videoContext);
+    state->_originalViewSize = contentSize;
+    state->_scaleDirty = true;
 }
 
 void VideoPlayer::setFullScreenEnabled(bool enabled)
@@ -576,6 +463,7 @@ void VideoPlayer::setFullScreenEnabled(bool enabled)
         _fullScreenEnabled = enabled;
 
         auto pvd = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext);
+        pvd->_scaleDirty = true;
         Widget::setContentSize(enabled ? _director->getRenderView()->getFrameSize() : pvd->_originalViewSize);
     }
 }
@@ -608,7 +496,11 @@ void VideoPlayer::setPlayRate(float fRate)
 
 void VideoPlayer::play()
 {
-    if (!_videoURL.empty())
+    if (_videoURL.empty())
+    {
+        onPlayEvent(static_cast<int>(EventType::ERROR));
+        return;
+    }
     {
         auto vplayer = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext)->_vplayer;
         if (vplayer)
@@ -617,12 +509,14 @@ void VideoPlayer::play()
             {
             case MFPlayerState::Closed:
             case MFPlayerState::Ready:
+            {
                 static_cast<PrivateVideoDescriptor*>(_videoContext)->resetSamples();
                 vplayer->SetPlayOnOpen(TRUE);
                 const auto hr = vplayer->OpenURL(ntcvt::from_chars(_videoURL).c_str());
                 if (FAILED(hr)) onPlayEvent(static_cast<int>(EventType::ERROR));
                 else vplayer->SetRate(_playRate);
                 break;
+            }
             default:
                 vplayer->Play();
             }
@@ -632,6 +526,9 @@ void VideoPlayer::play()
 
 void VideoPlayer::pause()
 {
+    const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
+    if (state->_inLifecycle) return Widget::pause();
+    state->_resumeAfterBackground = false;
     if (!_videoURL.empty())
     {
         auto vplayer = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext)->_vplayer;
@@ -642,6 +539,7 @@ void VideoPlayer::pause()
 
 void VideoPlayer::resume()
 {
+    if (static_cast<PrivateVideoDescriptor*>(_videoContext)->_inLifecycle) return Widget::resume();
     if (!_videoURL.empty())
     {
         auto vplayer = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext)->_vplayer;
@@ -649,6 +547,7 @@ void VideoPlayer::resume()
         {
             switch (vplayer->GetState())
             {
+            case MFPlayerState::OpenPending:
             case MFPlayerState::Stopped:
             case MFPlayerState::Paused:
                 vplayer->Play();
@@ -659,12 +558,19 @@ void VideoPlayer::resume()
 
 void VideoPlayer::stop()
 {
-    if (!_videoURL.empty())
+    const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
+    state->_resumeAfterBackground = false;
+    if (_videoURL.empty() || !state->_vplayer) return;
+    if (state->_vplayer->GetState() == MFPlayerState::OpenPending)
     {
-        auto vplayer = reinterpret_cast<PrivateVideoDescriptor*>(_videoContext)->_vplayer;
-        if (vplayer)
-            vplayer->Stop();
+        // No playback to stop yet. Cancel the open and discard any work that
+        // raced with Close, otherwise a late topology-ready event can autoplay.
+        state->closePlayer(this);
+        state->_events->invalidate();
+        onPlayEvent(static_cast<int>(EventType::STOPPED));
+        return;
     }
+    state->_vplayer->Stop();
 }
 
 void VideoPlayer::seekTo(float sec)
@@ -702,8 +608,11 @@ void VideoPlayer::setVisible(bool visible)
 void VideoPlayer::onEnter()
 {
     cc::IntrusivePtr<VideoPlayer> keepAlive(this);
-    static_cast<PrivateVideoDescriptor*>(_videoContext)->_events->activate(this);
+    const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
+    state->_events->activate(this);
+    state->_inLifecycle = true;
     Widget::onEnter();
+    state->_inLifecycle = false;
 }
 
 void VideoPlayer::onExit()
@@ -711,9 +620,11 @@ void VideoPlayer::onExit()
     cc::IntrusivePtr<VideoPlayer> keepAlive(this);
     const auto state = static_cast<PrivateVideoDescriptor*>(_videoContext);
     state->_events->deactivate();
-    state->closePlayer();
+    state->closePlayer(this);
     _isPlaying = false;
+    state->_inLifecycle = true;
     Widget::onExit();
+    state->_inLifecycle = false;
 }
 
 void VideoPlayer::addEventListener(const VideoPlayer::ccVideoPlayerCallback& callback)
@@ -747,7 +658,8 @@ void VideoPlayer::copySpecialProperties(Widget* widget)
     if (model->_videoSource == Source::FILENAME) setFileName(model->_videoURL);
     else setURL(model->_videoURL);
     setPlayRate(model->_playRate);
-    addEventListener(static_cast<PrivateVideoDescriptor*>(model->_videoContext)->_events->getCallback());
+    static_cast<PrivateVideoDescriptor*>(_videoContext)->_events->setCallback(
+        static_cast<PrivateVideoDescriptor*>(model->_videoContext)->_events->getCallback());
 }
 
 #endif

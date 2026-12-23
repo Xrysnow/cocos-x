@@ -252,6 +252,11 @@ HRESULT MFMediaPlayer::Initialize()
         return MF_E_ALREADY_INITIALIZED;
     }
 
+    // Share the window thread's COM apartment, including a pre-existing MTA.
+    hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED | COINIT_DISABLE_OLE1DDE);
+    if (FAILED(hr) && hr != RPC_E_CHANGED_MODE) return hr;
+    m_ownsApartment = SUCCEEDED(hr);
+
     // Start up Media Foundation platform.
     CHECK_HR(hr = MFStartup(MF_VERSION));
     m_platformStarted = true;
@@ -497,6 +502,20 @@ HRESULT MFMediaPlayer::HandleEvent(IMFMediaEvent* pEvent)
             OnPlayEnded(pEvent);
             break;
         case MESessionStarted:
+            if (m_pauseAfterSeek)
+            {
+                // Seeking uses Start. Keep these internal transitions out of the
+                // public event stream and finish any newer request after Pause.
+                hr = m_pSession->Pause();
+                if (SUCCEEDED(hr))
+                {
+                    m_nominal.command = CmdPause;
+                    return hr;
+                }
+                m_pauseAfterSeek = false;
+                m_bPending = FALSE;
+                break;
+            }
             OnSessionStart(hrStatus);
             break;
 
@@ -505,6 +524,11 @@ HRESULT MFMediaPlayer::HandleEvent(IMFMediaEvent* pEvent)
             break;
 
         case MESessionPaused:
+            if (m_pauseAfterSeek)
+            {
+                m_pauseAfterSeek = false;
+                return OnSessionPause(hrStatus);
+            }
             OnSessionPause(hrStatus);
             break;
 
@@ -535,7 +559,7 @@ HRESULT MFMediaPlayer::HandleEvent(IMFMediaEvent* pEvent)
         }
 
         if (this->SessionEvent)
-            this->SessionEvent(meType);
+            this->SessionEvent(FAILED(hr) ? MEError : meType);
     }
     else
     {
@@ -572,6 +596,11 @@ HRESULT MFMediaPlayer::Shutdown()
         }
     }
     if (platformStarted) MFShutdown();
+    if (m_ownsApartment)
+    {
+        CoUninitialize();
+        m_ownsApartment = false;
+    }
     return hr;
 }
 
@@ -601,8 +630,11 @@ HRESULT MFMediaPlayer::OnTopologyReady(IMFMediaEvent* pEvent)
 {
     TRACE((L"MFMediaPlayer::OnTopologyReady\n"));
 
+    if (m_state != MFPlayerState::OpenPending)
+        return S_OK;
     if (m_bPlayOnOpen)
-        StartPlayback(nullptr);
+        return StartPlayback(nullptr);
+    m_state = MFPlayerState::Stopped;
 
     return S_OK;
 }
@@ -616,6 +648,11 @@ HRESULT MFMediaPlayer::Play()
 
     TRACE((L"MFMediaPlayer::Play\n"));
 
+    if (m_state == MFPlayerState::OpenPending)
+    {
+        m_bPlayOnOpen = TRUE;
+        return S_OK;
+    }
     if (m_state != MFPlayerState::Paused && m_state != MFPlayerState::Stopped)
         return MF_E_INVALIDREQUEST;
 
@@ -631,6 +668,7 @@ HRESULT MFMediaPlayer::Play()
     else
     {
         hr = StartPlayback(nullptr);
+        if (FAILED(hr)) return hr;
 
         m_nominal.command = CmdStart;
         m_bPending        = CMD_PENDING;
@@ -651,6 +689,11 @@ HRESULT MFMediaPlayer::Pause()
 
     // If another operation is pending, cache the request.
     // Otherwise, pause the media session.
+    if (m_state == MFPlayerState::OpenPending)
+    {
+        m_bPlayOnOpen = FALSE;
+        return S_OK;
+    }
     if (m_bPending)
     {
         m_request.command = CmdPause;
@@ -658,6 +701,7 @@ HRESULT MFMediaPlayer::Pause()
     else
     {
         hr = m_pSession->Pause();
+        if (FAILED(hr)) return hr;
 
         m_nominal.command = CmdPause;
         m_bPending        = CMD_PENDING;
@@ -686,18 +730,18 @@ HRESULT MFMediaPlayer::Stop()
     // Otherwise, stop the media session.
     if (m_bPending)
     {
+        // UpdatePendingCommands calls Stop again. Marking the session stopped
+        // here would make that call return before it reaches IMFMediaSession.
         m_request.command = CmdStop;
+        return S_OK;
     }
-    else
+    hr = m_pSession->Stop();
+    if (SUCCEEDED(hr))
     {
-        hr = m_pSession->Stop();
-
         m_nominal.command = CmdStop;
         m_bPending        = CMD_PENDING;
+        m_state           = MFPlayerState::Stopped;
     }
-
-    if (SUCCEEDED(hr))
-        m_state = MFPlayerState::Stopped;
 
     return hr;
 }
@@ -938,6 +982,7 @@ HRESULT MFMediaPlayer::SetPositionInternal(const MFTIME& hnsPosition)
         return MF_E_INVALIDREQUEST;
     }
 
+    const bool paused = m_state == MFPlayerState::Paused;
     HRESULT hr = StartPlayback(&hnsPosition);
     if (SUCCEEDED(hr))
     {
@@ -945,8 +990,8 @@ HRESULT MFMediaPlayer::SetPositionInternal(const MFTIME& hnsPosition)
         m_nominal.command  = CmdStart;
         m_nominal.hnsStart = hnsPosition;
         m_bPending         = CMD_PENDING_SEEK;
-
-        m_state = MFPlayerState::Started;
+        m_pauseAfterSeek = paused;
+        m_state = paused ? MFPlayerState::Paused : MFPlayerState::Started;
     }
     return hr;
 }
@@ -1310,6 +1355,14 @@ HRESULT MFMediaPlayer::CloseSession()
         m_pSession.Reset();
         m_state = MFPlayerState::Closed;
         m_bPending = FALSE;
+        m_pauseAfterSeek = false;
+        m_nominal = {CmdStop, 1.0f, FALSE, 0};
+        m_request = {CmdNone, 1.0f, FALSE, 0};
+        m_caps = 0;
+        m_bCanScrub = FALSE;
+        m_hnsDuration = 0;
+        m_uVideoWidth = m_uVideoHeight = 0;
+        m_VideoOutputFormat = GUID_NULL;
     }
     return hr;
 }
@@ -1522,6 +1575,11 @@ HRESULT MFMediaPlayer::CreateOutputNode(IMFStreamDescriptor* pSourceSD, IMFTopol
         // Create output type
         GUID SubType;
         CHECK_HR(hr = InputType->GetGUID(MF_MT_SUBTYPE, &SubType));
+
+        // Unlabelled SD video commonly uses BT.601, HD uses BT.709.
+        const auto matrix = MFGetAttributeUINT32(InputType.Get(), MF_MT_YUV_MATRIX, MFVideoTransferMatrix_Unknown);
+        m_useBT601 = matrix == MFVideoTransferMatrix_BT601 ||
+                     (matrix == MFVideoTransferMatrix_Unknown && m_uVideoHeight <= 576);
 
         m_bIsH264 = SubType == MFVideoFormat_H264 || SubType == MFVideoFormat_H264_ES;
 

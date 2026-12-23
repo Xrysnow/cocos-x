@@ -157,6 +157,7 @@ public:
     HRESULT Pause();
     HRESULT Stop();
 
+    bool UsesBT601() const { AutoLock lock(m_critsec); return m_useBT601; }
     BOOL IsH264() const { AutoLock lock(m_critsec); return m_bIsH264; }
 
 protected:
@@ -227,7 +228,9 @@ protected:
     HWND m_hwndEvent;      // App window to receive events.
     MFPlayerState m_state;  // Current state of the media session.
     HANDLE m_hCloseEvent;  // Event to wait on while closing
+    bool m_ownsApartment = false;
     bool m_platformStarted = false;
+    bool m_pauseAfterSeek = false;
     bool m_shutdown = false;
 
     UINT32 m_uVideoWidth  = 0;
@@ -237,5 +240,6 @@ protected:
     BOOL m_bPlayOnOpen = TRUE;
 
     BOOL m_bIsH264 = FALSE;
+    bool m_useBT601 = false;
     GUID m_VideoOutputFormat{};
 };
