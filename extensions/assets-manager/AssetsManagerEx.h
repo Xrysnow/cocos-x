@@ -243,6 +243,9 @@ private:
     //! Downloader
     std::shared_ptr<network::Downloader> _downloader;
 
+    // Completion is dispatched on the host thread only while this manager is alive.
+    std::shared_ptr<void> _decompressionLifetime = std::make_shared<char>();
+
     //! The reference to the local assets
     const hlookup::string_map<Manifest::Asset>* _assets = nullptr;
 

@@ -132,12 +132,13 @@ private:
     bool _published = false;
 };
 
-inline io::Status extractDownload(std::string_view archivePath, const fs::path& destination)
+inline io::Status extractDownload(std::string_view archivePath, const fs::path& destination,
+                                  const archive::ExtractOptions& options = {})
 {
     auto reader = archive::ZipReader::openFile(archivePath);
     if (!reader)
         return io::Status::failure(reader.error);
-    return archive::extractTree(*reader.value, utf8(destination));
+    return archive::extractTree(*reader.value, utf8(destination), options);
 }
 
 inline bool copyAsset(const fs::path& source, const fs::path& destination)

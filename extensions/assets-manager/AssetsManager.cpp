@@ -24,8 +24,7 @@
  ****************************************************************************/
 #include "AssetsManager.h"
 
-#include <thread>
-
+#include "base/AsyncTaskPool.h"
 #include "base/Director.h"
 #include "base/Scheduler.h"
 #include "base/UserDefault.h"
@@ -69,6 +68,9 @@ AssetsManager::AssetsManager(const char* packageUrl /* =nullptr */,
             return;
         }
         auto err = (DownloadTask::ERROR_OPEN_FILE_FAILED == errorCode) ? ErrorCode::CREATE_FILE : ErrorCode::NETWORK;
+        // Keep the downloader alive until it returns from its scheduled update.
+        retain();
+        autorelease();
         _delegate->onError(err);
     };
 
@@ -88,6 +90,8 @@ AssetsManager::AssetsManager(const char* packageUrl /* =nullptr */,
         int percent = task.progressInfo.totalBytesExpected
                           ? int(task.progressInfo.totalBytesReceived * 100 / task.progressInfo.totalBytesExpected)
                           : 0;
+        retain();
+        autorelease();
         _delegate->onProgress(percent);
         CCLOG("downloading... %d%%", percent);
     };
@@ -102,6 +106,8 @@ AssetsManager::AssetsManager(const char* packageUrl /* =nullptr */,
         {
             if (_delegate)
             {
+                retain();
+                autorelease();
                 _delegate->onError(ErrorCode::NO_NEW_VERSION);
             }
             CCLOG("there is not new version");
@@ -188,21 +194,45 @@ bool AssetsManager::checkUpdate()
     return true;
 }
 
+static bool extractPackage(const std::string& storage, const std::string& versionKey)
+{
+    if (storage.empty())
+        return false;
+    const auto store = asset_storage::fs::u8path(storage) / (".cocos-assets-" + versionKey);
+    asset_storage::StagedVersion version(store);
+    if (!version)
+        return false;
+    const auto path = storage + TEMP_PACKAGE_FILE_NAME;
+    const auto result = asset_storage::extractDownload(path, version.content());
+    if (!result)
+    {
+        CCLOG("AssetsManager: cannot extract %s (error %d, native %d)", path.c_str(),
+              static_cast<int>(result.error.code), result.error.nativeCode);
+        return false;
+    }
+    return version.publish();
+}
+
 void AssetsManager::downloadAndUncompress()
 {
-    std::thread([this, owner = cc::IntrusivePtr{this}]() mutable {
-        const bool installed = uncompress();
-        Director::getInstance()->getScheduler()->performFunctionInCocosThread(
-            [this, owner = std::move(owner), installed] {
+    // The pool joins active workers before the scheduler and Lua context are torn down.
+    // Move the sole task-owned reference back to the main thread without copying it there.
+    auto* scheduler = Director::getInstance()->getScheduler();
+    AsyncTaskPool::getInstance()->enqueue(AsyncTaskPool::TaskType::TASK_OTHER,
+        [this, scheduler, owner = cc::IntrusivePtr{this}, storage = _storagePath,
+         key = keyOfVersion(), downloadKey = keyOfDownloadedVersion()]() mutable {
+        const bool installed = extractPackage(storage, key);
+        scheduler->performFunctionInCocosThread(
+            [this, owner = std::move(owner), installed, storage, key, downloadKey] {
                 auto* defaults = UserDefault::getInstance();
                 if (installed)
-                    defaults->setStringForKey(keyOfVersion().c_str(), _version);
-                defaults->setStringForKey(keyOfDownloadedVersion().c_str(), "");
+                    defaults->setStringForKey(key.c_str(), _version);
+                defaults->setStringForKey(downloadKey.c_str(), "");
                 defaults->flush();
 
-                if (installed)
+                if (installed && storage == _storagePath && key == keyOfVersion())
                     setSearchPath();
-                const auto package = _storagePath + TEMP_PACKAGE_FILE_NAME;
+                const auto package = storage + TEMP_PACKAGE_FILE_NAME;
                 FileUtils::getInstance()->removeFile(package);
 
                 _isDownloading = false;
@@ -211,7 +241,7 @@ void AssetsManager::downloadAndUncompress()
                 else if (_delegate)
                     _delegate->onError(ErrorCode::UNCOMPRESS);
             });
-    }).detach();
+    });
 }
 
 void AssetsManager::update()
@@ -222,21 +252,7 @@ void AssetsManager::update()
 
 bool AssetsManager::uncompress()
 {
-    if (_storagePath.empty())
-        return false;
-    const auto store = asset_storage::fs::u8path(_storagePath) / (".cocos-assets-" + keyOfVersion());
-    asset_storage::StagedVersion version(store);
-    if (!version)
-        return false;
-    const auto path = _storagePath + TEMP_PACKAGE_FILE_NAME;
-    const auto result = asset_storage::extractDownload(path, version.content());
-    if (!result)
-    {
-        CCLOG("AssetsManager: cannot extract %s (error %d, native %d)", path.c_str(),
-              static_cast<int>(result.error.code), result.error.nativeCode);
-        return false;
-    }
-    return version.publish();
+    return extractPackage(_storagePath, keyOfVersion());
 }
 
 void AssetsManager::setSearchPath()

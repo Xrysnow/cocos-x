@@ -93,13 +93,22 @@ AssetsManagerEx::AssetsManagerEx(std::string_view manifestUrl, std::string_view 
 
     network::DownloaderHints hints = {static_cast<uint32_t>(_maxConcurrentTask), DEFAULT_CONNECTION_TIMEOUT, ".tmp"};
     _downloader                    = std::shared_ptr<network::Downloader>(new network::Downloader(hints));
-    _downloader->onTaskError = std::bind(&AssetsManagerEx::onError, this, std::placeholders::_1, std::placeholders::_2,
-                                         std::placeholders::_3, std::placeholders::_4);
+    // A Lua verification or event callback can release the caller's last reference.
+    // Do not tear down the downloader in the middle of its scheduled update.
+    _downloader->onTaskError = [this](const network::DownloadTask& task, int code, int internal, std::string_view msg) {
+        retain();
+        autorelease();
+        onError(task, code, internal, msg);
+    };
     _downloader->onTaskProgress = [this](const network::DownloadTask& task) {
+        retain();
+        autorelease();
         this->onProgress(task.progressInfo.totalBytesExpected, task.progressInfo.totalBytesReceived, task.requestURL,
                          task.identifier);
     };
     _downloader->onFileTaskSuccess = [this](const network::DownloadTask& task) {
+        retain();
+        autorelease();
         this->onSuccess(task.requestURL, task.storagePath, task.identifier);
     };
     setStoragePath(storagePath);
@@ -111,6 +120,7 @@ AssetsManagerEx::AssetsManagerEx(std::string_view manifestUrl, std::string_view 
 
 AssetsManagerEx::~AssetsManagerEx()
 {
+    _decompressionLifetime.reset();
     _downloader->onTaskError       = (nullptr);
     _downloader->onFileTaskSuccess = (nullptr);
     _downloader->onTaskProgress    = (nullptr);
@@ -331,43 +341,52 @@ bool AssetsManagerEx::decompress(std::string_view zip)
 
 void AssetsManagerEx::decompressDownloadedZip(std::string_view customId, std::string_view storagePath)
 {
-    struct AsyncData
-    {
-        std::string customId;
-        std::string zipFile;
-        bool succeed;
+    namespace fs = asset_storage::fs;
+    // A replacement manager may immediately reuse the download path. The worker
+    // owns a private archive and output tree, both discarded on cancellation.
+    const auto relative = downloadAssetPath(storagePath, _tempStoragePath);
+    auto stage = std::make_shared<asset_storage::StagedVersion>(fs::u8path(_storagePath) / VersionStoreName);
+    const auto fail = [this, id = std::string(customId), zip = std::string(storagePath)] {
+        const auto message = "Unable to decompress file " + zip;
+        dispatchUpdateEvent(EventAssetsManagerEx::EventCode::ERROR_DECOMPRESS, "", message);
+        fileError(id, message);
     };
+    if (relative.empty() || !*stage)
+        return fail();
 
-    AsyncData* asyncData = new AsyncData;
-    asyncData->customId  = customId;
-    asyncData->zipFile   = storagePath;
-    asyncData->succeed   = false;
+    const auto archive = stage->content().parent_path() / "download.zip";
+    std::error_code ec;
+    fs::rename(fs::u8path(storagePath), archive, ec);
+    if (ec)
+        return fail();
 
-    std::function<void(void*)> decompressFinished = [this](void* param) {
-        auto dataInner = reinterpret_cast<AsyncData*>(param);
-        if (dataInner->succeed)
-        {
-            fileSuccess(dataInner->customId, dataInner->zipFile);
-        }
-        else
-        {
-            std::string errorMsg = "Unable to decompress file " + dataInner->zipFile;
-            // Ensure zip file deletion (if decompress failure cause task thread exit anormally)
-            _fileUtils->removeFile(dataInner->zipFile);
-            dispatchUpdateEvent(EventAssetsManagerEx::EventCode::ERROR_DECOMPRESS, "", errorMsg);
-            fileError(dataInner->customId, errorMsg);
-        }
-        delete dataInner;
-    };
-    AsyncTaskPool::getInstance()->enqueue(AsyncTaskPool::TaskType::TASK_OTHER, std::move(decompressFinished),
-                                          (void*)asyncData, [this, asyncData]() {
-                                              // Decompress all compressed files
-                                              if (decompress(asyncData->zipFile))
-                                              {
-                                                  asyncData->succeed = true;
-                                              }
-                                              _fileUtils->removeFile(asyncData->zipFile);
-                                          });
+    const auto destination = fs::u8path(_tempStoragePath) / ExtractedDirectory / relative;
+    const std::weak_ptr<void> alive = _decompressionLifetime;
+    auto success = std::make_shared<bool>(false);
+    AsyncTaskPool::getInstance()->enqueue(AsyncTaskPool::TaskType::TASK_OTHER,
+        [this, alive, stage, success, destination, fail, id = std::string(customId),
+         zip = std::string(storagePath)](void*) {
+            if (alive.expired())
+                return;
+            cc::IntrusivePtr owner{this};
+            if (!*success)
+                return fail();
+            std::error_code error;
+            fs::create_directories(destination.parent_path(), error);
+            if (!error)
+                fs::remove_all(destination, error);
+            if (!error)
+                fs::rename(stage->content(), destination, error);
+            if (error)
+                return fail();
+            fileSuccess(id, zip);
+        }, nullptr, [alive, stage, success, archive] {
+            archive::ExtractOptions options;
+            options.cancelled = [alive] { return alive.expired(); };
+            if (!options.cancelled())
+                *success = static_cast<bool>(
+                    asset_storage::extractDownload(asset_storage::utf8(archive), stage->content(), options));
+        });
 }
 
 void AssetsManagerEx::dispatchUpdateEvent(EventAssetsManagerEx::EventCode code,
@@ -557,6 +576,13 @@ void AssetsManagerEx::startUpdate()
     // Temporary manifest exists, resuming previous download
     if (_tempManifest && _tempManifest->isLoaded() && _tempManifest->versionEquals(_remoteManifest))
     {
+        // Older checkpoints could be written before the first batch was marked.
+        // Unchanged assets stay unmarked, but a missing update must be retried.
+        for (const auto& [id, diff] : _localManifest->genDiff(_tempManifest))
+        {
+            if (diff.type != Manifest::DiffType::DELETED && diff.asset.downloadState == Manifest::DownloadState::UNMARKED)
+                _tempManifest->setAssetDownloadState(id, Manifest::DownloadState::UNSTARTED);
+        }
         _tempManifest->saveToFile(_tempManifestPath);
         _tempManifest->genResumeAssetsList(&_downloadUnits);
         _totalWaitToDownload = _totalToDownload = (int)_downloadUnits.size();
@@ -575,9 +601,8 @@ void AssetsManagerEx::startUpdate()
             // Remove all temp files
             _fileUtils->removeDirectory(_tempStoragePath);
             CC_SAFE_RELEASE(_tempManifest);
-            // Recreate temp storage path and save remote manifest
+            // Recreate temp storage path
             _fileUtils->createDirectory(_tempStoragePath);
-            _remoteManifest->saveToFile(_tempManifestPath);
         }
 
         // Temporary manifest will be used to register the download states of each asset,
@@ -594,8 +619,6 @@ void AssetsManagerEx::startUpdate()
         {
             // Generate download units for all assets that need to be updated or added
             std::string_view packageUrl = _remoteManifest->getPackageUrl();
-            // Save current download manifest information for resuming
-            _tempManifest->saveToFile(_tempManifestPath);
             // Preprocessing local files in previous version and creating download folders
             for (auto it = diff_map.begin(); it != diff_map.end(); ++it)
             {
@@ -613,6 +636,8 @@ void AssetsManagerEx::startUpdate()
                     _tempManifest->setAssetDownloadState(it->first, Manifest::DownloadState::UNSTARTED);
                 }
             }
+            // Persist the complete pending set before starting the first download.
+            _tempManifest->saveToFile(_tempManifestPath);
             _totalWaitToDownload = _totalToDownload = (int)_downloadUnits.size();
             if (!batchDownload())
                 return;
@@ -626,6 +651,8 @@ void AssetsManagerEx::startUpdate()
 void AssetsManagerEx::updateSucceed()
 {
     namespace fs = asset_storage::fs;
+    // Publish the completed manifest, not the last partial download checkpoint.
+    _tempManifest->saveToFile(_tempManifestPath);
     const auto downloads = fs::u8path(_tempStoragePath);
     asset_storage::StagedVersion version(_storagePath.empty() ? fs::path{} : fs::u8path(_storagePath) / VersionStoreName);
     const auto assemble = [&] {
