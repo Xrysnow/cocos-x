@@ -119,6 +119,7 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     ccstd::vector<const char *> requestedLayers{};
     ccstd::vector<const char *> requestedExtensions{
         VK_KHR_SWAPCHAIN_EXTENSION_NAME,
+        VK_IMG_FORMAT_PVRTC_EXTENSION_NAME,
     };
     requestedExtensions.push_back(VK_KHR_FRAGMENT_SHADING_RATE_EXTENSION_NAME);
 #if CC_DEBUG
@@ -1084,12 +1085,14 @@ void CCVKDevice::initDeviceFeature() {
 }
 
 void CCVKDevice::initFormatFeature() {
+    const bool supportsPVRTC = checkExtension(VK_IMG_FORMAT_PVRTC_EXTENSION_NAME);
     const auto formatLen = static_cast<size_t>(Format::COUNT);
     VkFormatProperties properties = {};
     VkFormat format = {};
     VkFormatFeatureFlags formatFeature = {};
     for (uint32_t i = toNumber(Format::R8); i < formatLen; ++i) {
         if (static_cast<Format>(i) == Format::ETC_RGB8) continue;
+        if (!supportsPVRTC && i >= toNumber(Format::PVRTC_RGB2) && i <= toNumber(Format::PVRTC2_4BPP)) continue;
         format = mapVkFormat(static_cast<Format>(i), _gpuDevice.get());
         vkGetPhysicalDeviceFormatProperties(_gpuContext->physicalDevice, format, &properties);
 
