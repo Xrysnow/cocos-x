@@ -29,6 +29,7 @@ THE SOFTWARE.
 #include "2d/ActionCamera.h"
 #include "2d/Node.h"
 #include "platform/StdC.h"
+#include <cmath>
 
 NS_CC_BEGIN
 //
@@ -187,10 +188,9 @@ void OrbitCamera::startWithTarget(Node* target)
 {
     ActionCamera::startWithTarget(target);
 
-    float r, zenith, azimuth;
-    this->sphericalRadius(&r, &zenith, &azimuth);
+    const auto [radius, zenith, azimuth] = getSphericalCoordinates();
     if (std::isnan(_radius))
-        _radius = r;
+        _radius = radius == 0.0f ? 1.0f : radius / FLT_EPSILON;
     if (std::isnan(_angleZ))
         _angleZ = (float)CC_RADIANS_TO_DEGREES(zenith);
     if (std::isnan(_angleX))
@@ -213,29 +213,17 @@ void OrbitCamera::update(float dt)
     setEye(i, j, k);
 }
 
-void OrbitCamera::sphericalRadius(float* newRadius, float* zenith, float* azimuth)
+SphericalCoordinates OrbitCamera::getSphericalCoordinates() const
 {
-    float r;  // radius
-    float s;
-
-    float x = _eye.x - _center.x;
-    float y = _eye.y - _center.y;
-    float z = _eye.z - _center.z;
-
-    r = sqrtf(powf(x, 2) + powf(y, 2) + powf(z, 2));
-    s = sqrtf(powf(x, 2) + powf(y, 2));
-    if (s == 0.0f)
-        s = FLT_EPSILON;
-    if (r == 0.0f)
-        r = FLT_EPSILON;
-
-    *zenith = acosf(z / r);
-    if (x < 0)
-        *azimuth = (float)M_PI - asinf(y / s);
-    else
-        *azimuth = asinf(y / s);
-
-    *newRadius = r / FLT_EPSILON;
+    const Vec3 offset = _eye - _center;
+    const float xy = std::hypot(offset.x, offset.y);
+    const float radius = std::hypot(xy, offset.z);
+    const float zenith = radius == 0.0f ? static_cast<float>(M_PI / 2) : std::atan2(xy, offset.z);
+    float azimuth = xy == 0.0f ? 0.0f : std::atan2(offset.y, offset.x);
+    // Preserve the orbit action's [-pi/2, 3pi/2] convention.
+    if (azimuth < -static_cast<float>(M_PI / 2))
+        azimuth += static_cast<float>(2 * M_PI);
+    return {radius, zenith, azimuth};
 }
 
 NS_CC_END

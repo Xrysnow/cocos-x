@@ -737,7 +737,7 @@ bool Widget::onTouchBegan(Touch* touch, Event* /*unusedEvent*/)
     {
         _touchBeganPosition = touch->getLocation();
         auto camera         = Camera::getVisitingCamera();
-        if (hitTest(_touchBeganPosition, camera, nullptr))
+        if (hitTest(_touchBeganPosition, camera))
         {
             if (isClippingParentContainsPoint(_touchBeganPosition))
             {
@@ -784,7 +784,7 @@ void Widget::onTouchMoved(Touch* touch, Event* /*unusedEvent*/)
     auto keepAlive = cc::IntrusivePtr{this};
     _touchMovePosition = touch->getLocation();
 
-    setHighlighted(hitTest(_touchMovePosition, _hittedByCamera, nullptr));
+    setHighlighted(hitTest(_touchMovePosition, _hittedByCamera));
 
     /*
      * Propagate touch events to its parents
@@ -902,11 +902,16 @@ void Widget::addClickEventListener(const ccWidgetClickCallback& callback)
     this->_clickEventListener = callback;
 }
 
-bool Widget::hitTest(const Vec2& pt, const Camera* camera, Vec3* p) const
+bool Widget::hitTest(const Vec2& pt, const Camera* camera) const
+{
+    return hitTestDetailed(pt, camera).hit;
+}
+
+HitTestResult Widget::hitTestDetailed(const Vec2& pt, const Camera* camera) const
 {
     Rect rect;
     rect.size = getContentSize();
-    return isScreenPointInRect(pt, camera, getWorldToNodeTransform(), rect, p);
+    return hitTestScreenRect(pt, camera, getWorldToNodeTransform(), rect);
 }
 
 bool Widget::isClippingParentContainsPoint(const Vec2& pt)
@@ -939,7 +944,7 @@ bool Widget::isClippingParentContainsPoint(const Vec2& pt)
         bool bRet   = false;
         auto camera = Camera::getVisitingCamera();
         // Camera isn't null means in touch begin process, otherwise use _hittedByCamera instead.
-        if (clippingParent->hitTest(pt, (camera ? camera : _hittedByCamera), nullptr))
+        if (clippingParent->hitTest(pt, (camera ? camera : _hittedByCamera)))
         {
             bRet = true;
         }

@@ -631,7 +631,7 @@ Sprite* FastTMXLayer::getTileAt(const Vec2& tileCoordinate)
     CCASSERT(_tiles, "TMXLayer: the tiles map has been released");
 
     cc::IntrusivePtr<Sprite> tile;
-    int gid      = this->getTileGIDAt(tileCoordinate);
+    const auto [gid, flags] = getTileInfoAt(tileCoordinate);
 
     // if GID == 0, then no tile is present
     if (gid)
@@ -657,7 +657,7 @@ Sprite* FastTMXLayer::getTileAt(const Vec2& tileCoordinate)
             tile->setOpacity(this->getOpacity());
             tile->setTag(index);
             this->addChild(tile, index);
-            _spriteContainer.insert(std::pair<int, std::pair<Sprite*, int>>(index, std::pair<Sprite*, int>(tile, gid)));
+            _spriteContainer.emplace(index, std::make_pair(tile.get(), gid | flags));
 
             // tile is converted to sprite.
             setFlaggedTileGIDByIndex(index, 0);
@@ -666,32 +666,25 @@ Sprite* FastTMXLayer::getTileAt(const Vec2& tileCoordinate)
     return tile.get(); // The layer owns each returned sprite.
 }
 
-int FastTMXLayer::getTileGIDAt(const Vec2& tileCoordinate, TMXTileFlags* flags /* = nullptr*/)
+uint32_t FastTMXLayer::getTileGIDAt(const Vec2& tileCoordinate) const
 {
-    CCASSERT(tileCoordinate.x < _layerSize.width && tileCoordinate.y < _layerSize.height && tileCoordinate.x >= 0 &&
-                 tileCoordinate.y >= 0,
-             "TMXLayer: invalid position");
-    CCASSERT(_tiles, "TMXLayer: the tiles map has been released");
+    return getTileInfoAt(tileCoordinate).gid;
+}
 
-    int idx = static_cast<int>(((int)tileCoordinate.x + (int)tileCoordinate.y * _layerSize.width));
+TileInfo FastTMXLayer::getTileInfoAt(const Vec2& tileCoordinate) const
+{
+    if (!_tiles || !(tileCoordinate.x >= 0 && tileCoordinate.y >= 0 &&
+                     tileCoordinate.x < _layerSize.width && tileCoordinate.y < _layerSize.height))
+        return {};
 
-    // Bits on the far end of the 32-bit global tile ID are used for tile flags
-    int tile = _tiles[idx];
-    auto it  = _spriteContainer.find(idx);
-
-    // converted to sprite.
-    if (tile == 0 && it != _spriteContainer.end())
+    const int idx = static_cast<int>(tileCoordinate.x) + static_cast<int>(tileCoordinate.y) * static_cast<int>(_layerSize.width);
+    uint32_t tile = _tiles[idx];
+    if (tile == 0)
     {
-        tile = it->second.second;
+        if (const auto it = _spriteContainer.find(idx); it != _spriteContainer.end())
+            tile = it->second.second;
     }
-
-    // issue1264, flipped tiles can be changed dynamically
-    if (flags)
-    {
-        *flags = (TMXTileFlags)(tile & kTMXFlipedAll);
-    }
-
-    return (tile & kTMXFlippedMask);
+    return {tile & kTMXFlippedMask, static_cast<TMXTileFlags>(tile & kTMXFlipedAll)};
 }
 
 Vec2 FastTMXLayer::getPositionAt(const Vec2& pos)
@@ -840,10 +833,9 @@ void FastTMXLayer::setTileGID(int gid, const Vec2& tileCoordinate, TMXTileFlags 
     CCASSERT(_tiles, "TMXLayer: the tiles map has been released");
     CCASSERT(gid == 0 || gid >= _tileSet->_firstGid, "TMXLayer: invalid gid");
 
-    TMXTileFlags currentFlags;
-    int currentGID = getTileGIDAt(tileCoordinate, &currentFlags);
+    const auto [currentGID, currentFlags] = getTileInfoAt(tileCoordinate);
 
-    if (currentGID == gid && currentFlags == flags)
+    if (currentGID == static_cast<uint32_t>(gid) && currentFlags == flags)
         return;
 
     uint32_t gidAndFlags = gid | flags;

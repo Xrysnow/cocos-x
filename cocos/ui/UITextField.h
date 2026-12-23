@@ -289,7 +289,7 @@ public:
      */
     void setTouchAreaEnabled(bool enable);
 
-    virtual bool hitTest(const Vec2& pt, const Camera* camera, Vec3* p) const override;
+    HitTestResult hitTestDetailed(const Vec2& pt, const Camera* camera) const override;
 
     /**
      * @brief Set placeholder of TextField.

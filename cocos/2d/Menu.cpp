@@ -523,7 +523,7 @@ MenuItem* Menu::getItemForTouch(Touch* touch, const Camera* camera)
         }
         Rect rect;
         rect.size = child->getContentSize();
-        if (isScreenPointInRect(touchLocation, camera, child->getWorldToNodeTransform(), rect, nullptr))
+        if (isScreenPointInRect(touchLocation, camera, child->getWorldToNodeTransform(), rect))
         {
             return child;
         }

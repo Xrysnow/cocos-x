@@ -307,62 +307,44 @@ Vec2 Camera::projectToBottomLeft(const Vec3& src) const
     return screenPos;
 }
 
+static Vec3 unprojectPoint(const Mat4& viewProjection, const Size& viewport, const Vec3& src, bool bottomLeft)
+{
+    const bool vulkan = backend::DeviceGFX::getAPI() == backend::DeviceGFX::API::VULKAN;
+    const float y = bottomLeft == vulkan ? viewport.height - src.y : src.y;
+    Vec4 screen(src.x / viewport.width, y / viewport.height, src.z, 1.0f);
+    screen.x = screen.x * 2.0f - 1.0f;
+    screen.y = screen.y * 2.0f - 1.0f;
+    screen.z = screen.z * 2.0f - 1.0f;
+
+    viewProjection.getInversed().transformVector(screen, &screen);
+    if (screen.w != 0.0f)
+    {
+        screen.x /= screen.w;
+        screen.y /= screen.w;
+        screen.z /= screen.w;
+    }
+
+    return {screen.x, screen.y, screen.z};
+}
+
 Vec3 Camera::unproject(const Vec3& src) const
 {
-    Vec3 dst;
-    unproject(_director->getWinSize(), &src, &dst);
-    return dst;
+    return unproject(_director->getWinSize(), src);
 }
 
 Vec3 Camera::unprojectFromBottomLeft(const Vec3& src) const
 {
-    Vec3 dst;
-    unprojectFromBottomLeft(_director->getWinSize(), &src, &dst);
-    return dst;
+    return unprojectFromBottomLeft(_director->getWinSize(), src);
 }
 
-void Camera::unproject(const Vec2& viewport, const Vec3* src, Vec3* dst) const
+Vec3 Camera::unproject(const Size& viewport, const Vec3& src) const
 {
-    CCASSERT(src && dst, "vec3 can not be null");
-
-    Vec4 screen(src->x / viewport.width, ((viewport.height - src->y)) / viewport.height, src->z, 1.0f);
-    if (backend::DeviceGFX::getAPI() == backend::DeviceGFX::API::VULKAN)
-        screen.y = src->y / viewport.height;
-    screen.x = screen.x * 2.0f - 1.0f;
-    screen.y = screen.y * 2.0f - 1.0f;
-    screen.z = screen.z * 2.0f - 1.0f;
-
-    getViewProjectionMatrix().getInversed().transformVector(screen, &screen);
-    if (screen.w != 0.0f)
-    {
-        screen.x /= screen.w;
-        screen.y /= screen.w;
-        screen.z /= screen.w;
-    }
-
-    dst->set(screen.x, screen.y, screen.z);
+    return unprojectPoint(getViewProjectionMatrix(), viewport, src, false);
 }
 
-void Camera::unprojectFromBottomLeft(const Vec2& viewport, const Vec3* src, Vec3* dst) const
+Vec3 Camera::unprojectFromBottomLeft(const Size& viewport, const Vec3& src) const
 {
-    CCASSERT(src && dst, "vec3 can not be null");
-
-    Vec4 screen(src->x / viewport.width, src->y / viewport.height, src->z, 1.0f);
-    if (backend::DeviceGFX::getAPI() == backend::DeviceGFX::API::VULKAN)
-        screen.y = (viewport.height - src->y) / viewport.height;
-    screen.x = screen.x * 2.0f - 1.0f;
-    screen.y = screen.y * 2.0f - 1.0f;
-    screen.z = screen.z * 2.0f - 1.0f;
-
-    getViewProjectionMatrix().getInversed().transformVector(screen, &screen);
-    if (screen.w != 0.0f)
-    {
-        screen.x /= screen.w;
-        screen.y /= screen.w;
-        screen.z /= screen.w;
-    }
-
-    dst->set(screen.x, screen.y, screen.z);
+    return unprojectPoint(getViewProjectionMatrix(), viewport, src, true);
 }
 
 bool Camera::isVisibleInFrustum(const AABB* aabb) const

@@ -170,31 +170,11 @@ public:
      * @return The 3D world-space position.
      */
     Vec3 unprojectFromBottomLeft(const Vec3& src) const;
-    Vec3 unprojectGL(const Vec3& src) const { return unprojectFromBottomLeft(src); }
 
-    /**
-     * Convert the specified point of screen-space coordinate into the 3D world-space coordinate.
-     *
-     * Origin point at left top corner in screen-space.
-     * @param size The window size to use.
-     * @param src  The screen-space position.
-     * @param dst  The 3D world-space position.
-     */
-    void unproject(const Vec2& size, const Vec3* src, Vec3* dst) const;
-
-    /**
-     * Convert the specified point of bottom-left screen-space coordinate into the 3D world-space coordinate.
-     *
-     * Origin point at left bottom corner in bottom-left screen-space.
-     * @param size The window size to use.
-     * @param src  The bottom-left screen-space position.
-     * @param dst  The 3D world-space position.
-     */
-    void unprojectFromBottomLeft(const Vec2& size, const Vec3* src, Vec3* dst) const;
-    void unprojectGL(const Vec2& size, const Vec3* src, Vec3* dst) const
-    {
-        unprojectFromBottomLeft(size, src, dst);
-    }
+    /** Unproject a top-left screen point using an explicit viewport. */
+    Vec3 unproject(const Size& viewport, const Vec3& src) const;
+    /** Unproject a bottom-left screen point using an explicit viewport. */
+    Vec3 unprojectFromBottomLeft(const Size& viewport, const Vec3& src) const;
 
     /**
      * Is this aabb visible in frustum

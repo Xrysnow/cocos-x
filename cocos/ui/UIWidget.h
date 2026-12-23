@@ -433,10 +433,10 @@ public:
      *
      * @param pt        The point in `Vec2`.
      * @param camera    The camera look at widget, used to convert GL screen point to near/far plane.
-     * @param p         Point to a Vec3 for store the intersect point, if don't need them set to nullptr.
      * @return true if the point is in widget's content space, false otherwise.
      */
-    virtual bool hitTest(const Vec2& pt, const Camera* camera, Vec3* p) const;
+    bool hitTest(const Vec2& pt, const Camera* camera) const;
+    virtual HitTestResult hitTestDetailed(const Vec2& pt, const Camera* camera) const;
 
     /**
      * A callback which will be called when touch began event is issued.

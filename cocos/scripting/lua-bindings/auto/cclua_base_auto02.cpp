@@ -844,6 +844,12 @@ int luaReg_Core_ccActionCamera(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
+int lua_cc_OrbitCamera_getSphericalCoordinates(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.OrbitCamera", "cc.OrbitCamera:getSphericalCoordinates");
+	LUA_TRY_INVOKE_R(0, &cc::OrbitCamera::getSphericalCoordinates);
+	LUA_INVOKE_FOOTER("0");
+}
 int lua_cc_OrbitCamera_initWithDuration(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.OrbitCamera", "cc.OrbitCamera:initWithDuration");
@@ -862,6 +868,7 @@ int luaReg_Core_ccOrbitCamera(lua_State* lua_S)
 	LUA_CLS_DEF_BASE(cc::OrbitCamera, "OrbitCamera", "cc.OrbitCamera",
 		cc::OrbitCamera, "cc.ActionCamera",
 		nullptr, nullptr);
+	LUA_METHOD("getSphericalCoordinates", lua_cc_OrbitCamera_getSphericalCoordinates);
 	LUA_METHOD("initWithDuration", lua_cc_OrbitCamera_initWithDuration);
 	LUA_METHOD("create", lua_cc_OrbitCamera_create);
 	LUA_CLS_END();

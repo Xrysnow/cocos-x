@@ -342,17 +342,17 @@ void TextField::setTouchAreaEnabled(bool enable)
     _useTouchArea = enable;
 }
 
-bool TextField::hitTest(const Vec2& pt, const Camera* camera, Vec3* /*p*/) const
+HitTestResult TextField::hitTestDetailed(const Vec2& pt, const Camera* camera) const
 {
     if (false == _useTouchArea)
     {
-        return Widget::hitTest(pt, camera, nullptr);
+        return Widget::hitTestDetailed(pt, camera);
     }
 
     auto size = getContentSize();
     auto anch = getAnchorPoint();
     Rect rect((size.width - _touchWidth) * anch.x, (size.height - _touchHeight) * anch.y, _touchWidth, _touchHeight);
-    return isScreenPointInRect(pt, camera, getWorldToNodeTransform(), rect, nullptr);
+    return hitTestScreenRect(pt, camera, getWorldToNodeTransform(), rect);
 }
 
 Vec2 TextField::getTouchSize() const

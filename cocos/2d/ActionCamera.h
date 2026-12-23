@@ -111,6 +111,14 @@ protected:
     Vec3 _up;
 };
 
+/** Eye position relative to the center, with angles in radians. */
+struct SphericalCoordinates
+{
+    float radius;
+    float zenith;
+    float azimuth;
+};
+
 /** @class OrbitCamera
  *
  * @brief OrbitCamera action.
@@ -133,13 +141,8 @@ public:
      */
     static cc::IntrusivePtr<OrbitCamera> create(float t, float radius, float deltaRadius, float angleZ, float deltaAngleZ, float angleX, float deltaAngleX);
 
-    /** Positions the camera according to spherical coordinates.
-     *
-     * @param r The spherical radius.
-     * @param zenith The spherical zenith.
-     * @param azimuth The spherical azimuth.
-     */
-    void sphericalRadius(float* r, float* zenith, float* azimuth);
+    /** Returns the geometric radius and angles in radians. */
+    SphericalCoordinates getSphericalCoordinates() const;
 
     // Overrides
     cc::IntrusivePtr<Action> clone() const override;

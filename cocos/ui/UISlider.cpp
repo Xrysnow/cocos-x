@@ -490,7 +490,7 @@ void Slider::updateVisualSlider()
     }
 }
 
-bool Slider::hitTest(const cc::Vec2& pt, const Camera* camera, Vec3* /*p*/) const
+HitTestResult Slider::hitTestDetailed(const Vec2& pt, const Camera* camera) const
 {
     Rect rect;
     rect.size = _slidBallNormalRenderer->getContentSize();
@@ -499,8 +499,9 @@ bool Slider::hitTest(const cc::Vec2& pt, const Camera* camera, Vec3* /*p*/) cons
     Rect sliderBarRect;
     sliderBarRect.size = this->_barRenderer->getContentSize();
     auto barW2l        = this->_barRenderer->getWorldToNodeTransform();
-    return isScreenPointInRect(pt, camera, w2l, rect, nullptr) ||
-           isScreenPointInRect(pt, camera, barW2l, sliderBarRect, nullptr);
+    const bool hit = isScreenPointInRect(pt, camera, w2l, rect) ||
+                     isScreenPointInRect(pt, camera, barW2l, sliderBarRect);
+    return {hit, Widget::hitTestDetailed(pt, camera).localPoint};
 }
 
 bool Slider::onTouchBegan(Touch* touch, Event* unusedEvent)
@@ -537,9 +538,8 @@ void Slider::onTouchCancelled(Touch* touch, Event* unusedEvent)
 
 float Slider::getPercentWithBallPos(const Vec2& pt) const
 {
-    Vec3 p;
-    Widget::hitTest(pt, _hittedByCamera, &p);
-    return ((p.x / _barLength) * static_cast<float>(_maxPercent));
+    const auto p = Widget::hitTestDetailed(pt, _hittedByCamera).localPoint;
+    return p && _barLength > 0 ? p->x / _barLength * static_cast<float>(_maxPercent) : 0.0f;
 }
 
 void Slider::addEventListener(const ccSliderCallback& callback)

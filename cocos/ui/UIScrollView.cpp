@@ -934,11 +934,14 @@ void ScrollView::jumpToPercentBothDirection(const Vec2& percent)
 
 bool ScrollView::calculateCurrAndPrevTouchPoints(Touch* touch, Vec3* currPt, Vec3* prevPt)
 {
-    if (nullptr == _hittedByCamera || false == hitTest(touch->getLocation(), _hittedByCamera, currPt) ||
-        false == hitTest(touch->getPreviousLocation(), _hittedByCamera, prevPt))
-    {
+    const auto current = hitTestDetailed(touch->getLocation(), _hittedByCamera);
+    if (!current.hit || !current.localPoint)
         return false;
-    }
+    const auto previous = hitTestDetailed(touch->getPreviousLocation(), _hittedByCamera);
+    if (!previous.hit || !previous.localPoint)
+        return false;
+    *currPt = *current.localPoint;
+    *prevPt = *previous.localPoint;
     return true;
 }
 

@@ -284,6 +284,18 @@ int lua_cc_ui_Widget_getVirtualRendererSize(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(0, &cc::ui::Widget::getVirtualRendererSize);
 	LUA_INVOKE_FOOTER("0");
 }
+int lua_cc_ui_Widget_hitTest(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("ccui.Widget", "ccui.Widget:hitTest");
+	LUA_TRY_INVOKE_R(2, &cc::ui::Widget::hitTest);
+	LUA_INVOKE_FOOTER("2");
+}
+int lua_cc_ui_Widget_hitTestDetailed(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("ccui.Widget", "ccui.Widget:hitTestDetailed");
+	LUA_TRY_INVOKE_R(2, &cc::ui::Widget::hitTestDetailed);
+	LUA_INVOKE_FOOTER("2");
+}
 int lua_cc_ui_Widget_ignoreContentAdaptWithSize(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("ccui.Widget", "ccui.Widget:ignoreContentAdaptWithSize");
@@ -565,6 +577,8 @@ int luaReg_UI_ccuiWidget(lua_State* lua_S)
 	LUA_METHOD("getTouchMovePosition", lua_cc_ui_Widget_getTouchMovePosition);
 	LUA_METHOD("getVirtualRenderer", lua_cc_ui_Widget_getVirtualRenderer);
 	LUA_METHOD("getVirtualRendererSize", lua_cc_ui_Widget_getVirtualRendererSize);
+	LUA_METHOD("hitTest", lua_cc_ui_Widget_hitTest);
+	LUA_METHOD("hitTestDetailed", lua_cc_ui_Widget_hitTestDetailed);
 	LUA_METHOD("ignoreContentAdaptWithSize", lua_cc_ui_Widget_ignoreContentAdaptWithSize);
 	LUA_METHOD("interceptTouchEvent", lua_cc_ui_Widget_interceptTouchEvent);
 	LUA_METHOD("isBright", lua_cc_ui_Widget_isBright);

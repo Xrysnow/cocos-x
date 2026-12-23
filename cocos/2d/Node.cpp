@@ -2232,11 +2232,11 @@ void Node::disableCascadeColor()
     }
 }
 
-bool isScreenPointInRect(const Vec2& pt, const Camera* camera, const Mat4& w2l, const Rect& rect, Vec3* p)
+HitTestResult hitTestScreenRect(const Vec2& pt, const Camera* camera, const Mat4& w2l, const Rect& rect)
 {
     if (nullptr == camera || rect.size.width <= 0 || rect.size.height <= 0)
     {
-        return false;
+        return {};
     }
 
     // first, convert pt to near/far plane, get Pn and Pf
@@ -2269,15 +2269,11 @@ bool isScreenPointInRect(const Vec2& pt, const Camera* camera, const Mat4& w2l, 
     auto BxCdotE = BxC.dot(E);
     if (BxCdotE == 0)
     {
-        return false;
+        return {};
     }
     auto t = (BxC.dot(A) - BxC.dot(Pn)) / BxCdotE;
     Vec3 P = Pn + t * E;
-    if (p)
-    {
-        *p = P;
-    }
-    return rect.containsPoint(Vec2(P.x, P.y));
+    return {rect.containsPoint(Vec2(P.x, P.y)), P};
 }
 
 void Node::applyMaskOnEnter(bool applyChildren)

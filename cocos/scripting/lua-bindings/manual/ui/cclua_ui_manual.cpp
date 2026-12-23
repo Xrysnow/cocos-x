@@ -28,6 +28,7 @@
 #include "scripting/lua-bindings/manual/lua_conversion/detail/binding_macros.hpp"
 #include "base/EventListenerFocus.h"
 #include "ui/CocosGUI.h"
+#include "WidgetCompatLua.h"
 #if CC_ENABLE_VIDEO_PLATFORM
 #include "scripting/lua-bindings/auto/cclua_video_platform_auto.hpp"
 #endif
@@ -35,54 +36,8 @@
 #include "scripting/lua-bindings/auto/cclua_webview_auto.hpp"
 #endif
 
-namespace ui_binding
-{
-struct HitTestOutput
-{
-    lua_State* state = nullptr;
-    int index = 0;
-    void write(const cc::Vec3& value) const
-    {
-        lua::native_to_luaval_field(state, index, "x", value.x);
-        lua::native_to_luaval_field(state, index, "y", value.y);
-        lua::native_to_luaval_field(state, index, "z", value.z);
-    }
-};
-}
-
-namespace lua
-{
-template<> struct to_native<ui_binding::HitTestOutput>
-{
-    static bool F(lua_State* L, int index, ui_binding::HitTestOutput* output, const char* = "")
-    {
-        // This is an output carrier, so its initial fields need not exist.
-        if (!L || !output || !lua_istable(L, index)) return false;
-        *output = {L, _absolute_index(L, index)};
-        return true;
-    }
-};
-}
-
 namespace
 {
-int widgetHitTest(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("ccui.Widget", "ccui.Widget:hitTest");
-    const auto plain = [](const cc::ui::Widget* self, const cc::Vec2& point,
-                          const cc::Camera* camera) { return self->hitTest(point, camera, nullptr); };
-    const auto output = [](const cc::ui::Widget* self, const cc::Vec2& point,
-                           const cc::Camera* camera, ui_binding::HitTestOutput out) {
-        cc::Vec3 intersection;
-        const bool hit = self->hitTest(point, camera, &intersection);
-        out.write(intersection);
-        return hit;
-    };
-    LUA_TRY_INVOKE_R(2, plain);
-    LUA_TRY_INVOKE_R(3, output);
-    LUA_INVOKE_FOOTER("2,3");
-}
-
 int textFieldSetCursorChar(lua_State* lua_S)
 {
     LUA_INVOKE_HEADER("ccui.TextField", "ccui.TextField:setCursorChar");
@@ -124,11 +79,12 @@ void extend(lua_State* L, const char* name, const luaL_Reg* methods)
 
 int register_all_cc_ui_manual(lua_State* L)
 {
-    const luaL_Reg widget[] = {{"hitTest", widgetHitTest}, {nullptr, nullptr}};
     const luaL_Reg field[] = {{"setCursorChar", textFieldSetCursorChar}, {nullptr, nullptr}};
     const luaL_Reg edit[] = {{"unregisterScriptEditBoxHandler", editBoxUnregister}, {nullptr, nullptr}};
     const luaL_Reg focus[] = {{"registerScriptHandler", focusRegister}, {nullptr, nullptr}};
-    extend(L, "ccui.Widget", widget);
+    if (luaL_loadbuffer(L, widgetCompatLua, sizeof(widgetCompatLua) - 1, "@ccui/WidgetCompat.lua") ||
+        lua_pcall(L, 0, 0, 0))
+        return lua_error(L);
     extend(L, "ccui.TextField", field);
     extend(L, "ccui.EditBox", edit);
     // Core is the only owner of the Focus class, parent and collector.

@@ -31,6 +31,17 @@ namespace lua
 
 	LUA_TO_LUA_STRUCT3(cc::Vec3, x, y, z);
 
+	LUA_TO_LUA_STRUCT3(cc::SphericalCoordinates, radius, zenith, azimuth);
+	LUA_TO_LUA_STRUCT2(cc::HitTestResult, hit, localPoint);
+
+	template<> struct to_lua<cc::TileInfo> {
+		static void F(lua_State* L, const cc::TileInfo& info) {
+			lua_createtable(L, 0, 2);
+			native_to_luaval_field(L, -1, "gid", info.gid);
+			native_to_luaval_field(L, -1, "flags", static_cast<uint32_t>(info.flags));
+		}
+	};
+
 	LUA_TO_NATIVE_STRUCT4(cc::Vec4, x, y, z, w);
 
 	LUA_TO_LUA_STRUCT4(cc::Vec4, x, y, z, w);

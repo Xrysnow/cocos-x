@@ -3146,142 +3146,6 @@ static void extendConsole(lua_State* tolua_S)
     lua_pop(tolua_S, 1);
 }
 
-static int cclua_OrbitCamera_sphericalRadius(lua_State* tolua_S)
-{
-    int argc                   = 0;
-    cc::OrbitCamera* self = nullptr;
-
-#if CC_DEBUG >= 1
-    tolua_Error tolua_err;
-#endif
-
-#if CC_DEBUG >= 1
-    if (!tolua_isusertype(tolua_S, 1, "cc.OrbitCamera", 0, &tolua_err))
-        goto tolua_lerror;
-#endif
-
-    self = (cc::OrbitCamera*)tolua_tousertype(tolua_S, 1, 0);
-
-#if CC_DEBUG >= 1
-    if (!self)
-    {
-        tolua_error(tolua_S, "invalid 'cobj' in function 'cclua_OrbitCamera_sphericalRadius'", nullptr);
-        return 0;
-    }
-#endif
-
-    argc = lua_gettop(tolua_S) - 1;
-    if (argc == 3)
-    {
-#if CC_DEBUG >= 1
-        if (!tolua_isnumber(tolua_S, 2, 0, &tolua_err) || !tolua_isnumber(tolua_S, 3, 0, &tolua_err) ||
-            !tolua_isnumber(tolua_S, 4, 0, &tolua_err))
-        {
-            goto tolua_lerror;
-        }
-#endif
-
-        float newRadius = (float)tolua_tonumber(tolua_S, 2, 0);
-        float zenith    = (float)tolua_tonumber(tolua_S, 3, 0);
-        float azimuth   = (float)tolua_tonumber(tolua_S, 4, 0);
-
-        self->sphericalRadius(&newRadius, &zenith, &azimuth);
-
-        tolua_pushnumber(tolua_S, (lua_Number)newRadius);
-        tolua_pushnumber(tolua_S, (lua_Number)zenith);
-        tolua_pushnumber(tolua_S, (lua_Number)azimuth);
-
-        return 3;
-    }
-    luaL_error(tolua_S, "%s has wrong number of arguments: %d, was expecting %d \n", "cc.OrbitCamera:sphericalRadius",
-               argc, 3);
-    return 0;
-
-#if CC_DEBUG >= 1
-tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'cclua_OrbitCamera_sphericalRadius'.", &tolua_err);
-#endif
-
-    return 0;
-}
-
-static void extendOrbitCamera(lua_State* tolua_S)
-{
-    lua_pushstring(tolua_S, "cc.OrbitCamera");
-    lua_rawget(tolua_S, LUA_REGISTRYINDEX);
-    if (lua_istable(tolua_S, -1))
-    {
-        tolua_function(tolua_S, "sphericalRadius", cclua_OrbitCamera_sphericalRadius);
-    }
-    lua_pop(tolua_S, 1);
-}
-
-int cclua_TMXLayer_getTileGIDAt(lua_State* tolua_S)
-{
-    int argc                = 0;
-    cc::TMXLayer* cobj = nullptr;
-    bool ok                 = true;
-
-#if CC_DEBUG >= 1
-    tolua_Error tolua_err;
-#endif
-
-#if CC_DEBUG >= 1
-    if (!tolua_isusertype(tolua_S, 1, "cc.TMXLayer", 0, &tolua_err))
-        goto tolua_lerror;
-#endif
-
-    cobj = (cc::TMXLayer*)tolua_tousertype(tolua_S, 1, 0);
-
-#if CC_DEBUG >= 1
-    if (!cobj)
-    {
-        tolua_error(tolua_S, "invalid 'cobj' in function 'cclua_TMXLayer_getTileGIDAt'", nullptr);
-        return 0;
-    }
-#endif
-
-    argc = lua_gettop(tolua_S) - 1;
-    if (argc == 1)
-    {
-        cc::Vec2 arg0;
-
-        ok &= lua::luaval_to_native(tolua_S, 2, &arg0, "cc.TMXLayer:getTileGIDAt");
-        if (!ok)
-            return 0;
-        unsigned int ret = cobj->getTileGIDAt(arg0);
-        tolua_pushnumber(tolua_S, (lua_Number)ret);
-        tolua_pushnumber(tolua_S, (lua_Number)0);
-        return 2;
-    }
-    if (argc == 2)
-    {
-        cc::Vec2 arg0;
-        int arg1;
-
-        ok &= lua::luaval_to_native(tolua_S, 2, &arg0, "cc.TMXLayer:getTileGIDAt");
-        ok &= lua::luaval_to_native(tolua_S, 3, &arg1, "cc.TMXLayer:getTileGIDAt");
-
-        if (!ok)
-            return 0;
-
-        unsigned int ret = cobj->getTileGIDAt(arg0, (cc::TMXTileFlags*)&arg1);
-        tolua_pushnumber(tolua_S, (lua_Number)ret);
-        tolua_pushnumber(tolua_S, (lua_Number)arg1);
-        return 2;
-    }
-    luaL_error(tolua_S, "%s has wrong number of arguments: %d, was expecting %d \n", "cc.TMXLayer:getTileGIDAt", argc,
-               1);
-    return 0;
-
-#if CC_DEBUG >= 1
-tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'cclua_TMXLayer_getTileGIDAt'.", &tolua_err);
-#endif
-
-    return 0;
-}
-
 int cclua_TMXLayer_setTiles(lua_State* tolua_S)
 {
     int argc                = 0;
@@ -3350,85 +3214,7 @@ static void extendTMXLayer(lua_State* tolua_S)
     lua_rawget(tolua_S, LUA_REGISTRYINDEX);
     if (lua_istable(tolua_S, -1))
     {
-        tolua_function(tolua_S, "getTileGIDAt", cclua_TMXLayer_getTileGIDAt);
         tolua_function(tolua_S, "setTiles", cclua_TMXLayer_setTiles);
-    }
-    lua_pop(tolua_S, 1);
-}
-
-static int cclua_FastTMXLayer_getTileGIDAt(lua_State* tolua_S)
-{
-    int argc                    = 0;
-    cc::FastTMXLayer* cobj = nullptr;
-    bool ok                     = true;
-
-#if CC_DEBUG >= 1
-    tolua_Error tolua_err;
-#endif
-
-#if CC_DEBUG >= 1
-    if (!tolua_isusertype(tolua_S, 1, "cc.FastTMXLayer", 0, &tolua_err))
-        goto tolua_lerror;
-#endif
-
-    cobj = (cc::FastTMXLayer*)tolua_tousertype(tolua_S, 1, 0);
-
-#if CC_DEBUG >= 1
-    if (!cobj)
-    {
-        tolua_error(tolua_S, "invalid 'cobj' in function 'cclua_FastTMXLayer_getTileGIDAt'", nullptr);
-        return 0;
-    }
-#endif
-
-    argc = lua_gettop(tolua_S) - 1;
-    if (argc == 1)
-    {
-        cc::Vec2 arg0;
-
-        ok &= lua::luaval_to_native(tolua_S, 2, &arg0, "cc.FastTMXLayer:getTileGIDAt");
-        if (!ok)
-            return 0;
-        int ret = cobj->getTileGIDAt(arg0);
-        tolua_pushnumber(tolua_S, (lua_Number)ret);
-        tolua_pushnumber(tolua_S, (lua_Number)0);
-        return 2;
-    }
-    if (argc == 2)
-    {
-        cc::Vec2 arg0;
-        int arg1 = 0;
-
-        ok &= lua::luaval_to_native(tolua_S, 2, &arg0, "cc.FastTMXLayer:getTileGIDAt");
-        ok &= lua::luaval_to_native(tolua_S, 3, &arg1, "cc.FastTMXLayer:getTileGIDAt");
-
-        if (!ok)
-            return 0;
-
-        unsigned int ret = cobj->getTileGIDAt(arg0, (cc::TMXTileFlags*)&arg1);
-        tolua_pushnumber(tolua_S, (lua_Number)ret);
-        tolua_pushnumber(tolua_S, (lua_Number)arg1);
-        return 2;
-    }
-    luaL_error(tolua_S, "%s has wrong number of arguments: %d, was expecting %d \n", "cc.FastTMXLayer:getTileGIDAt",
-               argc, 1);
-    return 0;
-
-#if CC_DEBUG >= 1
-tolua_lerror:
-    tolua_error(tolua_S, "#ferror in function 'cclua_FastTMXLayer_getTileGIDAt'.", &tolua_err);
-#endif
-
-    return 0;
-}
-
-static void extendFastTMXLayer(lua_State* tolua_S)
-{
-    lua_pushstring(tolua_S, "cc.FastTMXLayer");
-    lua_rawget(tolua_S, LUA_REGISTRYINDEX);
-    if (lua_istable(tolua_S, -1))
-    {
-        tolua_function(tolua_S, "getTileGIDAt", cclua_FastTMXLayer_getTileGIDAt);
     }
     lua_pop(tolua_S, 1);
 }
@@ -3470,31 +3256,6 @@ static void extendApplication(lua_State* tolua_S)
     {
         tolua_function(tolua_S, "isIOS64bit", cclua_Application_isIOS64bit);
         tolua_function(tolua_S, "is64BitMobileDevice", cclua_Application_is64BitMobileDevice);
-    }
-    lua_pop(tolua_S, 1);
-}
-
-int cclua_Camera_unproject(lua_State* lua_S)
-{
-    LUA_INVOKE_HEADER("cc.Camera", "cc.Camera:unproject");
-    LUA_TRY_INVOKE_R(1, [](cc::Camera* camera, const cc::Vec3& point) {
-        return camera->unproject(point);
-    });
-    LUA_TRY_INVOKE_R(3, [](cc::Camera* camera, const cc::Size& viewport,
-        cc::Vec3 point, cc::Vec3 result) {
-        camera->unproject(viewport, &point, &result);
-        return result;
-    });
-    LUA_INVOKE_FOOTER("1,3");
-}
-
-static void extendCamera(lua_State* tolua_S)
-{
-    lua_pushstring(tolua_S, "cc.Camera");
-    lua_rawget(tolua_S, LUA_REGISTRYINDEX);
-    if (lua_istable(tolua_S, -1))
-    {
-        tolua_function(tolua_S, "unproject", cclua_Camera_unproject);
     }
     lua_pop(tolua_S, 1);
 }
@@ -3624,11 +3385,8 @@ int register_all_cc_manual(lua_State* tolua_S)
     extendPipelineDescriptor(tolua_S);
 
     extendConsole(tolua_S);
-    extendOrbitCamera(tolua_S);
     extendTMXLayer(tolua_S);
-    extendFastTMXLayer(tolua_S);
     extendApplication(tolua_S);
-    extendCamera(tolua_S);
     return 0;
 }
 

@@ -426,7 +426,7 @@ void TextFieldTTF::setCursorFromPoint(const Vec2& point, const Camera* camera)
 
         Rect rect;
         rect.size = getContentSize();
-        if (isScreenPointInRect(point, camera, getWorldToNodeTransform(), rect, nullptr))
+        if (isScreenPointInRect(point, camera, getWorldToNodeTransform(), rect))
         {
             int latterPosition = 0;
             for (; latterPosition < _lengthOfString; ++latterPosition)
@@ -437,7 +437,7 @@ void TextFieldTTF::setCursorFromPoint(const Vec2& point, const Camera* camera)
                     if (sprite)
                     {
                         rect.size = Vec2(sprite->getContentSize().width, _lineHeight);
-                        if (isScreenPointInRect(point, camera, sprite->getWorldToNodeTransform(), rect, nullptr))
+                        if (isScreenPointInRect(point, camera, sprite->getWorldToNodeTransform(), rect))
                         {
                             setCursorPosition(latterPosition);
                             break;

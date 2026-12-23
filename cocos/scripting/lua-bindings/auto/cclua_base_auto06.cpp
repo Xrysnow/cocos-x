@@ -1501,6 +1501,18 @@ int lua_cc_FastTMXLayer_getTileAt(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(1, &cc::FastTMXLayer::getTileAt);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_FastTMXLayer_getTileGIDAt(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.FastTMXLayer", "cc.FastTMXLayer:getTileGIDAt");
+	LUA_TRY_INVOKE_R(1, &cc::FastTMXLayer::getTileGIDAt);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_cc_FastTMXLayer_getTileInfoAt(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.FastTMXLayer", "cc.FastTMXLayer:getTileInfoAt");
+	LUA_TRY_INVOKE_R(1, &cc::FastTMXLayer::getTileInfoAt);
+	LUA_INVOKE_FOOTER("1");
+}
 int lua_cc_FastTMXLayer_getTileSet(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("cc.FastTMXLayer", "cc.FastTMXLayer:getTileSet");
@@ -1601,6 +1613,8 @@ int luaReg_Core_ccFastTMXLayer(lua_State* lua_S)
 	LUA_METHOD("getProperty", lua_cc_FastTMXLayer_getProperty);
 	LUA_METHOD("getTileAnimManager", lua_cc_FastTMXLayer_getTileAnimManager);
 	LUA_METHOD("getTileAt", lua_cc_FastTMXLayer_getTileAt);
+	LUA_METHOD("getTileGIDAt", lua_cc_FastTMXLayer_getTileGIDAt);
+	LUA_METHOD("getTileInfoAt", lua_cc_FastTMXLayer_getTileInfoAt);
 	LUA_METHOD("getTileSet", lua_cc_FastTMXLayer_getTileSet);
 	LUA_METHOD("hasTileAnimation", lua_cc_FastTMXLayer_hasTileAnimation);
 	LUA_METHOD("initWithTilesetInfo", lua_cc_FastTMXLayer_initWithTilesetInfo);

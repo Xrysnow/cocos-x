@@ -1211,6 +1211,20 @@ int lua_cc_Camera_setZoom(lua_State* lua_S)
 	LUA_TRY_INVOKE(1, &cc::Camera::setZoom);
 	LUA_INVOKE_FOOTER("1");
 }
+int lua_cc_Camera_unproject(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Camera", "cc.Camera:unproject");
+	LUA_TRY_INVOKE_R(2, (static_cast<cc::Vec3(cc::Camera::*)(const cc::Size&, const cc::Vec3&)const>(&cc::Camera::unproject)));
+	LUA_TRY_INVOKE_R(1, static_cast<cc::Vec3(cc::Camera::*)(const cc::Vec3&)const>(&cc::Camera::unproject));
+	LUA_INVOKE_FOOTER("1,2");
+}
+int lua_cc_Camera_unprojectFromBottomLeft(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("cc.Camera", "cc.Camera:unprojectFromBottomLeft");
+	LUA_TRY_INVOKE_R(2, (static_cast<cc::Vec3(cc::Camera::*)(const cc::Size&, const cc::Vec3&)const>(&cc::Camera::unprojectFromBottomLeft)));
+	LUA_TRY_INVOKE_R(1, static_cast<cc::Vec3(cc::Camera::*)(const cc::Vec3&)const>(&cc::Camera::unprojectFromBottomLeft));
+	LUA_INVOKE_FOOTER("1,2");
+}
 int lua_cc_Camera_create(lua_State* lua_S)
 {
 	LUA_SINVOKE_HEADER("cc.Camera", "cc.Camera:create");
@@ -1293,6 +1307,8 @@ int luaReg_Core_ccCamera(lua_State* lua_S)
 	LUA_METHOD("setNearPlane", lua_cc_Camera_setNearPlane);
 	LUA_METHOD("setScene", lua_cc_Camera_setScene);
 	LUA_METHOD("setZoom", lua_cc_Camera_setZoom);
+	LUA_METHOD("unproject", lua_cc_Camera_unproject);
+	LUA_METHOD("unprojectFromBottomLeft", lua_cc_Camera_unprojectFromBottomLeft);
 	LUA_METHOD("create", lua_cc_Camera_create);
 	LUA_METHOD("createOrthographic", lua_cc_Camera_createOrthographic);
 	LUA_METHOD("createPerspective", lua_cc_Camera_createPerspective);

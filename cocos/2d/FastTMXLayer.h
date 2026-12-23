@@ -35,6 +35,12 @@ THE SOFTWARE.
 
 NS_CC_BEGIN
 
+struct TileInfo
+{
+    uint32_t gid;
+    TMXTileFlags flags;
+};
+
 class TMXMapInfo;
 class TMXLayerInfo;
 class TMXTilesetInfo;
@@ -107,13 +113,10 @@ public:
      */
     virtual ~FastTMXLayer();
 
-    /** Returns the tile gid at a given tile coordinate. It also returns the tile flags.
-     *
-     * @param tileCoordinate The tile coordinate.
-     * @param flags A TMXTileFlags.
-     * @return The tile gid at a given tile coordinate. It also returns the tile flags.
-     */
-    int getTileGIDAt(const Vec2& tileCoordinate, TMXTileFlags* flags = nullptr);
+    /** Returns the tile ID without flip flags, or zero for an empty cell. */
+    uint32_t getTileGIDAt(const Vec2& tileCoordinate) const;
+    /** Returns the tile ID and the original unsigned flip bits. */
+    TileInfo getTileInfoAt(const Vec2& tileCoordinate) const;
 
     /** Sets the tile gid (gid = tile global id) at a given tile coordinate.
      * The Tile GID can be obtained by using the method "tileGIDAt" or by using the TMX editor -> Tileset Mgr +1.
@@ -348,7 +351,7 @@ protected:
     Texture2D* _texture = nullptr;
 
     /** container for sprite children. map<index, pair<sprite, gid> > */
-    std::map<int, std::pair<Sprite*, int>> _spriteContainer;
+    std::map<int, std::pair<Sprite*, uint32_t>> _spriteContainer;
 
     Vec2 _screenGridSize;
     Rect _screenGridRect;
