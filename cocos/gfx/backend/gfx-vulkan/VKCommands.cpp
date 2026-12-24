@@ -241,8 +241,25 @@ void cmdFuncCCVKCreateTexture(CCVKDevice *device, CCVKGPUTexture *gpuTexture) {
         }
 
         gpuTexture->memoryAllocated = true;
-        VK_CHECK(vmaCreateImage(device->gpuDevice()->memoryAllocator, &createInfo, &allocInfo,
-                                pVkImage, pVmaAllocation, &res));
+        const auto allocateImage = [&]() {
+#if defined(VK_USE_PLATFORM_ANDROID_KHR)
+            // Generations of large depth images can overlap until the frame fence.
+            // Keep them out of the general VMA pool so its blocks need not grow.
+            if (gpuTexture->swapchain && GFX_FORMAT_INFOS[toNumber(gpuTexture->format)].hasDepth) {
+                auto dedicated = allocInfo;
+                dedicated.flags |= VMA_ALLOCATION_CREATE_DEDICATED_MEMORY_BIT;
+                const VkResult result = vmaCreateImage(device->gpuDevice()->memoryAllocator, &createInfo,
+                                                       &dedicated, pVkImage, pVmaAllocation, &res);
+                // At the allocation limit an existing pooled range may still fit.
+                if (result != VK_ERROR_OUT_OF_DEVICE_MEMORY && result != VK_ERROR_TOO_MANY_OBJECTS) {
+                    return result;
+                }
+            }
+#endif
+            return vmaCreateImage(device->gpuDevice()->memoryAllocator, &createInfo, &allocInfo,
+                                  pVkImage, pVmaAllocation, &res);
+        };
+        VK_CHECK(allocateImage());
     };
 
     if (gpuTexture->swapchain) {

@@ -83,6 +83,29 @@ VkPresentModeKHR selectPresentModeForVsync(VsyncMode vsyncMode, const ccstd::vec
 
     return best;
 }
+
+#if defined(VK_USE_PLATFORM_ANDROID_KHR)
+// A detached Android window loses its presentable images. Depth attachments
+// belong to the device and can survive the window if the full set still fits.
+bool canReuseDepth(const cc::gfx::CCVKTexture &depth, const cc::gfx::CCVKGPUSwapchain *chain,
+                   uint32_t width, uint32_t height, uint32_t count) {
+    const auto *images = depth.gpuTexture();
+    const auto *views = depth.gpuTextureView();
+    if (!images || !views || images->swapchain != chain || views->gpuTexture.get() != images ||
+        images->width != width || images->height != height ||
+        images->swapchainVkImages.size() != count || images->swapchainVmaAllocations.size() != count ||
+        views->swapchainVkImageViews.size() != count) {
+        return false;
+    }
+    for (uint32_t i = 0; i < count; ++i) {
+        if (!images->swapchainVkImages[i] || !images->swapchainVmaAllocations[i] ||
+            !views->swapchainVkImageViews[i]) {
+            return false;
+        }
+    }
+    return true;
+}
+#endif
 } // namespace
 
 namespace cc {
@@ -462,11 +485,23 @@ bool CCVKSwapchain::checkSwapchainStatus(uint32_t width, uint32_t height) {
 
     ++_generation;
 
-    // should skip size check, since the old swapchain has already been destroyed
-    static_cast<CCVKTexture *>(_colorTexture.get())->_info.width = 1;
-    static_cast<CCVKTexture *>(_depthStencilTexture.get())->_info.width = 1;
+    // Force resize even for a one-pixel-wide surface. Presentable images
+    // always change, while a detached window may keep its depth attachments.
+    const uint32_t differentWidth = newWidth == 1 ? 2 : 1;
+    static_cast<CCVKTexture *>(_colorTexture.get())->_info.width = differentWidth;
     _colorTexture->resize(newWidth, newHeight);
-    _depthStencilTexture->resize(newWidth, newHeight);
+    auto *depth = static_cast<CCVKTexture *>(_depthStencilTexture.get());
+    bool reuseDepth = false;
+#if defined(VK_USE_PLATFORM_ANDROID_KHR)
+    // Live resizes retire a complete chain. Only reuse after detach and idle,
+    // with a valid depth image and view for every new swapchain index.
+    reuseDepth = _gpuSwapchain->createInfo.oldSwapchain == VK_NULL_HANDLE &&
+                 canReuseDepth(*depth, _gpuSwapchain.get(), newWidth, newHeight, imageCount);
+#endif
+    if (!reuseDepth) {
+        depth->_info.width = differentWidth;
+        depth->resize(newWidth, newHeight);
+    }
 
     // The initial UNDEFINED→(PRESENT/DEPTH_STENCIL) transition is recorded per image at
     // its first acquisition (recordInitialTransition from VKDevice::acquire, executed
