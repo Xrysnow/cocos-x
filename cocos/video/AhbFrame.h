@@ -1,0 +1,72 @@
+#pragma once
+#include "VideoColor.h"
+#include <atomic>
+#include <algorithm>
+#include <chrono>
+#include <cstddef>
+#include <memory>
+#include <cstdint>
+
+struct AHardwareBuffer;
+struct AImage;
+struct AVCodecContext;
+struct AVCodecParameters;
+struct AVFrame;
+struct AVRational;
+
+namespace cc::backend { class TextureBackend; }
+
+namespace video::ahb
+{
+	struct Reader;
+	// Enough lead for a mid-GOP restart at 1080p30. Limit the number of
+	// outstanding pixels on larger sources. These are native, not RGBA slots.
+	constexpr int maxQueuedImages = 18;
+	inline int queueDepth(std::size_t width, std::size_t height)
+	{
+		return static_cast<int>(std::clamp<std::size_t>(1920u * 1080u * maxQueuedImages / width / height,
+			2, maxQueuedImages));
+	}
+	struct PoolState
+	{
+		std::atomic<uint64_t> epoch{0};
+		std::atomic<bool> failed{false};
+		// Stop scheduling new bindings. Drain only prewritten pictures.
+		std::atomic<bool> draining{false};
+	};
+	struct Image final
+	{
+		std::shared_ptr<Reader> reader;
+		AImage* image = nullptr;
+		AHardwareBuffer* buffer = nullptr; // borrowed until AImage_delete
+		std::shared_ptr<PoolState> pool;
+		VideoColor color;
+		uint64_t epoch = 0;
+		uint64_t id = 0;
+		bool hasId = false;
+		bool importQueued = false; // main thread only
+		std::atomic<bool> importFailed{false};
+		std::atomic<bool> bindingReady{false};
+		// A pending Surface release belongs to one decoding worker until ready.
+		std::chrono::steady_clock::time_point deadline;
+		int acquireFence = -1;
+		int64_t timestamp = 0;
+		uint32_t width = 0, height = 0;
+		uint32_t format = 0;
+		Image() = default;
+		Image(const Image&) = delete;
+		Image& operator=(const Image&) = delete;
+		~Image();
+	};
+
+	std::shared_ptr<Reader> makeReader();
+	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params);
+	enum class Acquire { Waiting, Ready, Failed };
+	Acquire tryAcquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,
+		AVRational timeBase, const std::atomic<bool>& stop, std::shared_ptr<Image>& pending);
+	std::shared_ptr<Image> acquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,
+		AVRational timeBase, const std::atomic<bool>& stop);
+	void prefetch(std::shared_ptr<Image> frame);
+	bool publish(cc::backend::TextureBackend* texture, std::shared_ptr<Image> frame);
+	bool available();
+}

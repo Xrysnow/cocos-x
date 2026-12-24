@@ -8,6 +8,7 @@
 #include <functional>
 #include <optional>
 
+namespace cc::backend { class TextureBackend; }
 namespace video
 {
 	class VideoDecodeWorker;
@@ -53,6 +54,7 @@ namespace video
 		void closeAsync(AsyncVideoError error = AsyncVideoError::None);
 		std::optional<AsyncVideoSnapshot> getAsyncSnapshot() const;
 		void onFramePresented();
+		void retryPresentation();
 
 		State getState() const { return state; }
 		bool wantsTicks() const { return state == State::Playing || state == State::Paused; }
@@ -62,6 +64,10 @@ namespace video
 		Decoder* getDecoder() const { return decoder.get(); }
 		// Borrowed from the decoder. Consume before the next read, seek or close.
 		const uint8_t* getFrame() const;
+		std::shared_ptr<ahb::Image> androidImage() const;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		bool uploadFrame(cc::backend::TextureBackend* texture, uint32_t width, uint32_t height);
+#endif
 
 	private:
 		explicit VideoPlayback(Decoder* source);
@@ -86,6 +92,7 @@ namespace video
 		bool pendingManualAdvance = false;
 		bool pendingManualFrame = false;
 		uint8_t* pixels = nullptr;
+		std::shared_ptr<upload::Buffer> syncUpload;
 		uint64_t decoderGeneration = 0;
 		double mediaTime = 0.0;
 		double step = 1.0 / 60;

@@ -32,12 +32,89 @@ compatibility header.
 `VideoPlayback` owns the decoder, playback state, and media time. It
 accepts caller-provided ticks and reports frames, end of stream, and
 errors. `VideoPlayer` connects this session to the scene scheduler and
-uploads frames to its sprite texture.
+presents frames on its sprite.
 
 Player controls are `startPlayback`, `pausePlayback`, `resumePlayback`,
 `stopPlayback`, and `seekFrame`. Set `video::PlayMode::MANUAL` in C++
 or `video.PlayMode.MANUAL` in Lua to use `advance(seconds)` and
 `advanceFrame()`. These methods drive the video explicitly.
+
+## Video color
+
+For SDR YUV input, CPU conversion and Android Vulkan sampling choose the
+matrix and range independently. Each field comes from the decoded frame,
+then the stream. Missing matrix coefficients default to BT.709 at widths
+of at least 1280 or heights above 576, and BT.601 otherwise. Missing range
+defaults to limited, with full range for JPEG YUV formats.
+
+The shared matrices are BT.601 (BT.470BG and SMPTE 170M), BT.709 and BT.2020
+non-constant luminance. Android direct output declines unsupported stream
+matrices. The software converter reuses its libswscale context until input,
+output or conversion settings change. Vulkan applies the matrix and range
+during sampling. Rounding and chroma reconstruction can still differ.
+This policy does not convert primaries, transfer functions or HDR to SDR.
+
+## Android Vulkan RGBA uploads
+
+Software playback on a Sprite can convert straight into a persistently
+mapped Vulkan transfer buffer. This applies to synchronous players, async
+players with or without audio and software recovery. The texture is a
+normal RGBA texture, including for screenshots and custom materials.
+Public Decoder reads still use a mutable CPU image.
+
+The renderer keeps each source alive through the back buffer's GPU fence.
+If the pool is full, mapping is unavailable or the texture is incompatible,
+the normal CPU upload path handles the frame. No per-frame GPU wait is
+added to the decoder. The async snapshot's `directUploadFrames` counts
+direct uploads queued in this session, including previews and seeks.
+It excludes AHardwareBuffer sampling and does not count display refreshes.
+
+## Async playback and decoder selection
+
+`video.Player:create(path)` keeps the synchronous first frame and decoder.
+Use `video.Player:createAsync(path [, options])` for background decoding.
+The path overload defaults to REALTIME, silent playback and AUTO selection.
+The factory returns nil if it cannot open the file or create a worker.
+Use `getAsyncSnapshot()` to check subsequent failures and frame availability.
+
+```lua
+local player = assert(video.Player:createAsync("intro.mp4"))
+scene:addChild(player)
+player:startPlayback()
+-- Check from a later update, after attaching the player.
+local status = player:getAsyncSnapshot()
+if status.state == "failed" then
+    print(status.error, status.errorMessage)
+end
+```
+
+To enable sound, initialize the audio engine and pass `{audioEnabled = true}`.
+The optional `mode` field takes a `video.PlayMode` value. Audio requires REALTIME.
+Use `seekTime(seconds)` to request a seek and `closeAsync()` to shut down.
+A synchronous player's snapshot is nil. An async player's decoder is private.
+
+`video.DecodePolicy.AUTO` tries MediaCodec and AHardwareBuffer for supported
+Android Vulkan Sprites, including sessions with sound. Use fixed-size 8-bit
+4:2:0 SDR H.264 with a full frame. The engine checks the device, video and
+output capabilities during opening. Unavailable direct output uses the
+ordinary decoder path. `hardwareVideo` reports hardware selection and
+`softwareFallback` records a switch to software during playback. A slow
+restart can stall if the prepared images run out.
+
+On direct output the texture identifies an external image. For frame export,
+reusing a regular RGBA texture or a custom material, choose software decoding
+before opening the session.
+
+```lua
+local player = video.Player:createAsync("intro.mp4", {
+    decodePolicy = video.DecodePolicy.SOFTWARE,
+    audioEnabled = true,
+})
+```
+
+In C++, `Player::createAsync(path)` has the same defaults as Lua.
+`PlaybackOptions::decodePolicy` accepts `DecodePolicy::Auto` (default) and
+`DecodePolicy::Software`. The stream overload keeps its STEP mode default.
 
 `Player::createAsync(stream, cancel)` is a C++ entry point for prefetching
 video on a worker. Pass a readable, seekable stream at offset zero with a
@@ -61,12 +138,14 @@ and audio output, and reattaching preserves the user's play/pause intent.
 The scene enables playback on the first scheduled tick after entry. Prefetch
 can run earlier without advancing the device clock during scene startup.
 
-The RGBA pool shares a limit of three slots and 64 MiB across ready,
-converting and last presented frames. The last frame supports screenshots,
-so opening fails asynchronously if the image size leaves fewer than two slots.
-The pool limit covers CPU output storage. Codec and graphics allocations have
-their own lifetimes. The default worker skips audio decoding during playback
-and exposes the container's audio track count in the snapshot.
+For CPU output, up to three frames can be converting, ready or presented
+at once. The last frame supports screenshots, so opening fails asynchronously
+if the 64 MiB budget cannot hold two frames. The budget includes mapped
+upload buffers, frames still in flight and reserved room for a heap fallback
+per logical slot. Storage is allocated on demand. The async snapshot reports
+the allocated payload including padding in `allocatedFrameBytes`. Codec
+storage, the GPU texture and allocator overhead are separate. The default
+worker skips audio decoding and reports the container's audio track count.
 
 ## Opt-in audio (C++)
 
@@ -82,7 +161,7 @@ if (player) {
 }
 ```
 
-The two-argument overload and all existing Lua factories stay silent. Audio
+The two-argument stream overload and synchronous Lua factory stay silent. Audio
 requires REALTIME when creating the session. Changing to STEP, FRAME or MANUAL
 stops audio and rebases the decoder; returning to REALTIME seeks to the current
 media position and prebuffers again. `setAudioVolume` accepts finite values,

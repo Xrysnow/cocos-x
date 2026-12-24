@@ -54,6 +54,16 @@ public:
 
     cc::gfx::Texture* getHandler() const { return _texture; }
     cc::gfx::Texture* prepareForUpload();
+    // Logical size stays at the video dimensions. Only the identity is bound by the Sprite.
+    cc::gfx::Texture* prepareVideoBinding() {
+        if (!_texture) {
+            auto info = _info;
+            _info.width = _info.height = 1;
+            resetTexture();
+            _info = info;
+        }
+        return _texture;
+    }
     cc::gfx::Sampler* getSampler() const { return _sampler; }
 
 private:

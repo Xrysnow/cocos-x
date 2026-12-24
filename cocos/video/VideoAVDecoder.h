@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <memory>
 
+namespace video::ahb { struct Image; }
 namespace video
 {
 	// Worker-only, bounded audio/video decoding. No OpenAL or caller-thread state.
@@ -32,10 +33,16 @@ namespace video
 
 		VideoAVDecoder();
 		~VideoAVDecoder();
-		bool open(cc::io::StreamPtr source, const std::atomic<bool>* stop);
+		bool open(cc::io::StreamPtr source, const std::atomic<bool>* stop, bool direct = false);
 		bool seek(double seconds, bool audioEnabled);
 		Step step(bool wantVideo, bool wantAudio);
 		const Info& info() const;
+		bool usesAndroidOutput() const;
+		bool fallbackToSoftware(double failedSeconds = -1.0);
+		bool canRecoverVideo() const;
+		void discardOldHistory(double seconds);
+		bool waitingForImage() const;
+		std::shared_ptr<ahb::Image> androidImage() const;
 		bool hasVideo() const;
 		Video video() const;
 		bool convertVideo(uint8_t* rgba, int stride);
@@ -46,6 +53,7 @@ namespace video
 		bool audioEnded() const;
 		double videoEndSeconds() const;
 		size_t packetBytes() const;
+		size_t historyBytes() const;
 		size_t packetCount() const;
 		bool packetBudgetBlocked() const;
 		bool timestampEstimated() const;

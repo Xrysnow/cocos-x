@@ -1,8 +1,14 @@
-﻿#include "VideoDecoder.h"
+﻿#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbFrame.h"
+#include "video/VideoUpload.h"
+#endif
+#include "VideoDecoder.h"
 #include "VideoCommon.h"
+#include "VideoColor.h"
 #include "ffmpeg/FFDemuxer.h"
 #include "ffmpeg/FFFrameQueue.h"
 #include "io/core/FileStream.h"
+#include <algorithm>
 #include <climits>
 #include <cmath>
 #include <limits>
@@ -17,7 +23,10 @@ struct Decoder::FFmpegState
 	cc::IntrusivePtr<ffmpeg::AudioFrameQueue> audioQueue;
 	cc::IntrusivePtr<ffmpeg::VideoFrameQueue> videoQueue;
 	const AVCodec* pCodecV = nullptr;
-	SwsContext* img_convert_ctx = nullptr;
+	VideoConverter converter;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	std::shared_ptr<upload::Pool> uploads;
+#endif
 	uint8_t* sws_pointers[4] = { nullptr };
 	int sws_linesizes[4] = { 0 };
 	ffmpeg::frame_ptr pendingFrame;
@@ -64,12 +73,19 @@ bool Decoder::openStream(io::StreamPtr source)
 	return !opened && openInput(std::move(source), nullptr);
 }
 
-bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio, const std::atomic<bool>* stop)
+bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio, const std::atomic<bool>* stop,
+	std::optional<DecodePolicy> asyncPolicy)
 {
 	ffmpegState->demuxer = ffmpeg::Demuxer::create(std::move(source), name, stop);
 	if (!ffmpegState->demuxer)
 		return false;
 
+	// Synchronous clients keep the original FFmpeg selection and CPU output.
+	ffmpegState->demuxer->allowHardware = asyncPolicy != DecodePolicy::Software;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (asyncPolicy == DecodePolicy::Auto)
+		ffmpegState->demuxer->androidOutput = ahb::makeReader();
+#endif
 	idxVideo = ffmpegState->demuxer->getBestVideoStream();
 	if (idxVideo >= 0)
 		ffmpegState->videoQueue = ffmpeg::VideoFrameQueue::create();
@@ -185,8 +201,10 @@ void Decoder::close()
 	ffmpegState->demuxer.reset();
 	ffmpegState->videoQueue.reset();
 	ffmpegState->audioQueue.reset();
-	sws_freeContext(ffmpegState->img_convert_ctx);
-	ffmpegState->img_convert_ctx = nullptr;
+	ffmpegState->converter.reset();
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	ffmpegState->uploads.reset();
+#endif
 	av_freep(&ffmpegState->sws_pointers[0]);
 	for (auto& ptr : ffmpegState->sws_pointers)
 		ptr = nullptr;
@@ -255,28 +273,68 @@ Decoder::ReadResult Decoder::fillPendingFrame()
 	return ReadResult::FrameReady;
 }
 
-Decoder::ReadResult Decoder::outputPendingFrame(uint8_t** vbuf)
-{
-	const auto result = convertPendingFrame(ffmpegState->sws_pointers, ffmpegState->sws_linesizes);
-	if (result == ReadResult::FrameReady)
-		*vbuf = ffmpegState->sws_pointers[0];
-	return result;
-}
-
 Decoder::ReadResult Decoder::convertPendingFrame(uint8_t* const* data, const int* stride)
 {
 	const auto frame = ffmpegState->pendingFrame.get();
-	ffmpegState->img_convert_ctx = sws_getCachedContext(ffmpegState->img_convert_ctx,
-		frame->width, frame->height, static_cast<AVPixelFormat>(frame->format),
+	const auto* stream = ffmpegState->demuxer->getAVFormatContext()->streams[idxVideo];
+	if (!ffmpegState->converter.convert(*frame, *stream->codecpar,
 		static_cast<int>(targetSize.width), static_cast<int>(targetSize.height),
-		swsFormat, SWS_FAST_BILINEAR, nullptr, nullptr, nullptr);
-	if (!ffmpegState->img_convert_ctx || sws_scale(ffmpegState->img_convert_ctx, frame->data, frame->linesize,
-		0, frame->height, data, stride) <= 0)
+		swsFormat, SWS_FAST_BILINEAR, data, stride))
 	{
 		VERRO("failed to convert video frame");
 		readError = true;
 		return ReadResult::Error;
 	}
+	return consumePendingFrame();
+}
+
+bool Decoder::usesAndroidOutput() const
+{
+	return ffmpegState->demuxer && ffmpegState->demuxer->androidOutput != nullptr;
+}
+
+bool Decoder::switchToSoftwareVideo()
+{
+	ffmpegState->pendingFrame.reset();
+	if (!ffmpegState->demuxer->switchToSoftwareVideo(idxVideo))
+		return false;
+	ffmpegState->pCodecV = ffmpegState->demuxer->getDecoder(idxVideo)->getCodec();
+	// Even at time zero the old decoder may already have consumed packets.
+	initialPosition = false;
+	return true;
+}
+
+bool Decoder::recoverSoftwareVideo(double failedSeconds, int64_t failedIndex)
+{
+	// A render failure can refer to an earlier frame than the decoder's head.
+	// On a codec error there may be no failed PTS. Resume after the last
+	// successful frame, without guessing the next timestamp from the frame rate.
+	const bool afterLast = failedSeconds < 0 && !ffmpegState->pendingFrame && currentFrame >= 0;
+	const auto target = failedSeconds >= 0 ? failedSeconds :
+		std::max(0.0, ffmpegState->pendingFrame ? pendingTime : frameTime);
+	const auto index = failedIndex >= 0 ? failedIndex : nextFrame;
+	double actual;
+	if (!switchToSoftwareVideo() || !seekTime(target, actual))
+		return false;
+	if (afterLast && actual <= std::nextafter(target, std::numeric_limits<double>::infinity()))
+		consumePendingFrame();
+	nextFrame = index;
+	return true;
+}
+
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+Decoder::ReadResult Decoder::acquireAndroidImage(std::shared_ptr<ahb::Image>& output, const std::atomic<bool>& stop)
+{
+	output.reset();
+	output = ahb::acquire(ffmpegState->demuxer->androidOutput, *ffmpegState->pendingFrame, timeBaseV, stop);
+	if (!output)
+		return ReadResult::Error;
+	return consumePendingFrame();
+}
+#endif
+
+Decoder::ReadResult Decoder::consumePendingFrame()
+{
 	currentFrame = nextFrame;
 	if (nextFrame < INT64_MAX)
 		++nextFrame;
@@ -299,30 +357,65 @@ size_t Decoder::countContainerAudioTracks() const
 
 Decoder::ReadResult Decoder::readFrame(uint8_t** vbuf)
 {
-	if (!vbuf)
-		return ReadResult::Error;
-	*vbuf = nullptr;
-	if (!opened || !ffmpegState->sws_pointers[0])
-		return ReadResult::Error;
-	const auto result = fillPendingFrame();
-	return result == ReadResult::FrameReady ? outputPendingFrame(vbuf) : result;
+	return readFrameImpl(std::nullopt, vbuf, nullptr);
 }
 
 Decoder::ReadResult Decoder::readFrameAt(double seconds, uint8_t** vbuf)
 {
+	return readFrameImpl(seconds, vbuf, nullptr);
+}
+
+Decoder::ReadResult Decoder::readFrameImpl(std::optional<double> deadline, uint8_t** vbuf,
+	std::shared_ptr<upload::Buffer>* destination)
+{
 	if (!vbuf)
 		return ReadResult::Error;
 	*vbuf = nullptr;
-	if (!opened || !ffmpegState->sws_pointers[0] || !std::isfinite(seconds))
+	if (!opened || !ffmpegState->sws_pointers[0] || (deadline && !std::isfinite(*deadline)))
 		return ReadResult::Error;
 	const auto result = fillPendingFrame();
-	// Comparing the next representable time avoids missing an equal PTS due to rounding.
-	const auto limit = std::nextafter(seconds, std::numeric_limits<double>::infinity());
-	if (result == ReadResult::FrameReady)
-		return pendingTime <= limit ? outputPendingFrame(vbuf) : ReadResult::NeedInput;
-	if (result == ReadResult::EndOfStream && currentFrame >= 0 && limit < frameTime + frameDuration)
-		return ReadResult::NeedInput;
-	return result;
+	if (deadline)
+	{
+		// Comparing the next representable time avoids missing an equal PTS due to rounding.
+		const auto limit = std::nextafter(*deadline, std::numeric_limits<double>::infinity());
+		if ((result == ReadResult::FrameReady && !(pendingTime <= limit)) ||
+			(result == ReadResult::EndOfStream && currentFrame >= 0 && limit < frameTime + frameDuration))
+			return ReadResult::NeedInput;
+	}
+	if (result != ReadResult::FrameReady)
+		return result;
+
+	// Only the player's private read can lend a frame to the GPU. Public
+	// Decoder reads still return the ordinary mutable CPU image.
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (destination && swsFormat == AV_PIX_FMT_RGBA)
+	{
+		if (!ffmpegState->uploads)
+		{
+			const auto bytes = static_cast<size_t>(ffmpegState->sws_linesizes[0]) *
+				static_cast<size_t>(targetSize.height) + AV_INPUT_BUFFER_PADDING_SIZE;
+			ffmpegState->uploads = upload::create(bytes, 1);
+		}
+		std::shared_ptr<upload::Buffer> next;
+		auto write = upload::acquire(ffmpegState->uploads, next);
+		if (write.pixels)
+		{
+			uint8_t* data[] = {write.pixels, nullptr, nullptr, nullptr};
+			const auto converted = convertPendingFrame(data, ffmpegState->sws_linesizes);
+			if (converted == ReadResult::FrameReady)
+			{
+				*destination = std::move(next);
+				*vbuf = write.pixels;
+			}
+			return converted;
+		}
+		destination->reset();
+	}
+#endif
+	const auto converted = convertPendingFrame(ffmpegState->sws_pointers, ffmpegState->sws_linesizes);
+	if (converted == ReadResult::FrameReady)
+		*vbuf = ffmpegState->sws_pointers[0];
+	return converted;
 }
 
 uint32_t Decoder::read(uint8_t** vbuf)

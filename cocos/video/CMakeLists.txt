@@ -6,6 +6,13 @@ if(WIN32)
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
+if(ANDROID)
+    target_sources(${COCOS_CORE_LIB} PRIVATE video/AhbFrame.cpp video/AhbFrame.h video/AhbVulkan.cpp video/AhbVulkan.h)
+    target_sources(${COCOS_CORE_LIB} PRIVATE video/VideoUpload.cpp video/VideoUpload.h)
+    target_link_libraries(${COCOS_CORE_LIB} PRIVATE mediandk android dl)
+    set_source_files_properties(video/AhbFrame.cpp video/AhbVulkan.cpp video/VideoUpload.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+endif()
+
 target_sources(${COCOS_CORE_LIB} PRIVATE
     video/ffmpeg/FFAvio.cpp
     video/ffmpeg/FFAvio.h
@@ -22,6 +29,8 @@ target_sources(${COCOS_CORE_LIB} PRIVATE
     video/ffmpeg/FFInputStream.cpp
     video/ffmpeg/FFInputStream.h
     video/ffmpeg/FFPointer.h
+    video/VideoColor.cpp
+    video/VideoColor.h
     video/VideoCommon.cpp
     video/VideoCommon.h
     video/VideoAsync.h

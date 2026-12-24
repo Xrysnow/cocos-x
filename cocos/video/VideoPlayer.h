@@ -21,6 +21,9 @@ namespace video
 		static cc::IntrusivePtr<Player> create(const std::string& path);
 		// The input must support seeking and have a dedicated cursor at offset zero.
 		static cc::IntrusivePtr<Player> createFromStream(cc::io::StreamPtr source);
+		// Open through FileUtils on the caller thread and decode on the worker.
+		static cc::IntrusivePtr<Player> createAsync(std::string path,
+			const PlaybackOptions& options = PlaybackOptions{PlayMode::REALTIME});
 		// Shutdown cooperatively waits for the current stream operation to return.
 		// An optional prompt, thread-safe cancel hook can unblock that operation.
 		static cc::IntrusivePtr<Player> createAsync(cc::io::StreamPtr source, std::function<void()> cancel = {});
@@ -80,6 +83,7 @@ namespace video
 		std::unique_ptr<VideoPlayback> playback;
 		bool autoRemove = false;
 		bool asyncTextureReady = false;
+		bool androidBinding = false;
 		std::function<void()> videoEndCallback;
 	};
 }

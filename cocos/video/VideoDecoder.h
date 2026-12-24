@@ -1,5 +1,6 @@
 ﻿#pragma once
 #include "FFInfo.h"
+#include "VideoAsync.h"
 #include "base/Ref.h"
 #include "io/core/Stream.h"
 #include "math/Vec2.h"
@@ -10,6 +11,8 @@
 #include <string>
 #include <vector>
 
+namespace video::ahb { struct Image; }
+namespace video::upload { struct Buffer; }
 namespace video
 {
 	class VideoDecodeWorker;
@@ -123,10 +126,20 @@ namespace video
 
 	private:
 		friend class VideoDecodeWorker;
+		friend class VideoPlayback;
 		bool openInput(cc::io::StreamPtr source, const char* name,
-			bool decodeAudio = true, const std::atomic<bool>* stop = nullptr);
+			bool decodeAudio = true, const std::atomic<bool>* stop = nullptr,
+			std::optional<DecodePolicy> asyncPolicy = std::nullopt);
+		bool usesAndroidOutput() const;
+		bool switchToSoftwareVideo();
+		bool recoverSoftwareVideo(double failedSeconds, int64_t failedIndex);
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		ReadResult acquireAndroidImage(std::shared_ptr<ahb::Image>& output, const std::atomic<bool>& stop);
+#endif
+		ReadResult consumePendingFrame();
 		ReadResult fillPendingFrame();
-		ReadResult outputPendingFrame(uint8_t** vbuf);
+		ReadResult readFrameImpl(std::optional<double> deadline, uint8_t** vbuf,
+			std::shared_ptr<upload::Buffer>* destination);
 		ReadResult convertPendingFrame(uint8_t* const* data, const int* stride);
 		size_t countContainerAudioTracks() const;
 		void resetFrameState();

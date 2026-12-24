@@ -1299,6 +1299,8 @@ public:
         _resources.resize(16);
     }
 
+    // Keep staging sources immutable until this back buffer retires.
+    void retain(std::shared_ptr<void> source) { _sources.push_back(std::move(source)); }
     void collect(const CCVKGPUTexture *texture);
     void collect(const CCVKGPUTextureView *textureView);
     void collect(const CCVKGPUFramebuffer *frameBuffer);
@@ -1374,6 +1376,7 @@ private:
     }
 
     CCVKGPUDevice *_device = nullptr;
+    ccstd::vector<std::shared_ptr<void>> _sources;
     ccstd::vector<Resource> _resources;
     size_t _count = 0U;
 };

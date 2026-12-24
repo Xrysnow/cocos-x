@@ -22,6 +22,9 @@
  THE SOFTWARE.
 ****************************************************************************/
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbVulkan.h"
+#endif
 #include "VKCommandBuffer.h"
 #include "VKBuffer.h"
 #include "VKCommands.h"
@@ -468,6 +471,11 @@ void CCVKCommandBuffer::draw(const DrawInfo &info) {
         bindDescriptorSets(VK_PIPELINE_BIND_POINT_GRAPHICS);
     }
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    const auto video = videoSprite::bind(_gpuCommandBuffer->vkCommandBuffer, _curGPUPipelineState.get(),
+                                         _curGPUDescriptorSets, _curVkDescriptorSets, _curDynamicOffsets);
+    if (video == videoSprite::Binding::Failed) return;
+#endif
     const auto *gpuIndirectBuffer = _curGPUInputAssembler->gpuIndirectBuffer.get();
 
     if (gpuIndirectBuffer) {
@@ -540,6 +548,12 @@ void CCVKCommandBuffer::draw(const DrawInfo &info) {
     if (_hasSubPassSelfDependency) {
         selfDependency();
     }
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    if (video == videoSprite::Binding::Video) {
+        vkCmdBindPipeline(_gpuCommandBuffer->vkCommandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, _curGPUPipelineState->vkPipeline);
+        _firstDirtyDescriptorSet = 0;
+    }
+#endif
 }
 
 void CCVKCommandBuffer::execute(CommandBuffer *const *cmdBuffs, uint32_t count) {

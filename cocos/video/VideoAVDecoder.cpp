@@ -4,7 +4,11 @@
 namespace { constexpr int codecAgain = EAGAIN; constexpr int ioNotImplemented = ENOSYS; }
 
 #include "VideoAVDecoder.h"
+#include "AhbFrame.h"
+#include <thread>
+#include <future>
 #include "VideoCommon.h"
+#include "VideoColor.h"
 #include "ffmpeg/FFAvio.h"
 #include "ffmpeg/FFPointer.h"
 #include <algorithm>
@@ -82,7 +86,8 @@ struct VideoAVDecoder::Impl
 	{
 		swr_free(&swr);
 		av_channel_layout_uninit(&inputLayout);
-		sws_freeContext(sws);
+		if (video.frame)
+			av_frame_unref(video.frame.get());
 		avcodec_free_context(&video.codec);
 		avcodec_free_context(&audio.codec);
 		avformat_close_input(&format);
@@ -108,11 +113,53 @@ struct VideoAVDecoder::Impl
 			fail(AsyncVideoError::Timestamp, "timestamp", "Media timestamp exceeds signed 64-bit timeline range");
 	}
 
-	bool openTrack(Track& track, int index, AsyncVideoError failure)
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	bool openAndroidVideo()
+	{
+		const auto* parameters = video.stream->codecpar;
+		if (!stop || !video.frame || parameters->codec_id != AV_CODEC_ID_H264)
+			return false;
+		auto reader = ahb::makeReader();
+		const auto* codec = avcodec_find_decoder_by_name("h264_mediacodec");
+		if (!reader || !codec)
+			return false;
+		auto* candidate = avcodec_alloc_context3(codec);
+		if (!candidate)
+			return false;
+		candidate->pkt_timebase = video.stream->time_base;
+		if (avcodec_parameters_to_context(candidate, parameters) < 0 ||
+			!ahb::configure(*reader, candidate, *parameters) || avcodec_open2(candidate, codec, nullptr) < 0)
+		{
+			avcodec_free_context(&candidate);
+			return false;
+		}
+		video.codec = candidate;
+		androidOutput = std::move(reader);
+		VINFO("FFmpeg %s, stream %d decoder %s", av_version_info(), video.stream->index, codec->name);
+		return true;
+	}
+
+	bool pollImage()
+	{
+		const auto result = ahb::tryAcquire(androidOutput, *video.frame, video.stream->time_base, *stop, image);
+		waiting = result == ahb::Acquire::Waiting;
+		if (result != ahb::Acquire::Failed)
+			return true;
+		image.reset();
+		acquireFailed = true;
+		return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Could not acquire the matching Surface frame");
+	}
+#endif
+
+	bool openTrack(Track& track, int index, AsyncVideoError failure, bool direct = false)
 	{
 		track.stream = format->streams[index];
 		if (!validTimeBase(track.stream->time_base))
 			return fail(failure, "codec", "Invalid stream time base");
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		if (direct && &track == &video && openAndroidVideo())
+			return true;
+#endif
 		const auto codec = avcodec_find_decoder(track.stream->codecpar->codec_id);
 		if (!codec || !(track.codec = avcodec_alloc_context3(codec)) || !track.frame)
 			return fail(failure, "codec", "Selected stream has no available decoder");
@@ -146,7 +193,7 @@ struct VideoAVDecoder::Impl
 		return result < 0 ? result : avformat_find_stream_info(context, nullptr);
 	}
 
-	bool open(cc::io::StreamPtr source, const std::atomic<bool>* cancellation)
+	bool open(cc::io::StreamPtr source, const std::atomic<bool>* cancellation, bool direct)
 	{
 		stop = cancellation;
 		input = ffmpeg::AvioInput::create(std::move(source), stop);
@@ -156,7 +203,7 @@ struct VideoAVDecoder::Impl
 		if (result < 0)
 			return fail(AsyncVideoError::Open, "probe", "Could not probe media", result);
 		const auto vi = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-		if (vi < 0 || !openTrack(video, vi, AsyncVideoError::Decode))
+		if (vi < 0 || !openTrack(video, vi, AsyncVideoError::Decode, direct))
 			return fail(AsyncVideoError::Open, "video", "No playable video stream", vi);
 		for (unsigned int i = 0; i < format->nb_streams; ++i)
 			if (format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
@@ -226,6 +273,116 @@ struct VideoAVDecoder::Impl
 		return true;
 	}
 
+	// Retain only compressed video that the hardware decoder accepted. A key
+	// packet may precede the last B pictures of the preceding GOP in decode
+	// order. Keep that GOP until we know which picture actually failed.
+	void remember(Packet&& packet)
+	{
+		historyBytes += packet.bytes;
+		history.emplace_back(std::move(packet));
+		while (!history.empty() && (historyBytes > packetBudget ||
+			history.size() > packetLimit || !(history.front().packet->flags & AV_PKT_FLAG_KEY)))
+			popHistory();
+	}
+
+	void popHistory()
+	{
+		historyBytes -= history.front().bytes;
+		history.pop_front();
+	}
+
+	// A queued picture may fail import later. Advance the history floor
+	// only when the owner has actually selected a picture for display.
+	void discardOldHistory(int64_t floor)
+	{
+		for (size_t i = history.size(); i > 1; --i)
+		{
+			const auto* packet = history[i - 1].packet.get();
+			int64_t absolute, pts;
+			if ((packet->flags & AV_PKT_FLAG_KEY) && packet->pts != AV_NOPTS_VALUE &&
+				rescaleTimestamp(packet->pts, video.stream->time_base, microBase, absolute) &&
+				checkedSubtract(absolute, origin, pts) && pts <= floor)
+			{
+				while (--i)
+					popHistory();
+				break;
+			}
+		}
+	}
+
+	bool fallbackToSoftware(double failedSeconds)
+	{
+		if (!androidOutput || (stop && *stop))
+			return false;
+		// Preserve the demux cursor, unsubmitted packets, audio queue, clock,
+		// resampler and common origin. Rewind only video to a decodable IDR.
+		int64_t resume = target;
+		if (consumedVideo != AV_NOPTS_VALUE && !checkedAdd(consumedVideo, 1, resume))
+			return false;
+		if (videoPrepared && videoTime >= resume)
+			resume = videoTime;
+		if (failedSeconds >= 0)
+			resume = std::max(target, static_cast<int64_t>(std::llround(failedSeconds * AV_TIME_BASE)));
+		const auto* codec = avcodec_find_decoder_by_name("h264");
+		auto* software = codec ? avcodec_alloc_context3(codec) : nullptr;
+		if (!software)
+			return false;
+		const auto* parameters = video.stream->codecpar;
+		int status = avcodec_parameters_to_context(software, parameters);
+		software->pkt_timebase = video.stream->time_base;
+		software->thread_count = 6;
+		if (status >= 0)
+			status = avcodec_open2(software, codec, nullptr);
+		if (status < 0)
+		{
+			avcodec_free_context(&software);
+			return false;
+		}
+		discardOldHistory(resume);
+		av_frame_unref(video.frame.get());
+		image.reset();
+		auto* old = video.codec;
+		video.codec = software;
+		// Releasing MediaCodec may block for tens of milliseconds. Keep
+		// its Surface alive on that thread and join via the future on close.
+		try
+		{
+			retiring = std::async(std::launch::async, [old, owner = androidOutput]() mutable {
+				avcodec_free_context(&old);
+				owner.reset();
+			});
+		}
+		catch (...)
+		{
+			avcodec_free_context(&old);
+		}
+		androidOutput.reset();
+		waiting = acquireFailed = false;
+		video.ready = video.draining = video.ended = videoPrepared = false;
+		// A GOP larger than the bounded history cannot be reconstructed.
+		// Never feed dependent packets to an unprimed software decoder.
+		needKey = history.empty();
+		lastVideoTime = AV_NOPTS_VALUE;
+		resumeFrom = resume;
+		// Recompute the index if recovery had to skip an oversized GOP.
+		if (failedSeconds >= 0 || needKey)
+			indexAfterSeek = true;
+		else if (const auto* key = history.front().packet.get(); key->pts != AV_NOPTS_VALUE)
+		{
+			int64_t absolute, pts;
+			if (rescaleTimestamp(key->pts, video.stream->time_base, microBase, absolute) &&
+				checkedSubtract(absolute, origin, pts) && pts > resumeFrom)
+				indexAfterSeek = true;
+		}
+		error = AsyncVideoError::None;
+		backend = 0;
+		stage.clear();
+		detail.clear();
+		VWARN("Resuming Android video with %s at %lld us (%zu compressed packets)",
+			codec->name, (long long)resumeFrom, history.size());
+		return true;
+	}
+
 	bool decode(Track& track, bool allowed, bool& progress, AsyncVideoError failure)
 	{
 		if (!track.codec || track.ended || track.ready || !allowed)
@@ -245,15 +402,35 @@ struct VideoAVDecoder::Impl
 		}
 		if (result != AVERROR(codecAgain))
 			return fail(failure, "receive", "Decoder receive failed", result);
-		if (!track.packets.empty())
+		const bool replay = &track == &video && !androidOutput && !history.empty();
+		if (replay || !track.packets.empty())
 		{
-			auto& front = track.packets.front();
+			auto& front = replay ? history.front() : track.packets.front();
+			if (&track == &video && needKey)
+			{
+				if (!(front.packet->flags & AV_PKT_FLAG_KEY))
+				{
+					bytes -= front.bytes;
+					--packets;
+					track.packets.pop_front();
+					indexAfterSeek = progress = true;
+					return true;
+				}
+				needKey = false;
+			}
 			result = avcodec_send_packet(track.codec, front.packet.get());
 			if (result >= 0)
 			{
-				bytes -= front.bytes;
-				--packets;
-				track.packets.pop_front();
+				if (replay)
+					popHistory();
+				else
+				{
+					bytes -= front.bytes;
+					--packets;
+					if (androidOutput && &track == &video)
+						remember(std::move(front));
+					track.packets.pop_front();
+				}
 				progress = true;
 			}
 			else if (result != AVERROR(codecAgain))
@@ -261,6 +438,8 @@ struct VideoAVDecoder::Impl
 		}
 		else if (inputEnded && !track.draining)
 		{
+			if (&track == &video && needKey)
+				return fail(failure, "video recovery", "No keyframe in recovery history or remaining input");
 			result = avcodec_send_packet(track.codec, nullptr);
 			if (result >= 0 || result == AVERROR_EOF)
 			{
@@ -328,9 +507,17 @@ struct VideoAVDecoder::Impl
 		const auto* frame = video.frame.get();
 		if (frame->width != metadata.width || frame->height != metadata.height)
 			return fail(AsyncVideoError::FrameBudget, "video", "Midstream video size changes are unsupported");
-		const int rawBytes = av_image_get_buffer_size(static_cast<AVPixelFormat>(frame->format), frame->width, frame->height, 1);
-		if (rawBytes <= 0 || static_cast<size_t>(rawBytes) > videoBudget)
-			return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video frame exceeds 64 MiB");
+		if (androidOutput)
+		{
+			if (frame->format != AV_PIX_FMT_MEDIACODEC || !frame->data[3] || frame->pts == AV_NOPTS_VALUE)
+				return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Expected a timestamped MediaCodec surface frame");
+		}
+		else
+		{
+			const int rawBytes = av_image_get_buffer_size(static_cast<AVPixelFormat>(frame->format), frame->width, frame->height, 1);
+			if (rawBytes <= 0 || static_cast<size_t>(rawBytes) > videoBudget)
+				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video frame exceeds 64 MiB");
+		}
 		size_t resident = 0;
 		const auto account = [&](const AVBufferRef* buffer) {
 			if (!buffer)
@@ -359,6 +546,20 @@ struct VideoAVDecoder::Impl
 		}
 		else if (!mediaTimestamp(pts, video.stream->time_base, videoTime))
 			return false;
+		if (resumeFrom != AV_NOPTS_VALUE)
+		{
+			if (pts == AV_NOPTS_VALUE)
+				return fail(AsyncVideoError::Timestamp, "video recovery", "Missing pre-roll timestamp");
+			if (videoTime < resumeFrom)
+			{
+				// Software pre-roll rebuilds references only. Never increment
+				// videoIndex or present an already consumed picture a second time.
+				av_frame_unref(video.frame.get());
+				video.ready = false;
+				return true;
+			}
+			resumeFrom = AV_NOPTS_VALUE;
+		}
 		if (lastVideoTime != AV_NOPTS_VALUE && videoTime < lastVideoTime)
 			return fail(AsyncVideoError::Timestamp, "video timestamp", "Video timestamp moved backwards after decoder reorder");
 		videoDuration = frame->duration > 0 ? av_rescale_q(frame->duration, video.stream->time_base, microBase) :
@@ -628,6 +829,22 @@ struct VideoAVDecoder::Impl
 			consumeVideo();
 			progress = true;
 		}
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		// Pre-roll frames above are simply unreferenced. Once released to the
+		// Surface the frame stays pending while audio decoding and output run.
+		if (androidOutput && video.ready && videoPrepared && (!image || waiting))
+		{
+			if (!pollImage())
+				return Step::Error;
+			progress = progress || !waiting;
+		}
+#endif
+		// During H.264 pre-roll the video decoder may make progress every
+		// iteration. Keep reading for AAC even while it has packets to replay.
+		if (progress && resumeFrom != AV_NOPTS_VALUE && !inputEnded && wantAudio &&
+			audioEnabled && !audio.ended && !audio.ready && !pcmFrames && audio.packets.empty() &&
+			!readPacket(progress))
+			return Step::Error;
 		if (progress)
 			return Step::Progress;
 		if (video.ended && (!audioEnabled || audio.ended && resamplerEnded) && !video.ready && !pcmFrames)
@@ -647,7 +864,9 @@ struct VideoAVDecoder::Impl
 
 	void consumeVideo()
 	{
+		consumedVideo = videoTime;
 		av_frame_unref(video.frame.get());
+		image.reset();
 		video.ready = videoPrepared = false;
 		if (videoIndex >= 0)
 			videoIndex = videoIndex < std::numeric_limits<int64_t>::max() ? videoIndex + 1 : -1;
@@ -732,6 +951,9 @@ struct VideoAVDecoder::Impl
 
 	bool seek(double seconds, bool enableAudio)
 	{
+		// A failed Surface pairing needs a new reader and codec, not a flush.
+		if (acquireFailed && !fallbackToSoftware(-1))
+			return false;
 		error = AsyncVideoError::None;
 		backend = 0;
 		stage.clear();
@@ -743,8 +965,24 @@ struct VideoAVDecoder::Impl
 		int64_t absolute;
 		if (!checkedAdd(origin, time, absolute))
 			return fail(AsyncVideoError::Seek, "seek", "Media seek timestamp overflow");
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		// Drain the single outstanding Surface release before flushing. The
+		// sink has already been reset to the new generation at this point.
+		while (waiting)
+		{
+			if (!pollImage() && !fallbackToSoftware(-1))
+				return false;
+			if (waiting)
+				std::this_thread::sleep_for(std::chrono::microseconds(300));
+		}
+#endif
+		image.reset();
 		if (!seekDemuxer(absolute, enableAudio))
 			return false;
+		history.clear();
+		needKey = false;
+		historyBytes = 0;
+		consumedVideo = resumeFrom = AV_NOPTS_VALUE;
 		for (auto* track : {&video, &audio})
 		{
 			track->packets.clear();
@@ -788,8 +1026,17 @@ struct VideoAVDecoder::Impl
 	std::unique_ptr<ffmpeg::AvioInput> input;
 	AVFormatContext* format = nullptr;
 	const std::atomic<bool>* stop = nullptr;
+	std::shared_ptr<ahb::Reader> androidOutput;
+	std::future<void> retiring;
+	std::shared_ptr<ahb::Image> image;
+	bool waiting = false, acquireFailed = false;
 	Track video, audio;
-	SwsContext* sws = nullptr;
+	// Separate bounded history; it must never block demuxing audio.
+	std::deque<Packet> history;
+	size_t historyBytes = 0;
+	bool needKey = false;
+	int64_t consumedVideo = AV_NOPTS_VALUE, resumeFrom = AV_NOPTS_VALUE;
+	VideoConverter converter;
 	SwrContext* swr = nullptr;
 	AVChannelLayout inputLayout{};
 	AVSampleFormat inputFormat = AV_SAMPLE_FMT_NONE;
@@ -814,11 +1061,31 @@ struct VideoAVDecoder::Impl
 
 VideoAVDecoder::VideoAVDecoder() : impl(std::make_unique<Impl>()) {}
 VideoAVDecoder::~VideoAVDecoder() = default;
-bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* stop) { return impl->open(std::move(source), stop); }
+bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* stop, bool direct)
+{
+	return impl->open(std::move(source), stop, direct);
+}
 bool VideoAVDecoder::seek(double seconds, bool audioEnabled) { return impl->seek(seconds, audioEnabled); }
 VideoAVDecoder::Step VideoAVDecoder::step(bool video, bool audio) { return impl->step(video, audio); }
 const VideoAVDecoder::Info& VideoAVDecoder::info() const { return impl->metadata; }
-bool VideoAVDecoder::hasVideo() const { return impl->video.ready && impl->videoPrepared; }
+bool VideoAVDecoder::usesAndroidOutput() const { return impl->androidOutput != nullptr; }
+bool VideoAVDecoder::fallbackToSoftware(double failedSeconds) { return impl->fallbackToSoftware(failedSeconds); }
+void VideoAVDecoder::discardOldHistory(double seconds)
+{
+	impl->discardOldHistory(static_cast<int64_t>(std::llround(seconds * AV_TIME_BASE)));
+}
+bool VideoAVDecoder::canRecoverVideo() const
+{
+	return impl->androidOutput && impl->error == AsyncVideoError::Decode &&
+		(impl->stage == "AHardwareBuffer" || impl->stage == "send" ||
+		 impl->stage == "receive" || impl->stage == "drain");
+}
+bool VideoAVDecoder::waitingForImage() const { return impl->waiting; }
+std::shared_ptr<ahb::Image> VideoAVDecoder::androidImage() const { return impl->image; }
+bool VideoAVDecoder::hasVideo() const
+{
+	return impl->video.ready && impl->videoPrepared && !impl->waiting && (!impl->androidOutput || impl->image);
+}
 VideoAVDecoder::Video VideoAVDecoder::video() const
 {
 	return {impl->videoIndex, static_cast<double>(impl->videoTime) / AV_TIME_BASE,
@@ -827,13 +1094,10 @@ VideoAVDecoder::Video VideoAVDecoder::video() const
 bool VideoAVDecoder::convertVideo(uint8_t* rgba, int stride)
 {
 	const auto* frame = impl->video.frame.get();
-	impl->sws = sws_getCachedContext(impl->sws, frame->width, frame->height, static_cast<AVPixelFormat>(frame->format),
-		impl->metadata.width, impl->metadata.height, AV_PIX_FMT_RGBA, SWS_BILINEAR, nullptr, nullptr, nullptr);
-	if (!impl->sws)
-		return impl->fail(AsyncVideoError::Decode, "video convert", "Could not create RGBA converter");
 	uint8_t* data[] = {rgba, nullptr, nullptr, nullptr};
 	const int strides[] = {stride, 0, 0, 0};
-	return sws_scale(impl->sws, frame->data, frame->linesize, 0, frame->height, data, strides) == impl->metadata.height ||
+	return impl->converter.convert(*frame, *impl->video.stream->codecpar,
+		impl->metadata.width, impl->metadata.height, AV_PIX_FMT_RGBA, SWS_BILINEAR, data, strides) ||
 		impl->fail(AsyncVideoError::Decode, "video convert", "RGBA conversion failed");
 }
 void VideoAVDecoder::consumeVideo() { impl->consumeVideo(); }
@@ -842,6 +1106,7 @@ void VideoAVDecoder::consumeAudio() { impl->pcmFrames = 0; }
 bool VideoAVDecoder::videoEnded() const { return impl->video.ended && !impl->video.ready; }
 bool VideoAVDecoder::audioEnded() const { return !impl->audio.codec || !impl->audioEnabled || impl->audio.ended && impl->resamplerEnded && !impl->pcmFrames; }
 double VideoAVDecoder::videoEndSeconds() const { return static_cast<double>(impl->videoEnd) / AV_TIME_BASE; }
+size_t VideoAVDecoder::historyBytes() const { return impl->historyBytes; }
 size_t VideoAVDecoder::packetBytes() const { return impl->bytes; }
 size_t VideoAVDecoder::packetCount() const { return impl->packets; }
 bool VideoAVDecoder::packetBudgetBlocked() const { return impl->budgetBlocked; }

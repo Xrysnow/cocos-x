@@ -1,7 +1,10 @@
 ﻿#include "VideoPlayer.h"
+#include "AhbFrame.h"
+#include "VideoCommon.h"
 #include "VideoDecoder.h"
 #include "VideoPlayback.h"
 #include "base/RefPtr.h"
+#include "io/core/FileStream.h"
 #include "renderer/backend/Device.h"
 
 using namespace video;
@@ -23,6 +26,14 @@ cc::IntrusivePtr<Player> Player::createFromStream(cc::io::StreamPtr source)
 	if (!source || !hasCapability(source->capabilities(), Capability::Seek))
 		return nullptr;
 	return createWithDecoder(Decoder::createFromStream(std::move(source)).get());
+}
+
+cc::IntrusivePtr<Player> Player::createAsync(std::string path, const PlaybackOptions& options)
+{
+	auto source = cc::io::FileStream::open(path);
+	if (!source)
+		return nullptr;
+	return createAsync(std::move(source.value), {}, options);
 }
 
 cc::IntrusivePtr<Player> Player::createAsync(cc::io::StreamPtr source, std::function<void()> cancel)
@@ -259,6 +270,12 @@ void Player::applyPlaybackUpdate(PlaybackUpdate update)
 		unschedule(removalKey);
 		if (presentFrame(playback->getFrame()))
 			playback->onFramePresented();
+		else if (auto image = playback->androidImage())
+		{
+			// Request recovery without replacing the last usable Sprite image.
+			image->pool->failed = true;
+			playback->retryPresentation();
+		}
 		else
 			playback->closeAsync(AsyncVideoError::Present);
 	}
@@ -304,12 +321,40 @@ bool Player::presentFrame(const uint8_t* pixels)
 		if (!asyncTextureReady)
 			return false;
 	}
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (!decoder && _texture)
+	{
+		if (auto frame = playback->androidImage())
+		{
+			androidBinding = true;
+			return ahb::publish(_texture->getBackendTexture(), std::move(frame));
+		}
+		// The external image token is a 1x1 allocation. Never upload a
+		// full RGBA frame into it. Replace it only when CPU pixels are ready.
+		if (androidBinding && pixels)
+		{
+			if (!initVideoTexture(size, true))
+				return false;
+			androidBinding = false;
+		}
+	}
+#endif
 	if (!_texture || !pixels)
 		return false;
 	const auto width = _texture->getPixelsWide();
 	const auto height = _texture->getPixelsHigh();
 	if (size.width != width || size.height != height)
 		return false;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (playback->uploadFrame(_texture->getBackendTexture(), width, height))
+	{
+		// Match Texture2D::updateWithMipmaps for a full, straight-alpha frame.
+		_texture->setMaxS(1.0f);
+		_texture->setMaxT(1.0f);
+		_texture->setPremultipliedAlpha(false);
+		return true;
+	}
+#endif
 #ifdef CC_VERSION
 	const auto rgba = !decoder || decoder->getReadFormat() == AV_PIX_FMT_RGBA;
 	const size_t dataSize = static_cast<size_t>(width) * height * (rgba ? 4 : 3);
@@ -329,6 +374,11 @@ void Player::setVideoEndCallback(const std::function<void()>& func)
 
 void Player::saveCurrentFrame(const std::string& path)
 {
+	if (playback->androidImage())
+	{
+		video::logging("saveCurrentFrame requires CPU video output");
+		return;
+	}
 	const auto vbuf = playback->getFrame();
 	if (!vbuf)
 		return;

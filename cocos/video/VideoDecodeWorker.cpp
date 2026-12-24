@@ -1,5 +1,7 @@
 #include "VideoDecodeWorker.h"
+#include "AhbFrame.h"
 #include "VideoCommon.h"
+#include "VideoUpload.h"
 #include "VideoDecoder.h"
 #include "VideoAVDecoder.h"
 #include "VideoAudioSink.h"
@@ -24,7 +26,8 @@ using namespace cc::io;
 namespace
 {
 	constexpr size_t maxFrames = 3;
-	constexpr size_t maxFrameBytes = 64 * 1024 * 1024;
+	constexpr size_t frameCapacity = ahb::maxQueuedImages + maxFrames;
+	constexpr size_t maxFrameBytes = upload::frameBudget;
 }
 
 struct VideoDecodeWorker::State
@@ -37,7 +40,7 @@ struct VideoDecodeWorker::State
 	};
 
 	explicit State(std::function<void()> cancel, const PlaybackOptions& options)
-		: cancel(std::move(cancel)), audioEnabled(options.audioEnabled), mode(options.mode) {}
+		: cancel(std::move(cancel)), audioEnabled(options.audioEnabled), policy(options.decodePolicy), mode(options.mode) {}
 
 	void close()
 	{
@@ -61,16 +64,78 @@ struct VideoDecodeWorker::State
 		}
 	}
 
+	// Worker only. Reserve room for a heap fallback in every logical slot.
+	// The extra mapped buffers cover uploads still owned by the frame ring.
+	upload::Write beginWrite(Frame& frame, size_t bytes)
+	{
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		if (!uploadAttempted)
+		{
+			uploadAttempted = true;
+			uploads = upload::create(bytes, slots);
+		}
+		auto mapped = upload::acquire(uploads, frame.upload);
+		if (mapped.pixels)
+			return mapped;
+#endif
+		upload::Write write;
+		if (!frame.rgba)
+		{
+			frame.rgba = std::make_unique<uint8_t[]>(bytes);
+			write.allocated = bytes;
+		}
+		write.pixels = frame.rgba.get();
+		return write;
+	}
+
+	void releaseSlot(int slot)
+	{
+		used[slot] = false;
+		frames[slot].upload.reset();
+		if (info.softwareFallback)
+			frames[slot].androidImage.reset();
+	}
+
+	void requestFallback(int slot, size_t keep)
+	{
+		fallbackSeconds = frames[slot].seconds;
+		fallbackIndex = frames[slot].index;
+		fallbackRequested = true;
+		while (ready.size() > keep)
+		{
+			releaseSlot(ready.back());
+			ready.pop_back();
+		}
+		eof = false;
+		changed.notify_one();
+	}
+
+	void beginSoftware(size_t bytes)
+	{
+		info.hardwareVideo = false;
+		info.softwareFallback = true;
+		fallbackRequested = false;
+		eof = false;
+		info.videoEnded = false;
+		for (int i = 0; i < slots; ++i)
+			if (!used[i])
+				frames[i].androidImage.reset();
+		// Keep every valid queued AHB. CPU pre-roll must never wait for
+		// a particular native slot to be displayed or a GPU fence to retire.
+		firstSlot = slots;
+		slots = static_cast<int>(std::min(maxFrames, maxFrameBytes / bytes));
+	}
+
 	void clearReady()
 	{
 		for (const auto slot : ready)
-			used[slot] = false;
+			releaseSlot(slot);
 		ready.clear();
 	}
 
 	int freeSlot() const
 	{
-		for (int i = 0; i < slots; ++i)
+		for (int i = firstSlot; i < firstSlot + slots; ++i)
 			if (!used[i])
 				return i;
 		return -1;
@@ -90,9 +155,15 @@ struct VideoDecodeWorker::State
 	std::mutex outputControl;
 	std::condition_variable changed;
 	std::atomic<bool> stop{false};
+	bool fallbackRequested = false;
+	double fallbackSeconds = -1.0;
+	double historyFloor = -1.0;
+	int64_t fallbackIndex = -1;
 	const std::shared_ptr<std::atomic<bool>> finished = std::make_shared<std::atomic<bool>>(false);
 	const std::function<void()> cancel;
 	const bool audioEnabled;
+	const DecodePolicy policy;
+	bool holdAudioForVideo = false;
 	PlayMode mode;
 	bool playbackActive = false;
 	float volume = 1.0f;
@@ -107,9 +178,13 @@ struct VideoDecodeWorker::State
 	bool eof = false;
 	AsyncVideoError error = AsyncVideoError::None;
 	AsyncVideoSnapshot info;
-	int slots = 0;
-	std::array<Frame, maxFrames> frames;
-	std::array<bool, maxFrames> used{};
+	int firstSlot = 0, slots = 0;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	bool uploadAttempted = false;
+	std::shared_ptr<upload::Pool> uploads;
+#endif
+	std::array<Frame, frameCapacity> frames;
+	std::array<bool, frameCapacity> used{};
 	std::deque<int> ready;
 };
 
@@ -287,7 +362,7 @@ std::optional<uint64_t> VideoDecodeWorker::seek(uint32_t frame)
 		output = state->sink;
 	}
 	if (output)
-		output->reset(generation, seconds);
+		output->reset(generation, seconds, state->holdAudioForVideo);
 	state->changed.notify_one();
 	return generation;
 }
@@ -319,7 +394,7 @@ std::optional<uint64_t> VideoDecodeWorker::seekTime(double seconds)
 		output = state->sink;
 	}
 	if (output)
-		output->reset(generation, seconds);
+		output->reset(generation, seconds, state->holdAudioForVideo);
 	state->changed.notify_one();
 	return generation;
 }
@@ -398,6 +473,66 @@ void VideoDecodeWorker::setAudioMuted(bool muted)
 		output->setGain(volume, muted);
 }
 
+bool VideoDecodeWorker::pollRenderer()
+{
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (state->policy != DecodePolicy::Auto)
+		return false;
+	std::lock_guard lock(state->mutex);
+	if (state->stop || state->error != AsyncVideoError::None || state->pendingSeek ||
+		state->fallbackRequested || state->info.softwareFallback)
+		return false;
+	if (presented >= 0 && presentedGeneration == state->generation)
+	{
+		const auto& image = state->frames[presented].androidImage;
+		if (image && image->pool->failed)
+		{
+			state->requestFallback(presented, 0);
+			return true;
+		}
+		if (image && image->pool->draining)
+		{
+			// The current picture is still drawable. Rebuild software video
+			// behind the contiguous prefix that needs no descriptor writes.
+			// Use a real queued PTS as the handoff. If everything through
+			// EOF is already prepared, there is nothing left to decode.
+			if (!state->ready.empty())
+			{
+				size_t keep = 0;
+				while (keep < state->ready.size())
+				{
+					const auto& next = state->frames[state->ready[keep]].androidImage;
+					if (!next || next->pool != image->pool || !next->bindingReady)
+						break;
+					++keep;
+				}
+				if (keep == state->ready.size())
+				{
+					if (state->eof) return false;
+					--keep;
+				}
+				state->requestFallback(state->ready[keep], keep);
+			}
+			return false;
+		}
+	}
+	for (size_t i = 0; i < state->ready.size(); ++i)
+	{
+		const int slot = state->ready[i];
+		const auto& image = state->frames[slot].androidImage;
+		if (!image)
+			continue;
+		if (image->importFailed || (image->pool->draining && !image->bindingReady))
+		{
+			state->requestFallback(slot, i);
+			break;
+		}
+		ahb::prefetch(image);
+	}
+#endif
+	return false;
+}
+
 VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, bool latest)
 {
 	std::lock_guard lock(state->mutex);
@@ -408,7 +543,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		if (state->error != AsyncVideoError::None)
 			return {ReadStatus::Error};
 		const bool audible = state->audioEnabled && state->mode == PlayMode::REALTIME;
-		const bool complete = state->eof && (!audible || !state->playbackActive || state->info.audioEnded &&
+		const bool complete = !state->fallbackRequested && state->eof && (!audible || !state->playbackActive || state->info.audioEnded &&
 			state->info.clockValid && state->info.mediaSeconds >= state->info.videoEndSeconds);
 		return {complete ? ReadStatus::EndOfStream : ReadStatus::Waiting};
 	}
@@ -420,18 +555,34 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	if (!due(state->ready.front()))
 		return {ReadStatus::NotDue};
 
+	// A worker can publish between pollRenderer() and take(), including
+	// just after a seek. Recheck before popping an unprepared picture.
+	const auto needsSoftware = [&]() {
+		const auto slot = state->ready.front();
+		const auto& image = state->frames[slot].androidImage;
+		if (!image || !image->pool->draining || image->bindingReady ||
+			state->fallbackRequested || state->info.softwareFallback)
+			return false;
+		state->requestFallback(slot, 0);
+		return true;
+	};
+	if (needsSoftware())
+		return {ReadStatus::Waiting};
 	if (presented >= 0)
-		state->used[presented] = false;
+		state->releaseSlot(presented);
+	presentedGeneration = state->generation;
 	presented = state->ready.front();
 	state->ready.pop_front();
 	size_t skipped = 0;
-	while (latest && !state->ready.empty() && due(state->ready.front()))
+	while (latest && !state->ready.empty() && due(state->ready.front()) && !needsSoftware())
 	{
-		state->used[presented] = false;
+		state->releaseSlot(presented);
 		presented = state->ready.front();
 		state->ready.pop_front();
 		++skipped;
 	}
+	if (state->audioEnabled && state->frames[presented].androidImage)
+		state->historyFloor = state->frames[presented].seconds;
 	state->changed.notify_one();
 	if (state->audioEnabled && state->mode != PlayMode::REALTIME)
 		state->info.mediaSeconds = state->frames[presented].seconds;
@@ -447,12 +598,12 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 {
 	std::lock_guard lock(state->mutex);
 	auto info = state->info;
+	info.error = state->error;
 	// A paused or blocked worker need not wake up on a focus transition.
 	if (state->audioEnabled)
 		info.audioSuspended = AudioEngine::isSuspended();
 	info.generation = state->generation;
 	info.bufferedFrames = state->ready.size();
-	info.error = state->error;
 	if (state->stop)
 		info.state = state->finished->load() ? AsyncVideoState::Closed : AsyncVideoState::Closing;
 	else if (info.error != AsyncVideoError::None)
@@ -475,7 +626,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	cc::IntrusivePtr decoder{new Decoder()};
 	if (state.stop)
 		return;
-	if (!decoder->openInput(std::move(source), nullptr, false, &state.stop))
+	if (!decoder->openInput(std::move(source), nullptr, false, &state.stop, state.policy))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::Open;
@@ -484,20 +635,19 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	if (state.stop)
 		return;
 
+	bool gpu = decoder->usesAndroidOutput();
 	const size_t width = decoder->rawWidth;
 	const size_t height = decoder->rawHeight;
 	// At least two slots are needed because one backs the presented frame.
 	constexpr auto maxPixelsPerFrame = (maxFrameBytes / 2 - AV_INPUT_BUFFER_PADDING_SIZE) / 4;
-	if (!width || !height || width > maxPixelsPerFrame / height)
+	if (!width || !height || (!gpu && width > maxPixelsPerFrame / height))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
 		return;
 	}
-	const size_t bytes = width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE;
-	const int slots = static_cast<int>(std::min(maxFrames, maxFrameBytes / bytes));
-	for (int i = 0; i < slots; ++i)
-		state.frames[i].rgba = std::make_unique<uint8_t[]>(bytes);
+	const size_t bytes = width <= maxPixelsPerFrame / height ? width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE : 0;
+	const int slots = gpu ? ahb::queueDepth(width, height) : static_cast<int>(std::min(maxFrames, maxFrameBytes / bytes));
 	decoder->targetSize = Size(static_cast<float>(width), static_cast<float>(height));
 	const auto duration = decoder->getContainerDuration();
 	const auto audioTracks = decoder->countContainerAudioTracks();
@@ -508,30 +658,61 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	state.info.duration = duration;
 	state.info.audioTracks = audioTracks;
 	state.frameRate = decoder->getVideoFrameRateForPlayer();
-	state.info.allocatedFrameBytes = bytes * slots;
+	state.info.hardwareVideo = gpu || decoder->isVideoDecoderHardware();
 	state.opened = true;
 
 	uint64_t generation = 0;
+	bool decodeFailed = false;
 	for (;;)
 	{
 		state.changed.wait(lock, [&] {
 			return state.stop || state.pendingSeek ||
-				(!state.eof && state.error == AsyncVideoError::None && state.freeSlot() >= 0);
+				(state.error == AsyncVideoError::None && ((gpu && (decodeFailed || state.fallbackRequested)) ||
+					(!state.eof && state.freeSlot() >= 0)));
 		});
 		if (state.stop)
 			break;
-		if (state.pendingSeek)
+		const bool recover = gpu && (decodeFailed || state.fallbackRequested);
+		if (state.pendingSeek || recover)
 		{
-			const auto request = *state.pendingSeek;
+			const auto request = state.pendingSeek;
 			state.pendingSeek.reset();
+			decodeFailed = false;
+			if (request)
+				generation = request->generation;
+			if (recover && !bytes)
+			{
+				state.error = AsyncVideoError::FrameBudget;
+				continue;
+			}
+			const auto failedSeconds = state.fallbackRequested ? state.fallbackSeconds : -1.0;
+			const auto failedIndex = state.fallbackRequested ? state.fallbackIndex : -1;
+			if (recover)
+				state.eof = false;
 			lock.unlock();
-			double actual = 0.0;
-			const bool landed = request.frame ? decoder->seek(*request.frame) : decoder->seekTime(request.seconds, actual);
+			bool landed;
+			if (request)
+			{
+				double actual;
+				const auto seek = [&] { return request->frame ? decoder->seek(*request->frame) :
+					decoder->seekTime(request->seconds, actual); };
+				landed = (!recover || decoder->switchToSoftwareVideo()) && seek();
+				if (!landed && !recover && gpu && decoder->readError && bytes && !state.stop)
+					landed = decoder->switchToSoftwareVideo() && seek();
+			}
+			else
+				landed = decoder->recoverSoftwareVideo(failedSeconds, failedIndex);
 			lock.lock();
-			generation = request.generation;
-			if (state.generation == generation && !landed)
-				state.error = AsyncVideoError::Seek;
-			if (state.generation == generation && landed)
+			if (gpu && !decoder->usesAndroidOutput())
+			{
+				gpu = false;
+				state.beginSoftware(bytes);
+			}
+			if (state.generation != generation || state.stop)
+				continue;
+			if (!landed)
+				state.error = request ? AsyncVideoError::Seek : AsyncVideoError::Decode;
+			else
 				state.info.state = AsyncVideoState::Ready;
 			continue;
 		}
@@ -540,18 +721,30 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 		state.used[slot] = true;
 		auto& frame = state.frames[slot];
 		lock.unlock();
+		size_t allocated = 0;
 		auto result = decoder->fillPendingFrame();
 		if (result == Decoder::ReadResult::FrameReady && !state.stop)
 		{
-			uint8_t* data[] = {frame.rgba.get(), nullptr, nullptr, nullptr};
-			const int stride[] = {static_cast<int>(width * 4), 0, 0, 0};
-			result = decoder->convertPendingFrame(data, stride);
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+			if (gpu)
+				result = decoder->acquireAndroidImage(frame.androidImage, state.stop);
+			else
+#endif
+			{
+				auto write = state.beginWrite(frame, bytes);
+				allocated = write.allocated;
+				uint8_t* data[] = {write.pixels, nullptr, nullptr, nullptr};
+				const int stride[] = {static_cast<int>(width * 4), 0, 0, 0};
+				result = decoder->convertPendingFrame(data, stride);
+			}
 			frame.index = decoder->tell();
 			frame.seconds = decoder->getFrameTime();
 			frame.duration = decoder->getFrameDuration();
 		}
 		lock.lock();
-		if (state.generation == generation && !state.stop && result == Decoder::ReadResult::FrameReady)
+		state.info.allocatedFrameBytes += allocated;
+		if (state.generation == generation && !state.stop && !state.fallbackRequested &&
+			result == Decoder::ReadResult::FrameReady)
 		{
 			state.ready.push_back(slot);
 			if (!state.info.seekActualSeconds)
@@ -559,11 +752,13 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 			state.info.state = AsyncVideoState::Ready;
 			continue;
 		}
-		state.used[slot] = false;
-		if (state.generation != generation || state.stop)
+		state.releaseSlot(slot);
+		if (state.generation != generation || state.stop || state.fallbackRequested)
 			continue;
 		if (result == Decoder::ReadResult::EndOfStream)
 			state.eof = true;
+		else if (gpu && result == Decoder::ReadResult::Error)
+			decodeFailed = true;
 		else
 			state.error = AsyncVideoError::Decode;
 	}
@@ -578,10 +773,13 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			std::lock_guard lock(state.mutex);
 			if (state.generation != generation || state.stop)
 				return;
-			state.error = decoder.error() == AsyncVideoError::None ? AsyncVideoError::Decode : decoder.error();
-			state.info.errorStage = decoder.errorStage();
-			state.info.errorMessage = decoder.errorMessage();
-			state.info.backendError = decoder.backendError();
+			if (state.error != AsyncVideoError::FrameBudget)
+			{
+				state.error = decoder.error() == AsyncVideoError::None ? AsyncVideoError::Decode : decoder.error();
+				state.info.errorStage = decoder.errorStage();
+				state.info.errorMessage = decoder.errorMessage();
+				state.info.backendError = decoder.backendError();
+			}
 			state.info.audioState = AudioTrackState::Failed;
 			state.info.clockValid = false;
 			output = state.sink;
@@ -589,7 +787,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		if (output)
 			output->setPlaybackAllowed(false);
 	};
-	if (state.stop || !decoder.open(std::move(source), &state.stop))
+	if (state.stop || !decoder.open(std::move(source), &state.stop, state.policy == DecodePolicy::Auto))
 	{
 		std::lock_guard lock(state.mutex);
 		if (!state.stop)
@@ -602,11 +800,12 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		}
 		return;
 	}
+	bool gpu = decoder.usesAndroidOutput();
 	const auto& metadata = decoder.info();
 	const size_t width = static_cast<size_t>(std::max(0, metadata.width));
 	const size_t height = static_cast<size_t>(std::max(0, metadata.height));
 	constexpr auto maxPixelsPerFrame = (maxFrameBytes / 2 - AV_INPUT_BUFFER_PADDING_SIZE) / 4;
-	if (!width || !height || width > maxPixelsPerFrame / height)
+	if (!width || !height || (!gpu && width > maxPixelsPerFrame / height))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
@@ -614,35 +813,60 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		state.info.errorMessage = "RGBA pool cannot hold at least two frames within 64 MiB";
 		return;
 	}
-	const size_t frameBytes = width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE;
-	const int slots = static_cast<int>(std::min(maxFrames, maxFrameBytes / frameBytes));
-	for (int i = 0; i < slots; ++i)
-		state.frames[i].rgba = std::make_unique<uint8_t[]>(frameBytes);
+	const size_t frameBytes = width <= maxPixelsPerFrame / height ? width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE : 0;
+	// A few queued good pictures cover the switch without delaying the audio clock.
+	const int slots = gpu ? ahb::queueDepth(width, height) : static_cast<int>(std::min(maxFrames, maxFrameBytes / frameBytes));
 	{
 		std::lock_guard lock(state.mutex);
 		state.slots = slots;
 		state.frameRate = metadata.frameRate;
+		state.holdAudioForVideo = gpu && metadata.audioTracks != 0;
 		state.info.width = metadata.width;
 		state.info.height = metadata.height;
 		state.info.duration = metadata.duration;
 		state.info.audioTracks = metadata.audioTracks;
 		state.info.selectedAudioStream = metadata.audioStream;
 		state.info.audioState = metadata.audioTracks ? AudioTrackState::Preparing : AudioTrackState::NoTrack;
-		state.info.allocatedFrameBytes = frameBytes * slots;
+		state.info.hardwareVideo = gpu;
 		state.opened = true;
 	}
 
 	uint64_t generation = 0;
 	double targetSeconds = 0.0;
 	uint64_t markedEos = std::numeric_limits<uint64_t>::max();
+	uint64_t pictureReady = std::numeric_limits<uint64_t>::max();
 	auto lastProgress = AudioInternal::playbackTime();
 	auto lastVideoProgress = lastProgress;
+	const auto recover = [&](double seconds) {
+		if (!gpu || state.stop)
+			return false;
+		if (!frameBytes)
+		{
+			std::lock_guard lock(state.mutex);
+			if (state.generation == generation)
+			{
+				state.error = AsyncVideoError::FrameBudget;
+				state.info.errorStage = "software video pool";
+				state.info.errorMessage = "RGBA pool cannot hold at least two frames within 64 MiB";
+				state.info.clockValid = false;
+			}
+			return false;
+		}
+		if (decoder.usesAndroidOutput() && !decoder.fallbackToSoftware(seconds))
+			return false;
+		gpu = false;
+		std::lock_guard lock(state.mutex);
+		state.beginSoftware(frameBytes);
+		return true;
+	};
 	for (;;)
 	{
 		std::optional<State::Seek> request;
 		std::shared_ptr<VideoAudioSink> output;
 		PlayMode mode;
 		bool active;
+		double failedSeconds = -1.0;
+		double historyFloor = -1.0;
 		float volume;
 		bool muted;
 		{
@@ -652,17 +876,28 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			if (state.pendingSeek)
 			{
 				request = state.pendingSeek;
+				generation = request->generation;
 				state.pendingSeek.reset();
 			}
+			historyFloor = state.historyFloor;
+			state.historyFloor = -1.0;
+			if (gpu && state.fallbackRequested && (request || state.error == AsyncVideoError::None))
+				failedSeconds = state.fallbackSeconds;
 			mode = state.mode;
 			active = state.playbackActive;
 			volume = state.volume;
 			muted = state.muted;
 			output = state.sink;
 		}
+		if (gpu && historyFloor >= 0 && !request)
+			decoder.discardOldHistory(historyFloor);
+		if (failedSeconds >= 0 && !recover(failedSeconds))
+		{
+			failDecoder(generation);
+			continue;
+		}
 		if (request)
 		{
-			generation = request->generation;
 			targetSeconds = request->seconds;
 			if (request->frame && *request->frame)
 			{
@@ -679,7 +914,8 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				}
 				targetSeconds = *request->frame / metadata.frameRate;
 			}
-			if (!decoder.seek(targetSeconds, mode == PlayMode::REALTIME))
+			if (!decoder.seek(targetSeconds, mode == PlayMode::REALTIME) ||
+				(gpu && !decoder.usesAndroidOutput() && !recover(-1.0)))
 				failDecoder(generation);
 			else
 			{
@@ -754,7 +990,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					}
 				}
 				if (recovery)
-					output->reset(recovery, audio.mediaSeconds);
+					output->reset(recovery, audio.mediaSeconds, gpu);
 				continue;
 			}
 		}
@@ -776,12 +1012,15 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					{
 						state.info.mediaSeconds = output ? audio.mediaSeconds : targetSeconds;
 						state.monotonicStamp = AudioInternal::playbackTime();
-						state.monotonic = true;
+						// No audio track: exclude Surface startup from the media clock.
+						// A genuine audio tail must keep advancing immediately.
+						state.monotonic = !gpu || metadata.audioTracks ||
+							state.info.seekActualSeconds.has_value() || decoder.videoEnded();
 					}
 					state.updateMonotonic();
-					state.monotonicAdvancing = state.playbackActive;
+					state.monotonicAdvancing = state.monotonic && state.playbackActive;
 					state.info.clock = MediaClock::Monotonic;
-					state.info.clockValid = true;
+					state.info.clockValid = state.monotonic;
 					state.info.latencyValid = false;
 					state.info.outputLatencySeconds.reset();
 					state.info.bufferedAudioSeconds = 0.0;
@@ -818,14 +1057,14 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			if (realtime && clockValid)
 				while (state.ready.size() > 1 && state.frames[state.ready[1]].seconds <= mediaSeconds)
 				{
-					state.used[state.ready.front()] = false;
+					state.releaseSlot(state.ready.front());
 					state.ready.pop_front();
 					++state.info.skippedFrames;
 				}
 			if (realtime && clockValid && state.freeSlot() < 0 && decoder.hasVideo() &&
 				decoder.video().seconds <= mediaSeconds && !state.ready.empty())
 			{
-				state.used[state.ready.front()] = false;
+				state.releaseSlot(state.ready.front());
 				state.ready.pop_front();
 				++state.info.skippedFrames;
 			}
@@ -849,8 +1088,10 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					volume = state.volume;
 					muted = state.muted;
 				}
-				output->reset(generation, targetSeconds);
+				output->reset(generation, targetSeconds, gpu);
 				output->setGain(volume, muted);
+				if (pictureReady == generation)
+					output->pictureReady(generation);
 				output->setPlaybackAllowed(active);
 				audio = output->snapshot();
 			}
@@ -868,6 +1109,21 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				continue;
 		}
 
+		if (decoder.hasVideo() && !gpu && active && realtime && clockValid &&
+			decoder.video().duration > 0 &&
+			decoder.video().seconds + decoder.video().duration < mediaSeconds &&
+			metadata.duration > decoder.video().seconds + 2 * decoder.video().duration)
+		{
+			// A late render failure can leave a backlog after pre-roll. Rebuild
+			// the references but don't turn obsolete outputs into RGBA.
+			std::lock_guard lock(state.mutex);
+			if (state.generation == generation && state.info.softwareFallback && state.info.seekActualSeconds)
+			{
+				decoder.consumeVideo();
+				++state.info.skippedFrames;
+				progress = true;
+			}
+		}
 		if (decoder.hasVideo() && freeSlot >= 0)
 		{
 			{
@@ -878,25 +1134,44 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			}
 			auto& frame = state.frames[freeSlot];
 			const auto video = decoder.video();
-			const bool converted = decoder.convertVideo(frame.rgba.get(), static_cast<int>(width * 4));
+			size_t allocated = 0;
+			bool converted;
+			if (gpu)
+			{
+				frame.androidImage = decoder.androidImage();
+				converted = frame.androidImage != nullptr;
+			}
+			else
+			{
+				auto write = state.beginWrite(frame, frameBytes);
+				allocated = write.allocated;
+				converted = decoder.convertVideo(write.pixels, static_cast<int>(width * 4));
+			}
 			frame.index = video.index;
 			frame.seconds = video.seconds;
 			frame.duration = video.duration;
 			decoder.consumeVideo();
 			{
 				std::lock_guard lock(state.mutex);
-				if (converted && state.generation == generation && !state.stop)
+				state.info.allocatedFrameBytes += allocated;
+				if (converted && state.generation == generation && !state.stop && !state.fallbackRequested)
 				{
 					state.ready.push_back(freeSlot);
 					if (!state.info.seekActualSeconds)
 						state.info.seekActualSeconds = video.seconds;
 				}
 				else
-					state.used[freeSlot] = false;
+					state.releaseSlot(freeSlot);
 				freeSlot = state.freeSlot();
 			}
 			if (!converted)
 				failDecoder(generation);
+			else if (realtime && pictureReady != generation)
+			{
+				pictureReady = generation;
+				if (output)
+					output->pictureReady(generation);
+			}
 			progress = true;
 			lastVideoProgress = AudioInternal::playbackTime();
 		}
@@ -909,6 +1184,15 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		const auto result = decoder.step(freeSlot >= 0, wantAudio);
 		if (result == VideoAVDecoder::Step::Error)
 		{
+			// A render failure may refer to an earlier output than the
+			// codec failure reported in this same step.
+			{
+				std::lock_guard lock(state.mutex);
+				if (state.fallbackRequested && state.generation == generation)
+					failedSeconds = state.fallbackSeconds;
+			}
+			if (decoder.canRecoverVideo() && recover(failedSeconds))
+				continue;
 			failDecoder(generation);
 			continue;
 		}
@@ -924,12 +1208,17 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		const auto now = AudioInternal::playbackTime();
 		{
 			std::unique_lock lock(state.mutex);
+			// close() may have notified while decoder.step() ran unlocked.
+			// Recheck before publishing state or sleeping on an inactive clock.
+			if (state.stop)
+				return;
 			if (state.generation != generation)
 				continue;
 			state.eof = decoder.videoEnded();
 			state.info.videoEnded = decoder.videoEnded();
 			state.info.videoEndSeconds = decoder.videoEndSeconds();
 			state.info.bufferedPacketBytes = decoder.packetBytes();
+			state.info.recoveryPacketBytes = decoder.historyBytes();
 			state.info.bufferedPackets = decoder.packetCount();
 			state.info.timestampEstimated = decoder.timestampEstimated();
 			state.info.timestampGapFrames = decoder.gapFrames();
@@ -968,6 +1257,14 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				audio.buffering && !decoder.audioEnded() && now - lastProgress >= std::chrono::seconds(5);
 			const bool stalledVideo = realtime && state.playbackActive && !state.info.audioSuspended && !decoder.videoEnded() &&
 				!waitingForFutureVideo && now - lastVideoProgress >= std::chrono::seconds(5);
+			if (gpu && stalledVideo && !stalledInput && !stalledAudio)
+			{
+				lock.unlock();
+				if (!recover(-1.0))
+					failDecoder(generation);
+				lastProgress = lastVideoProgress = AudioInternal::playbackTime();
+				continue;
+			}
 			if (stalledInput || stalledAudio || stalledVideo)
 			{
 				state.error = AsyncVideoError::Decode;
@@ -983,10 +1280,15 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			{
 				// Active clocks and AudioPool recycling are sampled independently of
 				// main-thread drawing. Paused full queues sleep until a control/take.
-				if (state.playbackActive && realtime || result == VideoAVDecoder::Step::NeedInput)
+				if (decoder.waitingForImage())
+					state.changed.wait_for(lock, std::chrono::microseconds(300));
+				else if (state.playbackActive && realtime || result == VideoAVDecoder::Step::NeedInput)
 					state.changed.wait_for(lock, std::chrono::milliseconds(5));
 				else
-					state.changed.wait(lock);
+					state.changed.wait(lock, [&] {
+						return state.stop || state.fallbackRequested || state.generation != generation || state.mode != mode ||
+							state.playbackActive != active || (freeSlot < 0 && state.freeSlot() >= 0);
+					});
 			}
 		}
 	}

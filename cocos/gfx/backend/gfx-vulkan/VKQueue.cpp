@@ -22,6 +22,9 @@
  THE SOFTWARE.
 ****************************************************************************/
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbVulkan.h"
+#endif
 #include "VKStd.h"
 
 #include "VKCommandBuffer.h"
@@ -64,6 +67,9 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
 #endif
     device->gpuBufferHub()->flush(device->gpuTransportHub());
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    videoSprite::prepareSubmit(device, _gpuQueue->queueFamilyIndex);
+#endif
     if (!device->gpuTransportHub()->empty(false)) {
         _gpuQueue->commandBuffers.push_back(device->gpuTransportHub()->packageForFlight(false));
     }
@@ -109,6 +115,9 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     }
 
     _gpuQueue->frameSubmitResult = device->gpuFencePool()->submit(_gpuQueue->vkQueue, submitInfo);
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    videoSprite::submitted(device, _gpuQueue->frameSubmitResult);
+#endif
     device->screenCaptureSubmitted(_gpuQueue->frameSubmitResult == VK_SUCCESS);
     if (_gpuQueue->frameSubmitResult != VK_SUCCESS) {
         CC_LOG_ERROR("Vulkan frame submission failed: %d", _gpuQueue->frameSubmitResult);

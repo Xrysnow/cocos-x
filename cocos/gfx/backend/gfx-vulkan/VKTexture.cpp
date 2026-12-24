@@ -22,6 +22,9 @@
  THE SOFTWARE.
 ****************************************************************************/
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbVulkan.h"
+#endif
 #include "VKTexture.h"
 #include "VKCommandBuffer.h"
 #include "VKCommands.h"
@@ -101,6 +104,9 @@ void CCVKTexture::createTextureView(bool initGPUTextureView) {
 }
 
 void CCVKTexture::doDestroy() {
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    if (!_isTextureView && _gpuTexture) videoSprite::forget(_gpuTexture.get());
+#endif
     if (_retirementSignal && _gpuTexture && !_isTextureView && !_gpuTexture->swapchain &&
         !hasAnyFlags(_gpuTexture->flags, TextureFlagBit::EXTERNAL_NORMAL | TextureFlagBit::EXTERNAL_OES))
         _gpuTexture->retirementSignal = std::move(_retirementSignal);

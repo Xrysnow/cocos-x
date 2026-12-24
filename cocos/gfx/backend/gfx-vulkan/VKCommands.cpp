@@ -1138,7 +1138,8 @@ void cmdFuncCCVKCreateComputePipelineState(CCVKDevice *device, CCVKGPUPipelineSt
                                       1, &createInfo, nullptr, &gpuPipelineState->vkPipeline));
 }
 
-void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineState *gpuPipelineState) {
+VkResult createSpriteCompatiblePipeline(CCVKDevice *device, const CCVKGPUPipelineState *gpuPipelineState,
+                                        VkPipelineLayout layout, VkPipeline *pipeline) {
     static ccstd::vector<VkPipelineShaderStageCreateInfo> stageInfos;
     static ccstd::vector<VkVertexInputBindingDescription> bindingDescriptions;
     static ccstd::vector<VkVertexInputAttributeDescription> attributeDescriptions;
@@ -1317,7 +1318,7 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
     blendTargets.resize(blendTargetCount, {});
 
     for (size_t i = 0U; i < blendTargetCount; ++i) {
-        BlendTarget &target = i >= gpuPipelineState->bs.targets.size()
+        const BlendTarget &target = i >= gpuPipelineState->bs.targets.size()
                                   ? gpuPipelineState->bs.targets[0]
                                   : gpuPipelineState->bs.targets[i];
 
@@ -1330,7 +1331,7 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
         blendTargets[i].alphaBlendOp = VK_BLEND_OPS[toNumber(target.blendAlphaEq)];
         blendTargets[i].colorWriteMask = mapVkColorComponentFlags(target.blendColorMask);
     }
-    Color &blendColor = gpuPipelineState->bs.blendColor;
+    const Color &blendColor = gpuPipelineState->bs.blendColor;
 
     VkPipelineColorBlendStateCreateInfo colorBlendState{VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO};
     // colorBlendState.logicOpEnable;
@@ -1355,7 +1356,7 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
 
     ///////////////////// References /////////////////////
 
-    createInfo.layout = gpuPipelineState->gpuPipelineLayout->vkPipelineLayout;
+    createInfo.layout = layout;
     createInfo.renderPass = gpuPipelineState->gpuRenderPass->vkRenderPass;
     createInfo.subpass = gpuPipelineState->subpass;
 
@@ -1363,8 +1364,13 @@ void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineS
     auto *pipelineCache = device->pipelineCache();
     CC_ASSERT(pipelineCache != nullptr);
     pipelineCache->setDirty();
-    VK_CHECK(vkCreateGraphicsPipelines(device->gpuDevice()->vkDevice, pipelineCache->getHandle(),
-                                       1, &createInfo, nullptr, &gpuPipelineState->vkPipeline));
+    return vkCreateGraphicsPipelines(device->gpuDevice()->vkDevice, pipelineCache->getHandle(),
+                                     1, &createInfo, nullptr, pipeline);
+}
+
+void cmdFuncCCVKCreateGraphicsPipelineState(CCVKDevice *device, CCVKGPUPipelineState *gpuPipelineState) {
+    VK_CHECK(createSpriteCompatiblePipeline(device, gpuPipelineState,
+             gpuPipelineState->gpuPipelineLayout->vkPipelineLayout, &gpuPipelineState->vkPipeline));
 }
 
 void cmdFuncCCVKCreateGeneralBarrier(CCVKDevice * /*device*/, CCVKGPUGeneralBarrier *gpuGeneralBarrier) {
@@ -1541,7 +1547,7 @@ void cmdFuncCCVKUpdateBuffer(CCVKDevice *device, CCVKGPUBuffer *gpuBuffer, const
 }
 
 void cmdFuncCCVKCopyBuffersToTexture(CCVKDevice *device, const uint8_t *const *buffers, CCVKGPUTexture *gpuTexture,
-                                     const BufferTextureCopy *regions, uint32_t count, const CCVKGPUCommandBuffer *gpuCommandBuffer) {
+                                     const BufferTextureCopy *regions, uint32_t count, const CCVKGPUCommandBuffer *gpuCommandBuffer, VkBuffer stagedSource) {
     ccstd::vector<ThsvsAccessType> &curTypes = gpuTexture->currentAccessTypes;
 
     ThsvsImageBarrier barrier{};
@@ -1579,6 +1585,16 @@ void cmdFuncCCVKCopyBuffersToTexture(CCVKDevice *device, const uint8_t *const *b
     uint32_t idx = 0;
     for (size_t i = 0U; i < count; ++i) {
         const BufferTextureCopy &region{regions[i]};
+        if (stagedSource) {
+            CC_ASSERT(count == 1 && !buffers);
+            VkBufferImageCopy copy{};
+            copy.imageSubresource = {gpuTexture->aspectMask, region.texSubres.mipLevel, region.texSubres.baseArrayLayer, 1};
+            copy.imageOffset = {region.texOffset.x, region.texOffset.y, region.texOffset.z};
+            copy.imageExtent = {region.texExtent.width, region.texExtent.height, region.texExtent.depth};
+            vkCmdCopyBufferToImage(gpuCommandBuffer->vkCommandBuffer, stagedSource, gpuTexture->vkImage,
+                                   VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 1, &copy);
+            continue;
+        }
 
         Offset offset{
             region.texOffset.x == 0 ? 0 : utils::alignTo(region.texOffset.x, static_cast<int32_t>(blockSize.first)),

@@ -22,6 +22,10 @@
  THE SOFTWARE.
 ****************************************************************************/
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbVulkan.h"
+#include "video/VideoUpload.h"
+#endif
 #include "VKDevice.h"
 #include <bit>
 #include "VKBuffer.h"
@@ -197,6 +201,25 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     }
 #endif
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    VkPhysicalDeviceSamplerYcbcrConversionFeatures yuv{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_SAMPLER_YCBCR_CONVERSION_FEATURES};
+    const auto physical = _gpuContext->physicalDevice;
+    if (_gpuDevice->minorVersion >= 1 &&
+        isExtensionSupported(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME, _gpuDevice->extensions) &&
+        isExtensionSupported(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME, _gpuDevice->extensions)) {
+        VkPhysicalDeviceFeatures2 query{VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2};
+        query.pNext = &yuv;
+        vkGetPhysicalDeviceFeatures2(physical, &query);
+        if (yuv.samplerYcbcrConversion) {
+            requestedExtensions.push_back(VK_ANDROID_EXTERNAL_MEMORY_ANDROID_HARDWARE_BUFFER_EXTENSION_NAME);
+            requestedExtensions.push_back(VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME);
+            if (_gpuDevice->minorVersion >= 2)
+                requestedVulkan11Features.samplerYcbcrConversion = VK_TRUE;
+            else
+                requestedFeatures2.pNext = &yuv;
+        }
+    }
+#endif
     // just filter out the unsupported layers & extensions
     for (const char *layer : requestedLayers) {
         if (isLayerSupported(layer, _gpuDevice->layers)) {
@@ -255,6 +278,10 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
 
     volkLoadDevice(_gpuDevice->vkDevice);
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    videoSprite::initialize(yuv.samplerYcbcrConversion && vkGetAndroidHardwareBufferPropertiesANDROID &&
+                            vkCreateSamplerYcbcrConversion);
+#endif
     SPIRVUtils::getInstance()->initialize(static_cast<int>(_gpuDevice->minorVersion));
 
     ///////////////////// Gather Device Properties /////////////////////
@@ -518,6 +545,9 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     _version = StringUtil::format("%d.%d.%d", VK_VERSION_MAJOR(apiVersion),
                                   VK_VERSION_MINOR(apiVersion), VK_VERSION_PATCH(apiVersion));
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    video::upload::initialize();
+#endif
     CC_LOG_INFO("Vulkan device initialized.");
     CC_LOG_INFO("RENDERER: %s", _renderer.c_str());
     CC_LOG_INFO("VENDOR: %s", _vendor.c_str());
@@ -540,6 +570,10 @@ void CCVKDevice::doDestroy() {
         if (idleResult != VK_SUCCESS) CC_LOG_ERROR("Vulkan teardown idle failed: %d", idleResult);
     }
 
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    video::upload::shutdown();
+    videoSprite::shutdown();
+#endif
     // Join the reader while its device and VMA allocations are still valid.
     _screenCapture.reset();
     SPIRVUtils::getInstance()->destroy();
@@ -911,6 +945,9 @@ void CCVKDevice::present() {
     pollGpuCompletions(false);
     gpuFencePool()->reset();
     gpuRecycleBin()->clear();
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+    video::upload::retire();
+#endif
     gpuStagingBufferPool()->reset();
     gpuStagingBufferPool()->shrinkSize();
 

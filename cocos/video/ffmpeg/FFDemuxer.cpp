@@ -1,4 +1,7 @@
-﻿#include "FFDemuxer.h"
+﻿#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/AhbFrame.h"
+#endif
+#include "FFDemuxer.h"
 #include "FFPointer.h"
 #include "FFAvio.h"
 #include <new>
@@ -93,6 +96,33 @@ bool Demuxer::setVideoReceiver(FrameReceiver* receiver, int streamIndex)
 		return false;
 	}
 	return setReceiver(receiver, AVMEDIA_TYPE_VIDEO, streamIndex);
+}
+
+bool Demuxer::switchToSoftwareVideo(int streamIndex)
+{
+	auto previous = getInputStream(streamIndex);
+	if (!androidOutput || !previous || !isSeekable() || isCancelled() || input->readError())
+		return false;
+	auto stream = previous->getStream();
+	auto receiver = previous->getFrameReceiver();
+	if (!receiver || stream->codecpar->codec_id != AV_CODEC_ID_H264)
+		return false;
+
+	auto decoder = VideoDecoder::createByName("h264");
+	if (!decoder)
+		return false;
+	// Bound frame threading while catching up from the preceding keyframe.
+	decoder->getCodecContext()->thread_count = 6;
+	auto replacement = VideoInputStream::create(decoder, containerContext, stream, false);
+	if (!replacement)
+		return false;
+
+	// Release queued codec buffers before the codec, then its Surface owner.
+	receiver->clear();
+	replacement->setFrameReceiver(receiver);
+	inputStreams.insert(streamIndex, replacement);
+	androidOutput.reset();
+	return true;
 }
 
 Demuxer::StepResult Demuxer::step()
@@ -264,10 +294,24 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 	switch (stream->codecpar->codec_type)
 	{
 	case AVMEDIA_TYPE_VIDEO:
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		if (androidOutput && codecID == AV_CODEC_ID_H264)
+		{
+			auto decoder = VideoDecoder::createByName("h264_mediacodec");
+			if (decoder && video::ahb::configure(*androidOutput, decoder->getCodecContext(), *stream->codecpar))
+			{
+				// Surface output needs no software format or transfer context.
+				input = VideoInputStream::create(decoder, containerContext, stream, false);
+				if (input)
+					break;
+			}
+		}
+		androidOutput.reset();
+#endif
 		if (auto decoder = VideoDecoder::createById(codecID))
 		{
-			input = VideoInputStream::create(decoder, containerContext, stream);
-			if (!input)
+			input = VideoInputStream::create(decoder, containerContext, stream, allowHardware);
+			if (!input && allowHardware)
 			{
 				// Start software fallback with a fresh context and stream parameters.
 				if (auto software = VideoDecoder::createById(codecID))

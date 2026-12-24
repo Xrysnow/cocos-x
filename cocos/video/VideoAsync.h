@@ -13,10 +13,15 @@ namespace video
 	enum class AudioTrackState { Disabled, NoTrack, Preparing, Active, Ended, Failed };
 	enum class MediaClock { Scheduler, AudioCalibrated, AudioUncalibrated, Monotonic };
 
+	enum class DecodePolicy { Auto, Software };
+
 	struct PlaybackOptions
 	{
 		PlayMode mode = PlayMode::STEP;
 		bool audioEnabled = false;
+		// Auto can use an external Android image for the standard Sprite.
+		// Select Software for screenshots, custom materials or reusable RGBA.
+		DecodePolicy decodePolicy = DecodePolicy::Auto;
 	};
 
 	// Main-thread view. Time and frame index describe the last presented frame.
@@ -59,5 +64,12 @@ namespace video
 		std::string errorStage;
 		int backendError = 0;
 		std::string errorMessage;
+		// Selected decoder, including AHB output. Changes on recovery.
+		bool hardwareVideo = false;
+		// Sticky for this session. Initial software selection is not a recovery.
+		bool softwareFallback = false;
+		size_t recoveryPacketBytes = 0;
+		// RGBA frames queued directly from mapped Vulkan upload memory.
+		uint64_t directUploadFrames = 0;
 	};
 }

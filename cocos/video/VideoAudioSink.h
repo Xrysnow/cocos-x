@@ -48,7 +48,8 @@ namespace video
 		VideoAudioSink(const VideoAudioSink&) = delete;
 		VideoAudioSink& operator=(const VideoAudioSink&) = delete;
 		// Reset immediately silences and rejects earlier-generation payloads.
-		bool reset(uint64_t generation, double mediaSeconds);
+		bool reset(uint64_t generation, double mediaSeconds, bool waitForPicture = false);
+		void pictureReady(uint64_t generation);
 		void setPlaybackAllowed(bool allowed);
 		bool setGain(float volume, bool muted);
 		SubmitResult submit(uint64_t generation, const int16_t* stereo, size_t frames);
@@ -61,13 +62,14 @@ namespace video
 	private:
 		Snapshot sampleLocked(bool mayStart = true);
 		void updateFreezeLocked(bool frozen, double now);
-		bool createSourceLocked();
+		bool createSourceLocked(bool direct);
 		void failLocked(const std::string& message, int code = 0);
 		std::mutex mutex;
 		cc::AudioSource* source = nullptr; // owns the initial Ref reference
 		Snapshot state;
 		uint64_t queueGeneration = 0;
 		double anchorSeconds = 0.0;
+		double waitUntil = 0.0;
 		bool allowed = false;
 		bool closed = false;
 		bool eos = false;

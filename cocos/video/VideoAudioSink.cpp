@@ -25,9 +25,11 @@ namespace video
 		close();
 	}
 
-	bool VideoAudioSink::createSourceLocked()
+	bool VideoAudioSink::createSourceLocked(bool direct)
 	{
-		source = cc::AudioSource::create(SampleRate, 16, 2, 10).detach();
+		// AAC frames can split into 960 + 64 samples. Allow the direct path
+		// to use the existing 200 ms sample budget even with short buffers.
+		source = cc::AudioSource::create(SampleRate, 16, 2, direct ? 20 : 10).detach();
 		if (!source)
 		{
 			failLocked("Could not create the video audio output queue");
@@ -42,7 +44,7 @@ namespace video
 		return true;
 	}
 
-	bool VideoAudioSink::reset(uint64_t generation, double mediaSeconds)
+	bool VideoAudioSink::reset(uint64_t generation, double mediaSeconds, bool waitForPicture)
 	{
 		std::lock_guard<std::mutex> lock(mutex);
 		if (closed || !std::isfinite(mediaSeconds) || mediaSeconds < 0.0)
@@ -68,6 +70,9 @@ namespace video
 		state.mediaSeconds = mediaSeconds;
 		state.underruns = underruns;
 		anchorSeconds = mediaSeconds;
+		// A new Surface may return its first frame after the PCM queue fills.
+		// Bound the hold so that a long audio lead or missing video cannot stall playback.
+		waitUntil = waitForPicture ? steadySeconds() + 0.35 : 0.0;
 		eos = false;
 		started = false;
 		rebuffering = true;
@@ -75,11 +80,18 @@ namespace video
 		lastSampleTime = lastLatency = lastValidTime = failureSince = 0.0;
 		frozenSince = (!allowed || cc::AudioEngine::isSuspended()) ? steadySeconds() : 0.0;
 		outputRevision = cc::AudioEngine::getOutputRevision();
-		if (!source && !createSourceLocked())
+		if (!source && !createSourceLocked(waitForPicture))
 			return false;
 		queueGeneration = source->getQueuePlaybackSnapshot().generation;
 		source->setQueuePlaybackAllowed(allowed);
 		return true;
+	}
+
+	void VideoAudioSink::pictureReady(uint64_t generation)
+	{
+		std::lock_guard<std::mutex> lock(mutex);
+		if (!closed && state.generation == generation)
+			waitUntil = 0.0;
 	}
 
 	void VideoAudioSink::setPlaybackAllowed(bool value)
@@ -319,7 +331,7 @@ namespace video
 		state.buffering = !state.ended && rebuffering;
 		// Short blocks after a seek can fill every AL buffer before 100 ms.
 		// Only playback can free a slot for the next block in that case.
-		if (mayStart && allowed && !sample.suspended && !state.ended && !state.playing &&
+		if (mayStart && allowed && now >= waitUntil && !sample.suspended && !state.ended && !state.playing &&
 			((!rebuffering && sample.state == AL_PAUSED) ||
 			 (rebuffering && state.bufferedFrames > 0 &&
 			  (state.bufferedFrames >= SampleRate / 10 || eos || source->getFreeBufferCount() == 0))))

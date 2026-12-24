@@ -286,7 +286,7 @@ void VideoInputStream::addToContainerInfo(ContainerInfo* containerInfo)
 
 	info.bitRate = calculateBitRate(codecContext);
 
-	info.codec = avcodec_find_decoder(codecContext->codec_id);
+	info.codec = codecContext->codec;
 	info.format = codecContext->pix_fmt;
 	info.formatName = av_get_pix_fmt_name(info.format);
 	info.width = codecContext->width;

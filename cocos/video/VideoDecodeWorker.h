@@ -6,6 +6,8 @@
 #include <memory>
 #include <optional>
 
+namespace video::ahb { struct Image; }
+namespace video::upload { struct Buffer; }
 namespace video
 {
 	class VideoDecodeWorker final
@@ -15,6 +17,8 @@ namespace video
 		struct Frame
 		{
 			std::unique_ptr<uint8_t[]> rgba;
+			std::shared_ptr<upload::Buffer> upload;
+			std::shared_ptr<ahb::Image> androidImage;
 			int64_t index = -1;
 			double seconds = -1.0;
 			double duration = 0.0;
@@ -38,6 +42,7 @@ namespace video
 		void setPlaybackActive(bool active);
 		void setAudioVolume(float volume);
 		void setAudioMuted(bool muted);
+		bool pollRenderer();
 		Read take(std::optional<double> deadline = {}, bool latest = false);
 		const Frame* presentedFrame() const;
 		AsyncVideoSnapshot snapshot() const;
@@ -54,5 +59,6 @@ namespace video
 
 		std::shared_ptr<State> state;
 		int presented = -1;
+		uint64_t presentedGeneration = 0;
 	};
 }

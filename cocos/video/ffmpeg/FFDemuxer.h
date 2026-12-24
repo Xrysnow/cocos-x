@@ -9,6 +9,7 @@
 #include "FFFrameReceiver.h"
 #include "FFInputStream.h"
 
+namespace video::ahb { struct Reader; }
 namespace ffmpeg
 {
 	class AvioInput;
@@ -25,8 +26,11 @@ namespace ffmpeg
 		// Returns an owned reference.
 		static cc::IntrusivePtr<Demuxer> create(cc::io::StreamPtr source, const char* name, const std::atomic<bool>* stop);
 
+		bool allowHardware = true;
+		std::shared_ptr<video::ahb::Reader> androidOutput;
 		bool setAudioReceiver(FrameReceiver* receiver, int streamIndex = -1);
 		bool setVideoReceiver(FrameReceiver* receiver, int streamIndex = -1);
+		bool switchToSoftwareVideo(int streamIndex);
 		enum class StepResult { Progress, NeedInput, EndOfStream, Error };
 		StepResult step();
 		bool seekTimestamp(int streamIndex, int64_t timestamp);

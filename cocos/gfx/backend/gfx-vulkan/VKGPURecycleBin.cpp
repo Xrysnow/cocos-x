@@ -86,6 +86,7 @@ void CCVKGPURecycleBin::collect(const CCVKGPUBuffer *buffer) {
 }
 
 void CCVKGPURecycleBin::clear() {
+    _sources.clear();
     for (uint32_t i = 0U; i < _count; ++i) {
         Resource &res = _resources[i];
         switch (res.type) {

@@ -1,6 +1,7 @@
 #include "VideoPlayback.h"
 #include <cmath>
 #include "VideoDecodeWorker.h"
+#include "VideoUpload.h"
 #include "VideoCommon.h"
 #include <algorithm>
 #include <limits>
@@ -44,7 +45,7 @@ std::unique_ptr<VideoPlayback> VideoPlayback::create(Decoder* source)
 		return nullptr;
 
 	auto playback = std::unique_ptr<VideoPlayback>(new VideoPlayback(source));
-	const auto first = source->readFrame(&playback->pixels);
+	const auto first = source->readFrameImpl(std::nullopt, &playback->pixels, &playback->syncUpload);
 	if (first == Decoder::ReadResult::Error || first == Decoder::ReadResult::EndOfStream)
 		return nullptr;
 	if (first == Decoder::ReadResult::FrameReady)
@@ -188,6 +189,7 @@ void VideoPlayback::syncDecoderGeneration()
 		return;
 
 	decoderGeneration = decoder->getGeneration();
+	syncUpload.reset();
 	pixels = nullptr;
 	if (state == State::Ended || state == State::Failed)
 		state = State::Stopped;
@@ -205,14 +207,43 @@ uint64_t VideoPlayback::getGeneration() const
 	return worker ? worker->snapshot().generation : async ? async->generation : decoder->getGeneration();
 }
 
+std::shared_ptr<ahb::Image> VideoPlayback::androidImage() const
+{
+	const auto frame = worker ? worker->presentedFrame() : nullptr;
+	return frame ? frame->androidImage : nullptr;
+}
+
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+bool VideoPlayback::uploadFrame(cc::backend::TextureBackend* texture, uint32_t width, uint32_t height)
+{
+	const auto frame = worker ? worker->presentedFrame() : nullptr;
+	const auto& source = frame ? frame->upload : syncUpload;
+	if (!source || !upload::publish(texture, source, width, height))
+		return false;
+	if (async)
+		++async->directUploadFrames;
+	return true;
+}
+#endif
+
 const uint8_t* VideoPlayback::getFrame() const
 {
 	if (async)
 	{
 		const auto frame = worker ? worker->presentedFrame() : nullptr;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+		if (frame && frame->upload)
+			return upload::pixels(*frame->upload);
+#endif
 		return frame ? frame->rgba.get() : nullptr;
 	}
-	return decoderGeneration == decoder->getGeneration() ? pixels : nullptr;
+	if (!pixels || decoderGeneration != decoder->getGeneration())
+		return nullptr;
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	if (syncUpload)
+		return upload::pixels(*syncUpload);
+#endif
+	return pixels;
 }
 
 PlaybackUpdate VideoPlayback::seekFrame(uint32_t frame)
@@ -233,7 +264,7 @@ PlaybackUpdate VideoPlayback::seekFrame(uint32_t frame)
 		return PlaybackUpdate::NoFrame;
 
 	uint8_t* decoded = nullptr;
-	if (decoder->readFrame(&decoded) != Decoder::ReadResult::FrameReady)
+	if (decoder->readFrameImpl(std::nullopt, &decoded, &syncUpload) != Decoder::ReadResult::FrameReady)
 		return PlaybackUpdate::NoFrame;
 
 	pixels = decoded;
@@ -290,7 +321,7 @@ bool VideoPlayback::seekTime(double seconds)
 		return true;
 	}
 	uint8_t* decoded = nullptr;
-	if (decoder->readFrame(&decoded) != Decoder::ReadResult::FrameReady)
+	if (decoder->readFrameImpl(std::nullopt, &decoded, &syncUpload) != Decoder::ReadResult::FrameReady)
 		return false;
 	pixels = decoded;
 	mediaTime = actual;
@@ -354,6 +385,7 @@ std::optional<AsyncVideoSnapshot> VideoPlayback::getAsyncSnapshot() const
 			info.error = async->error;
 	}
 	info.frame = async->frame;
+	info.directUploadFrames = async->directUploadFrames;
 	info.seconds = async->seconds;
 	info.skippedFrames += async->skippedFrames;
 	if (!usesDeviceClock())
@@ -373,6 +405,7 @@ void VideoPlayback::closeAsync(AsyncVideoError error)
 	closeCompletion = worker->completion();
 	worker.reset();
 	++async->generation;
+	async->hardwareVideo = false;
 	async->state = error == AsyncVideoError::None ? AsyncVideoState::Closing : AsyncVideoState::Failed;
 	async->error = error;
 	async->bufferedFrames = 0;
@@ -383,6 +416,8 @@ void VideoPlayback::closeAsync(AsyncVideoError error)
 
 PlaybackUpdate VideoPlayback::tickAsync(double seconds)
 {
+	if (worker->pollRenderer() && (state != State::Playing || mode != PlayMode::REALTIME))
+		awaitingLanding = true;
 	const auto info = worker->snapshot();
 	if (info.error != AsyncVideoError::None)
 		return failAsyncRead();
@@ -496,11 +531,23 @@ PlaybackUpdate VideoPlayback::readAsync(double seconds, bool nextFrame, bool man
 PlaybackUpdate VideoPlayback::failAsyncRead()
 {
 	state = State::Failed;
+	// A failed landing or manual advance must not request another tick.
+	// An explicit seek starts a new landing and reschedules the player.
+	awaitingLanding = pendingManualAdvance = false;
 	syncPlaybackPermission();
 	async->state = AsyncVideoState::Failed;
 	const auto workerError = worker->snapshot().error;
 	async->error = workerError == AsyncVideoError::None ? AsyncVideoError::Decode : workerError;
 	return PlaybackUpdate::Error;
+}
+
+void VideoPlayback::retryPresentation()
+{
+	if (worker)
+	{
+		worker->pollRenderer();
+		awaitingLanding = true;
+	}
 }
 
 void VideoPlayback::onFramePresented()
@@ -528,7 +575,7 @@ PlaybackUpdate VideoPlayback::advanceImpl(double seconds, bool nextFrame)
 
 	atStart = false;
 	uint8_t* decoded = nullptr;
-	switch (nextFrame ? decoder->readFrame(&decoded) : decoder->readFrameAt(mediaTime, &decoded))
+	switch (decoder->readFrameImpl(nextFrame ? std::nullopt : std::optional{mediaTime}, &decoded, &syncUpload))
 	{
 	case Decoder::ReadResult::FrameReady:
 		pixels = decoded;
