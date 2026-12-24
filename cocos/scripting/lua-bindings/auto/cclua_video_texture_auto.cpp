@@ -5,6 +5,28 @@
 #include "video/VideoPlayMode.h"
 #include "video/VideoPlayer.h"
 
+int luaReg_cc_video_texture_videoPlayMode(lua_State* lua_S)
+{
+	LUA_ENTRY("video");
+	LUA_ENUM_DEF("PlayMode");
+	LUA_ENUM_ENTRY("STEP", video::PlayMode::STEP);
+	LUA_ENUM_ENTRY("REALTIME", video::PlayMode::REALTIME);
+	LUA_ENUM_ENTRY("FRAME", video::PlayMode::FRAME);
+	LUA_ENUM_ENTRY("MANUAL", video::PlayMode::MANUAL);
+	LUA_ENUM_END();
+	LUA_ENTRY_END(1);
+	return 0;
+}
+int luaReg_cc_video_texture_videoDecodePolicy(lua_State* lua_S)
+{
+	LUA_ENTRY("video");
+	LUA_ENUM_DEF("DecodePolicy");
+	LUA_ENUM_ENTRY("AUTO", video::DecodePolicy::Auto);
+	LUA_ENUM_ENTRY("SOFTWARE", video::DecodePolicy::Software);
+	LUA_ENUM_END();
+	LUA_ENTRY_END(1);
+	return 0;
+}
 int lua_video_Decoder_getAudioBitRate(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("video.Decoder", "video.Decoder:getAudioBitRate");
@@ -245,18 +267,6 @@ int luaReg_cc_video_texture_videoDecoder(lua_State* lua_S)
 	LUA_ENTRY_END(1);
 	return 0;
 }
-int luaReg_cc_video_texture_videoPlayMode(lua_State* lua_S)
-{
-	LUA_ENTRY("video");
-	LUA_ENUM_DEF("PlayMode");
-	LUA_ENUM_ENTRY("STEP", video::PlayMode::STEP);
-	LUA_ENUM_ENTRY("REALTIME", video::PlayMode::REALTIME);
-	LUA_ENUM_ENTRY("FRAME", video::PlayMode::FRAME);
-	LUA_ENUM_ENTRY("MANUAL", video::PlayMode::MANUAL);
-	LUA_ENUM_END();
-	LUA_ENTRY_END(1);
-	return 0;
-}
 int lua_video_Player_advance(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("video.Player", "video.Player:advance");
@@ -269,10 +279,34 @@ int lua_video_Player_advanceFrame(lua_State* lua_S)
 	LUA_TRY_INVOKE(0, &video::Player::advanceFrame);
 	LUA_INVOKE_FOOTER("0");
 }
+int lua_video_Player_closeAsync(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:closeAsync");
+	LUA_TRY_INVOKE(0, &video::Player::closeAsync);
+	LUA_INVOKE_FOOTER("0");
+}
+int lua_video_Player_getAsyncSnapshot(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:getAsyncSnapshot");
+	LUA_TRY_INVOKE_R(0, &video::Player::getAsyncSnapshot);
+	LUA_INVOKE_FOOTER("0");
+}
+int lua_video_Player_getAudioVolume(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:getAudioVolume");
+	LUA_TRY_INVOKE_R(0, &video::Player::getAudioVolume);
+	LUA_INVOKE_FOOTER("0");
+}
 int lua_video_Player_getDecoder(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("video.Player", "video.Player:getDecoder");
 	LUA_TRY_INVOKE_R(0, &video::Player::getDecoder);
+	LUA_INVOKE_FOOTER("0");
+}
+int lua_video_Player_isAudioMuted(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:isAudioMuted");
+	LUA_TRY_INVOKE_R(0, &video::Player::isAudioMuted);
 	LUA_INVOKE_FOOTER("0");
 }
 int lua_video_Player_pausePlayback(lua_State* lua_S)
@@ -297,6 +331,24 @@ int lua_video_Player_seekFrame(lua_State* lua_S)
 {
 	LUA_INVOKE_HEADER("video.Player", "video.Player:seekFrame");
 	LUA_TRY_INVOKE(1, &video::Player::seekFrame);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_video_Player_seekTime(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:seekTime");
+	LUA_TRY_INVOKE_R(1, &video::Player::seekTime);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_video_Player_setAudioMuted(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:setAudioMuted");
+	LUA_TRY_INVOKE(1, &video::Player::setAudioMuted);
+	LUA_INVOKE_FOOTER("1");
+}
+int lua_video_Player_setAudioVolume(lua_State* lua_S)
+{
+	LUA_INVOKE_HEADER("video.Player", "video.Player:setAudioVolume");
+	LUA_TRY_INVOKE(1, &video::Player::setAudioVolume);
 	LUA_INVOKE_FOOTER("1");
 }
 int lua_video_Player_setAutoRemove(lua_State* lua_S)
@@ -341,6 +393,17 @@ int lua_video_Player_create(lua_State* lua_S)
 	LUA_TRY_INVOKE_R(1, &video::Player::create);
 	LUA_SINVOKE_FOOTER("1");
 }
+int lua_video_Player_createAsync_1(lua_State* lua_S)
+{
+	LUA_SINVOKE_HEADER("video.Player", "video.Player:createAsync");
+	if (argc == 2 && !ok && !lua::video_detail::stringArgument(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(2, (static_cast<cc::IntrusivePtr<video::Player>(*)(std::string, const video::PlaybackOptions&)>(&video::Player::createAsync)));
+	}
+	if (argc == 1 && !ok && !lua::video_detail::stringArgument(lua_S, 2)) { arg_cur = 1; } else {
+	LUA_TRY_INVOKE_R(1, [](std::string arg0){{return video::Player::createAsync(std::move(arg0));}});
+	}
+	LUA_SINVOKE_FOOTER("1,2");
+}
 int luaReg_cc_video_texture_videoPlayer(lua_State* lua_S)
 {
 	LUA_ENTRY("video");
@@ -349,11 +412,18 @@ int luaReg_cc_video_texture_videoPlayer(lua_State* lua_S)
 		nullptr, nullptr);
 	LUA_METHOD("advance", lua_video_Player_advance);
 	LUA_METHOD("advanceFrame", lua_video_Player_advanceFrame);
+	LUA_METHOD("closeAsync", lua_video_Player_closeAsync);
+	LUA_METHOD("getAsyncSnapshot", lua_video_Player_getAsyncSnapshot);
+	LUA_METHOD("getAudioVolume", lua_video_Player_getAudioVolume);
 	LUA_METHOD("getDecoder", lua_video_Player_getDecoder);
+	LUA_METHOD("isAudioMuted", lua_video_Player_isAudioMuted);
 	LUA_METHOD("pausePlayback", lua_video_Player_pausePlayback);
 	LUA_METHOD("resumePlayback", lua_video_Player_resumePlayback);
 	LUA_METHOD("saveCurrentFrame", lua_video_Player_saveCurrentFrame);
 	LUA_METHOD("seekFrame", lua_video_Player_seekFrame);
+	LUA_METHOD("seekTime", lua_video_Player_seekTime);
+	LUA_METHOD("setAudioMuted", lua_video_Player_setAudioMuted);
+	LUA_METHOD("setAudioVolume", lua_video_Player_setAudioVolume);
 	LUA_METHOD("setAutoRemove", lua_video_Player_setAutoRemove);
 	LUA_METHOD("setPlayMode", lua_video_Player_setPlayMode);
 	LUA_METHOD("setStep", lua_video_Player_setStep);
@@ -361,6 +431,7 @@ int luaReg_cc_video_texture_videoPlayer(lua_State* lua_S)
 	LUA_METHOD("startPlayback", lua_video_Player_startPlayback);
 	LUA_METHOD("stopPlayback", lua_video_Player_stopPlayback);
 	LUA_METHOD("create", lua_video_Player_create);
+	LUA_METHOD("createAsync", lua_video_Player_createAsync_1);
 	LUA_CLS_END();
 	LUA_ENTRY_END(1);
 	return 0;
@@ -368,8 +439,9 @@ int luaReg_cc_video_texture_videoPlayer(lua_State* lua_S)
 
 int register_all_cc_video_texture(lua_State* lua_S)
 {
-	luaReg_cc_video_texture_videoDecoder(lua_S);
 	luaReg_cc_video_texture_videoPlayMode(lua_S);
+	luaReg_cc_video_texture_videoDecodePolicy(lua_S);
+	luaReg_cc_video_texture_videoDecoder(lua_S);
 	luaReg_cc_video_texture_videoPlayer(lua_S);
 	return 0;
 }
