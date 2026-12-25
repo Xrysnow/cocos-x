@@ -212,10 +212,10 @@ uint64_t VideoPlayback::getGeneration() const
 	return worker ? worker->snapshot().generation : async ? async->generation : decoder->getGeneration();
 }
 
-std::shared_ptr<ahb::Image> VideoPlayback::androidImage() const
+std::shared_ptr<native::Image> VideoPlayback::nativeImage() const
 {
 	const auto frame = worker ? worker->presentedFrame() : nullptr;
-	return frame ? frame->androidImage : nullptr;
+	return frame ? frame->nativeImage : nullptr;
 }
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE

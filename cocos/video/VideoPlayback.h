@@ -64,7 +64,7 @@ namespace video
 		Decoder* getDecoder() const { return decoder.get(); }
 		// Borrowed from the decoder. Consume before the next read, seek or close.
 		const uint8_t* getFrame() const;
-		std::shared_ptr<ahb::Image> androidImage() const;
+		std::shared_ptr<native::Image> nativeImage() const;
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 		bool uploadFrame(cc::backend::TextureBackend* texture, uint32_t width, uint32_t height);
 #endif

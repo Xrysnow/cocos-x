@@ -1,5 +1,5 @@
 #include "VideoDecodeWorker.h"
-#include "AhbFrame.h"
+#include "NativeFrame.h"
 #include "VideoCommon.h"
 #include "VideoUpload.h"
 #include "VideoDecoder.h"
@@ -26,7 +26,7 @@ using namespace cc::io;
 namespace
 {
 	// A fallback may still have valid native pictures waiting for presentation.
-	constexpr size_t frameCapacity = ahb::maxQueuedImages + PlaybackOptions::maxQueueDepth;
+	constexpr size_t frameCapacity = maxQueuedImages + PlaybackOptions::maxQueueDepth;
 
 	struct SoftwareQueue
 	{
@@ -66,7 +66,7 @@ namespace
 	{
 		// Permit one missed tick plus the same half-tick uncertainty used
 		// for selection. Both the producer and consumer use this cutoff.
-		const double grace = current.androidImage ? 1.5 * renderInterval(next - current.seconds) : 0.0;
+		const double grace = current.nativeImage ? 1.5 * renderInterval(next - current.seconds) : 0.0;
 		return next + grace <= clock;
 	}
 }
@@ -135,7 +135,7 @@ struct VideoDecodeWorker::State
 		frames[slot].upload.reset();
 		// A decoder can block waiting for these images before it produces
 		// another frame. Vulkan retains its own references for in-flight draws.
-		frames[slot].androidImage.reset();
+		frames[slot].nativeImage.reset();
 	}
 
 	void requestFallback(int slot, size_t keep)
@@ -522,7 +522,7 @@ void VideoDecodeWorker::setAudioMuted(bool muted)
 
 bool VideoDecodeWorker::pollRenderer()
 {
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#if CC_VIDEO_NATIVE_OUTPUT
 	if (state->options.decodePolicy != DecodePolicy::Auto)
 		return false;
 	std::lock_guard lock(state->mutex);
@@ -531,12 +531,13 @@ bool VideoDecodeWorker::pollRenderer()
 		return false;
 	if (presented >= 0 && state->presentedGeneration == state->generation)
 	{
-		const auto& image = state->frames[presented].androidImage;
+		const auto& image = state->frames[presented].nativeImage;
 		if (image && image->pool->failed)
 		{
 			state->requestFallback(presented, 0);
 			return true;
 		}
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 		if (image && image->pool->draining)
 		{
 			// The current picture is still drawable. Rebuild software video
@@ -548,7 +549,7 @@ bool VideoDecodeWorker::pollRenderer()
 				size_t keep = 0;
 				while (keep < state->ready.size())
 				{
-					const auto& next = state->frames[state->ready[keep]].androidImage;
+					const auto& next = state->frames[state->ready[keep]].nativeImage;
 					if (!next || next->pool != image->pool || !next->bindingReady)
 						break;
 					++keep;
@@ -562,11 +563,13 @@ bool VideoDecodeWorker::pollRenderer()
 			}
 			return false;
 		}
+#endif
 	}
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 	for (size_t i = 0; i < state->ready.size(); ++i)
 	{
 		const int slot = state->ready[i];
-		const auto& image = state->frames[slot].androidImage;
+		const auto& image = state->frames[slot].nativeImage;
 		if (!image)
 			continue;
 		if (image->importFailed || (image->pool->draining && !image->bindingReady))
@@ -574,8 +577,9 @@ bool VideoDecodeWorker::pollRenderer()
 			state->requestFallback(slot, i);
 			break;
 		}
-		ahb::prefetch(image);
+		native::prefetch(image);
 	}
+#endif
 #endif
 	return false;
 }
@@ -621,7 +625,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	// The landing is already selected by the decoder. It can be displayed
 	// promptly without changing its PTS or waiting for a coarse audio poll.
 	double lead = 0.0;
-	if (next.androidImage && state->mode == PlayMode::REALTIME && deadline)
+	if (next.nativeImage && state->mode == PlayMode::REALTIME && deadline)
 	{
 		if (latest && presented >= 0 && state->presentedGeneration == state->generation)
 			lead = 0.5 * renderInterval(next.seconds - state->frames[presented].seconds);
@@ -634,13 +638,17 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	// A worker can publish between pollRenderer() and take(), including
 	// just after a seek. Recheck before popping an unprepared picture.
 	const auto needsSoftware = [&]() {
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 		const auto slot = state->ready.front();
-		const auto& image = state->frames[slot].androidImage;
+		const auto& image = state->frames[slot].nativeImage;
 		if (!image || !image->pool->draining || image->bindingReady ||
 			state->fallbackRequested || state->info.softwareFallback)
 			return false;
 		state->requestFallback(slot, 0);
 		return true;
+#else
+		return false;
+#endif
 	};
 	if (needsSoftware())
 		return {ReadStatus::Waiting};
@@ -659,7 +667,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		state->ready.pop_front();
 		++skipped;
 	}
-	if (state->options.audioEnabled && state->frames[presented].androidImage)
+	if (state->options.audioEnabled && state->frames[presented].nativeImage)
 		state->historyFloor = state->frames[presented].seconds;
 	state->changed.notify_one();
 	if (state->options.audioEnabled && state->mode != PlayMode::REALTIME)
@@ -677,6 +685,18 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 	std::lock_guard lock(state->mutex);
 	auto info = state->info;
 	info.error = state->error;
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+	// Keep the worker's native-queue scheduling independent of the reported
+	// decode status. A seek invalidates the old frame even while it stays visible.
+	info.hardwareVideo = false;
+	if (presented >= 0 && state->presentedGeneration == state->generation &&
+		info.hardwareQueueCapacity && !info.softwareFallback && !state->fallbackRequested &&
+		!state->stop && info.error == AsyncVideoError::None)
+	{
+		const auto& image = state->frames[presented].nativeImage;
+		info.hardwareVideo = image && image->hardwareDecoded && !image->pool->failed;
+	}
+#endif
 	// A paused or blocked worker need not wake up on a focus transition.
 	if (state->options.audioEnabled)
 		info.audioSuspended = AudioEngine::isSuspended();
@@ -801,9 +821,9 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 		auto result = decoder->fillPendingFrame();
 		if (result == Decoder::ReadResult::FrameReady && !state.stop)
 		{
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#if CC_VIDEO_NATIVE_OUTPUT
 			if (gpu)
-				result = decoder->acquireAndroidImage(frame.androidImage, state.stop);
+				result = decoder->acquireNativeImage(frame.nativeImage, state.stop);
 			else
 #endif
 			{
@@ -1218,8 +1238,8 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			bool converted;
 			if (gpu)
 			{
-				frame.androidImage = decoder.androidImage();
-				converted = frame.androidImage != nullptr;
+				frame.nativeImage = decoder.nativeImage();
+				converted = frame.nativeImage != nullptr;
 			}
 			else
 			{

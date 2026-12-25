@@ -4,7 +4,7 @@
 namespace { constexpr int codecAgain = EAGAIN; constexpr int ioNotImplemented = ENOSYS; }
 
 #include "VideoAVDecoder.h"
-#include "AhbFrame.h"
+#include "NativeFrame.h"
 #include <thread>
 #include <future>
 #include "VideoCommon.h"
@@ -115,14 +115,14 @@ struct VideoAVDecoder::Impl
 			fail(AsyncVideoError::Timestamp, "timestamp", "Media timestamp exceeds signed 64-bit timeline range");
 	}
 
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-	bool openAndroidVideo(int requestedDepth)
+#if CC_VIDEO_NATIVE_OUTPUT
+	bool openNativeVideo(int requestedDepth)
 	{
 		const auto* parameters = video.stream->codecpar;
 		if (!stop || !video.frame)
 			return false;
-		auto reader = ahb::makeReader(requestedDepth);
-		const auto* name = reader ? ahb::decoderName(*parameters) : nullptr;
+		auto reader = native::makeReader(requestedDepth);
+		const auto* name = reader ? native::decoderName(*parameters) : nullptr;
 		const auto* codec = name ? avcodec_find_decoder_by_name(name) : nullptr;
 		if (!codec)
 			return false;
@@ -131,26 +131,30 @@ struct VideoAVDecoder::Impl
 			return false;
 		candidate->pkt_timebase = video.stream->time_base;
 		if (avcodec_parameters_to_context(candidate, parameters) < 0 ||
-			!ahb::configure(*reader, candidate, *parameters) || avcodec_open2(candidate, codec, nullptr) < 0)
+			!native::configure(*reader, candidate, *parameters) || avcodec_open2(candidate, codec, nullptr) < 0)
 		{
 			avcodec_free_context(&candidate);
 			return false;
 		}
 		video.codec = candidate;
-		androidOutput = std::move(reader);
+		nativeOutput = std::move(reader);
 		VINFO("FFmpeg %s, stream %d decoder %s", av_version_info(), video.stream->index, codec->name);
 		return true;
 	}
 
 	bool pollImage()
 	{
-		const auto result = ahb::tryAcquire(androidOutput, *video.frame, video.stream->time_base, *stop, image);
-		waiting = result == ahb::Acquire::Waiting;
-		if (result != ahb::Acquire::Failed)
+		const auto result = native::tryAcquire(nativeOutput, *video.frame, video.stream->time_base, *stop, image);
+		waiting = result == native::Acquire::Waiting;
+		if (result != native::Acquire::Failed)
 			return true;
 		image.reset();
 		acquireFailed = true;
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+		return fail(AsyncVideoError::Decode, "VideoToolbox", "Unsupported VT output");
+#else
 		return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Could not acquire the matching Surface frame");
+#endif
 	}
 #endif
 
@@ -159,9 +163,9 @@ struct VideoAVDecoder::Impl
 		track.stream = format->streams[index];
 		if (!validTimeBase(track.stream->time_base))
 			return fail(failure, "codec", "Invalid stream time base");
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#if CC_VIDEO_NATIVE_OUTPUT
 		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video &&
-			openAndroidVideo(options->hardwareQueueDepth))
+			openNativeVideo(options->hardwareQueueDepth))
 			return true;
 #endif
 		const auto id = track.stream->codecpar->codec_id;
@@ -317,7 +321,7 @@ struct VideoAVDecoder::Impl
 
 	bool fallbackToSoftware(double failedSeconds)
 	{
-		if (!androidOutput || (stop && *stop))
+		if (!nativeOutput || (stop && *stop))
 			return false;
 		// Preserve the demux cursor, unsubmitted packets, audio queue, clock,
 		// resampler and common origin. Rewind only video to a decodable keyframe.
@@ -349,10 +353,10 @@ struct VideoAVDecoder::Impl
 		auto* old = video.codec;
 		video.codec = software;
 		// Releasing MediaCodec may block for tens of milliseconds. Keep
-		// its Surface alive on that thread and join via the future on close.
+		// the output owner alive on that thread and join via the future on close.
 		try
 		{
-			retiring = std::async(std::launch::async, [old, owner = androidOutput]() mutable {
+			retiring = std::async(std::launch::async, [old, owner = nativeOutput]() mutable {
 				avcodec_free_context(&old);
 				owner.reset();
 			});
@@ -361,7 +365,7 @@ struct VideoAVDecoder::Impl
 		{
 			avcodec_free_context(&old);
 		}
-		androidOutput.reset();
+		nativeOutput.reset();
 		seekKey = AV_NOPTS_VALUE;
 		waiting = acquireFailed = false;
 		video.ready = video.draining = video.ended = videoPrepared = false;
@@ -384,7 +388,7 @@ struct VideoAVDecoder::Impl
 		backend = 0;
 		stage.clear();
 		detail.clear();
-		VWARN("Resuming Android video with %s at %lld us (%zu compressed packets)",
+		VWARN("Resuming video with %s at %lld us (%zu compressed packets)",
 			codec->name, (long long)resumeFrom, history.size());
 		return true;
 	}
@@ -408,7 +412,7 @@ struct VideoAVDecoder::Impl
 		}
 		if (result != AVERROR(codecAgain))
 			return fail(failure, "receive", "Decoder receive failed", result);
-		const bool replay = &track == &video && !androidOutput && !history.empty();
+		const bool replay = &track == &video && !nativeOutput && !history.empty();
 		if (replay || !track.packets.empty())
 		{
 			auto& front = replay ? history.front() : track.packets.front();
@@ -433,7 +437,7 @@ struct VideoAVDecoder::Impl
 				{
 					bytes -= front.bytes;
 					--packets;
-					if (androidOutput && &track == &video)
+					if (nativeOutput && &track == &video)
 						remember(std::move(front));
 					track.packets.pop_front();
 				}
@@ -550,10 +554,15 @@ struct VideoAVDecoder::Impl
 		const auto* frame = video.frame.get();
 		if (frame->width != metadata.width || frame->height != metadata.height)
 			return fail(AsyncVideoError::FrameBudget, "video", "Midstream video size changes are unsupported");
-		if (androidOutput)
+		if (nativeOutput)
 		{
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+			if (frame->format != AV_PIX_FMT_VIDEOTOOLBOX || !frame->data[3] || frame->pts == AV_NOPTS_VALUE)
+				return fail(AsyncVideoError::Decode, "VideoToolbox", "Expected a timestamped VT frame");
+#else
 			if (frame->format != AV_PIX_FMT_MEDIACODEC || !frame->data[3] || frame->pts == AV_NOPTS_VALUE)
 				return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Expected a timestamped MediaCodec surface frame");
+#endif
 		}
 		else
 		{
@@ -883,7 +892,7 @@ struct VideoAVDecoder::Impl
 		// Software AV1 can block on MediaCodec while replaying a GOP. Refill
 		// the existing PCM budget first, with bounded demux lookahead so a
 		// sparse or non-interleaved audio track cannot starve video.
-		if (wantAudio && audioEnabled && !androidOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+		if (wantAudio && audioEnabled && !nativeOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
 		{
 			if (!progress && !inputEnded && !audio.ended && !audio.ready && !pcmFrames && audio.packets.empty() &&
 				video.packets.size() < 12 && bytes < packetBudget / 2 && !readPacket(progress))
@@ -899,10 +908,10 @@ struct VideoAVDecoder::Impl
 			consumeVideo();
 			progress = true;
 		}
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#if CC_VIDEO_NATIVE_OUTPUT
 		// Pre-roll frames above are simply unreferenced. Once released to the
 		// Surface the frame stays pending while audio decoding and output run.
-		if (androidOutput && video.ready && videoPrepared && (!image || waiting))
+		if (nativeOutput && video.ready && videoPrepared && (!image || waiting))
 		{
 			if (!pollImage())
 				return Step::Error;
@@ -989,7 +998,7 @@ struct VideoAVDecoder::Impl
 		// an audio seek can leave a flushed AV1 Surface decoder with dependent
 		// packets. Seek to a video keyframe at or before the preroll instead.
 		const auto* seekStream = enableAudio ? audio.stream : nullptr;
-		const bool videoAnchor = seekStream && position > origin && androidOutput &&
+		const bool videoAnchor = seekStream && position > origin && nativeOutput &&
 			video.stream->codecpar->codec_id == AV_CODEC_ID_AV1;
 		if (videoAnchor)
 			seekStream = video.stream;
@@ -1089,7 +1098,7 @@ struct VideoAVDecoder::Impl
 		target = time;
 		seekKey = AV_NOPTS_VALUE;
 		seekReads = 0;
-		if (androidOutput && target > 0 && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+		if (nativeOutput && target > 0 && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
 		{
 			// The first picture at or after the target can itself be a
 			// keyframe. Use one nominal frame interval only to find a
@@ -1120,9 +1129,9 @@ struct VideoAVDecoder::Impl
 	std::unique_ptr<ffmpeg::AvioInput> input;
 	AVFormatContext* format = nullptr;
 	const std::atomic<bool>* stop = nullptr;
-	std::shared_ptr<ahb::Reader> androidOutput;
+	std::shared_ptr<native::Reader> nativeOutput;
 	std::future<void> retiring;
-	std::shared_ptr<ahb::Image> image;
+	std::shared_ptr<native::Image> image;
 	bool waiting = false, acquireFailed = false;
 	Track video, audio;
 	// Separate bounded history; it must never block demuxing audio.
@@ -1164,7 +1173,7 @@ bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* sto
 bool VideoAVDecoder::seek(double seconds, bool audioEnabled) { return impl->seek(seconds, audioEnabled); }
 VideoAVDecoder::Step VideoAVDecoder::step(bool video, bool audio) { return impl->step(video, audio); }
 const VideoAVDecoder::Info& VideoAVDecoder::info() const { return impl->metadata; }
-int VideoAVDecoder::hardwareQueueCapacity() const { return ahb::queueCapacity(impl->androidOutput); }
+int VideoAVDecoder::hardwareQueueCapacity() const { return native::queueCapacity(impl->nativeOutput); }
 bool VideoAVDecoder::fallbackToSoftware(double failedSeconds) { return impl->fallbackToSoftware(failedSeconds); }
 void VideoAVDecoder::discardOldHistory(double seconds)
 {
@@ -1172,15 +1181,15 @@ void VideoAVDecoder::discardOldHistory(double seconds)
 }
 bool VideoAVDecoder::canRecoverVideo() const
 {
-	return impl->androidOutput && impl->error == AsyncVideoError::Decode &&
-		(impl->stage == "AHardwareBuffer" || impl->stage == "send" ||
+	return impl->nativeOutput && impl->error == AsyncVideoError::Decode &&
+		(impl->stage == "VideoToolbox" || impl->stage == "AHardwareBuffer" || impl->stage == "send" ||
 		 impl->stage == "receive" || impl->stage == "drain");
 }
 bool VideoAVDecoder::waitingForImage() const { return impl->waiting; }
-std::shared_ptr<ahb::Image> VideoAVDecoder::androidImage() const { return impl->image; }
+std::shared_ptr<native::Image> VideoAVDecoder::nativeImage() const { return impl->image; }
 bool VideoAVDecoder::hasVideo() const
 {
-	return impl->video.ready && impl->videoPrepared && !impl->waiting && (!impl->androidOutput || impl->image);
+	return impl->video.ready && impl->videoPrepared && !impl->waiting && (!impl->nativeOutput || impl->image);
 }
 VideoAVDecoder::Video VideoAVDecoder::video() const
 {

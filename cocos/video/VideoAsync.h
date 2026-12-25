@@ -19,13 +19,13 @@ namespace video
 	{
 		PlayMode mode = PlayMode::STEP;
 		bool audioEnabled = false;
-		// Auto can use an external Android image for the standard Sprite.
+		// Auto can use native Android or Apple images for the standard Sprite.
 		// Select Software for screenshots, custom materials or reusable RGBA.
 		DecodePolicy decodePolicy = DecodePolicy::Auto;
 		// Creation-only slots including the current picture. Zero selects each
 		// automatic policy independently. Explicit depths bypass that queue's
 		// memory budget, including on fallback. The caller owns memory sizing.
-		int hardwareQueueDepth = 0; // Android direct output, automatic by resolution.
+		int hardwareQueueDepth = 0; // Native direct output, automatic by resolution.
 		int softwareQueueDepth = 0; // RGBA, automatic up to three slots within 64 MiB.
 		static constexpr int maxQueueDepth = 18;
 		static constexpr bool validQueueDepth(int depth)
@@ -74,14 +74,15 @@ namespace video
 		std::string errorStage;
 		int backendError = 0;
 		std::string errorMessage;
-		// Selected decoder, including AHB output. Changes on recovery.
+		// Apple requires a current frame from a verified hardware-only VT path.
+		// Android reports hardware selection. Both clear the flag on recovery.
 		bool hardwareVideo = false;
 		// Sticky for this session. Initial software selection is not a recovery.
 		bool softwareFallback = false;
 		size_t recoveryPacketBytes = 0;
 		// RGBA frames queued directly from mapped Vulkan upload memory.
 		uint64_t directUploadFrames = 0;
-		// Active Android direct-output slots. Zero without a hardware queue.
+		// Active direct-output slots. Zero without a hardware queue.
 		int hardwareQueueCapacity = 0;
 		// Active RGBA slots. Zero before opening, on direct output and after close.
 		int softwareQueueCapacity = 0;

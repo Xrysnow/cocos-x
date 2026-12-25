@@ -947,6 +947,14 @@ void CCMTLCommandBuffer::bindDescriptorSets() {
         }
 
         if (hasFlag(sampler.stages, ShaderStageFlagBit::FRAGMENT)) {
+#if CC_ENABLE_VIDEO_TEXTURE
+            if (auto owner = gpuDescriptor.texture->videoOwner()) {
+                // Cover repeated reads in different submissions, even after the token is rebound.
+                [getMTLCommandBuffer() addCompletedHandler:^(id<MTLCommandBuffer> completed) {
+                    (void)owner;
+                }];
+            }
+#endif
             _renderEncoder.setFragmentTexture(gpuDescriptor.texture->getMTLTexture(), sampler.textureBinding);
             _renderEncoder.setFragmentSampler(gpuDescriptor.sampler->getMTLSamplerState(), sampler.samplerBinding);
         }

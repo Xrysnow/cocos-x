@@ -1,11 +1,11 @@
 #pragma once
+#include "NativeOutput.h"
 #include "VideoAsync.h"
 #include "io/core/Stream.h"
 #include <atomic>
 #include <cstdint>
 #include <memory>
 
-namespace video::ahb { struct Image; }
 namespace video
 {
 	// Worker-only, bounded audio/video decoding. No OpenAL or caller-thread state.
@@ -42,7 +42,7 @@ namespace video
 		bool canRecoverVideo() const;
 		void discardOldHistory(double seconds);
 		bool waitingForImage() const;
-		std::shared_ptr<ahb::Image> androidImage() const;
+		std::shared_ptr<native::Image> nativeImage() const;
 		bool hasVideo() const;
 		Video video() const;
 		bool convertVideo(uint8_t* rgba, int stride);

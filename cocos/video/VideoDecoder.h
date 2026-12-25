@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "NativeOutput.h"
 #include "FFInfo.h"
 #include "VideoAsync.h"
 #include "base/Ref.h"
@@ -11,7 +12,6 @@
 #include <string>
 #include <vector>
 
-namespace video::ahb { struct Image; }
 namespace video::upload { struct Buffer; }
 namespace video
 {
@@ -133,8 +133,8 @@ namespace video
 		int hardwareQueueCapacity() const;
 		bool switchToSoftwareVideo();
 		bool recoverSoftwareVideo(double failedSeconds, int64_t failedIndex);
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-		ReadResult acquireAndroidImage(std::shared_ptr<ahb::Image>& output, const std::atomic<bool>& stop);
+#if CC_VIDEO_NATIVE_OUTPUT
+		ReadResult acquireNativeImage(std::shared_ptr<native::Image>& output, const std::atomic<bool>& stop);
 #endif
 		ReadResult consumePendingFrame();
 		ReadResult fillPendingFrame();

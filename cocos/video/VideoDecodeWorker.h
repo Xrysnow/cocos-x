@@ -1,4 +1,5 @@
 #pragma once
+#include "NativeOutput.h"
 #include "VideoAsync.h"
 #include "io/core/Stream.h"
 #include <atomic>
@@ -6,7 +7,6 @@
 #include <memory>
 #include <optional>
 
-namespace video::ahb { struct Image; }
 namespace video::upload { struct Buffer; }
 namespace video
 {
@@ -18,7 +18,7 @@ namespace video
 		{
 			std::unique_ptr<uint8_t[]> rgba;
 			std::shared_ptr<upload::Buffer> upload;
-			std::shared_ptr<ahb::Image> androidImage;
+			std::shared_ptr<native::Image> nativeImage;
 			int64_t index = -1;
 			double seconds = -1.0;
 			double duration = 0.0;

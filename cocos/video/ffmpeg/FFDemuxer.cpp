@@ -1,6 +1,4 @@
-﻿#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-#include "video/AhbFrame.h"
-#endif
+﻿#include "video/NativeFrame.h"
 #include "FFDemuxer.h"
 #include "FFPointer.h"
 #include "FFAvio.h"
@@ -101,7 +99,7 @@ bool Demuxer::setVideoReceiver(FrameReceiver* receiver, int streamIndex)
 bool Demuxer::switchToSoftwareVideo(int streamIndex)
 {
 	auto previous = getInputStream(streamIndex);
-	if (!androidOutput || !previous || !isSeekable() || isCancelled() || input->readError())
+	if (!nativeOutput || !previous || !isSeekable() || isCancelled() || input->readError())
 		return false;
 	auto stream = previous->getStream();
 	auto receiver = previous->getFrameReceiver();
@@ -118,11 +116,11 @@ bool Demuxer::switchToSoftwareVideo(int streamIndex)
 	if (!replacement)
 		return false;
 
-	// Release queued codec buffers before the codec, then its Surface owner.
+	// Release queued codec buffers before the codec, then the native output owner.
 	receiver->clear();
 	replacement->setFrameReceiver(receiver);
 	inputStreams.insert(streamIndex, replacement);
-	androidOutput.reset();
+	nativeOutput.reset();
 	return true;
 }
 
@@ -130,7 +128,7 @@ Demuxer::StepResult Demuxer::drain()
 {
 	for (auto& it : inputStreams)
 	{
-		switch (it.second->drain(androidOutput != nullptr))
+		switch (it.second->drain(nativeOutput != nullptr))
 		{
 		case InputStream::DrainResult::Progress:
 			return StepResult::Progress;
@@ -310,19 +308,19 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 	switch (stream->codecpar->codec_type)
 	{
 	case AVMEDIA_TYPE_VIDEO:
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-		if (const auto* name = androidOutput ? video::ahb::decoderName(*stream->codecpar) : nullptr)
+#if CC_VIDEO_NATIVE_OUTPUT
+		if (const auto* name = nativeOutput ? video::native::decoderName(*stream->codecpar) : nullptr)
 		{
 			auto decoder = VideoDecoder::createByName(name);
-			if (decoder && video::ahb::configure(*androidOutput, decoder->getCodecContext(), *stream->codecpar))
+			if (decoder && video::native::configure(*nativeOutput, decoder->getCodecContext(), *stream->codecpar))
 			{
-				// Surface output needs no software format or transfer context.
+				// Native output needs no software format or transfer context.
 				input = VideoInputStream::create(decoder, containerContext, stream, false);
 				if (input)
 					break;
 			}
 		}
-		androidOutput.reset();
+		nativeOutput.reset();
 #endif
 		if (!allowHardware)
 		{

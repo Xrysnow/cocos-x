@@ -1,5 +1,10 @@
 ﻿#include "VideoPlayer.h"
-#include "AhbFrame.h"
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#include "VTShader.h"
+#include "renderer/ccShaders.h"
+#include "renderer/backend/ProgramState.h"
+#endif
+#include "NativeFrame.h"
 #include "VideoCommon.h"
 #include "VideoDecoder.h"
 #include "VideoPlayback.h"
@@ -270,7 +275,7 @@ void Player::applyPlaybackUpdate(PlaybackUpdate update)
 		unschedule(removalKey);
 		if (presentFrame(playback->getFrame()))
 			playback->onFramePresented();
-		else if (auto image = playback->androidImage())
+		else if (auto image = playback->nativeImage())
 		{
 			// Request recovery without replacing the last usable Sprite image.
 			image->pool->failed = true;
@@ -332,6 +337,60 @@ bool Player::presentFrame(const uint8_t* pixels)
 {
 	const auto decoder = getDecoder();
 	const auto size = getFrameSize();
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+	if (!decoder)
+	{
+		if (const auto image = playback->nativeImage())
+		{
+			auto* device = cc::backend::Device::getInstance();
+			if (!chroma)
+			{
+				cc::IntrusivePtr program{device->newProgram(cc::positionTextureColor_vert, vt::fragment), cc::adopt_ref};
+				if (!program) return false;
+				cc::backend::TextureDescriptor desc;
+				desc.width = static_cast<uint32_t>(size.width);
+				desc.height = static_cast<uint32_t>(size.height);
+				desc.textureUsage = cc::TextureUsage::WRITE;
+				cc::IntrusivePtr next{new cc::Texture2D()};
+				next->updateTextureDescriptor(desc);
+				desc.width = desc.height = 1;
+				cc::IntrusivePtr uv{device->newTexture(desc), cc::adopt_ref};
+				// Until both views exist leave the current Sprite and program intact.
+				if (!uv || !vt::publish(next->getBackendTexture(), uv.get(), image)) return false;
+				chroma = std::move(uv);
+				setTexture(next.get());
+				setTextureRect(cc::Rect(cc::Vec2::ZERO, next->getContentSize()));
+				setContentSize(size);
+				asyncTextureReady = true;
+				cc::IntrusivePtr state{new cc::backend::ProgramState(program.get())};
+				if (!setProgramState(std::move(state))) return false;
+				_programState->setTexture(_programState->getUniformLocation("u_texture1"), 1, chroma.get());
+			}
+			else if (!vt::publish(_texture->getBackendTexture(), chroma.get(), image)) return false;
+			const bool full = image->color.range == AVCOL_RANGE_JPEG;
+			// P010 stores ten significant bits in the high bits of a 16-bit UNorm.
+			const float unit = image->tenBit ? 65535.f / 64.f : 255.f;
+			const float scale = image->tenBit ? 4.f : 1.f;
+			const float span = image->tenBit ? 1023.f : 255.f;
+			const float range[] = {
+				full ? 0.f : 16.f * scale / unit, unit / (full ? span : 219.f * scale),
+				128.f * scale / unit, unit / (full ? span : 224.f * scale)
+			};
+			const float bt709[] = {1.5748f, -.187324f, -.468124f, 1.8556f};
+			const float bt601[] = {1.402f, -.344136f, -.714136f, 1.772f};
+			_programState->setUniform(_programState->getUniformLocation("u_range"), range, sizeof(range));
+			_programState->setUniform(_programState->getUniformLocation("u_coeff"),
+				image->color.matrix == AVCOL_SPC_BT709 ? bt709 : bt601, sizeof(bt709));
+			return true;
+		}
+		if (chroma && pixels)
+		{
+			if (!initVideoTexture(size, true)) return false;
+			setProgramState(cc::backend::ProgramType::POSITION_TEXTURE_COLOR);
+			chroma.reset();
+		}
+	}
+#endif
 	if (!decoder && !asyncTextureReady)
 	{
 		asyncTextureReady = initVideoTexture(size, true);
@@ -341,13 +400,13 @@ bool Player::presentFrame(const uint8_t* pixels)
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 	if (!decoder && _texture)
 	{
-		if (auto frame = playback->androidImage())
+		if (auto frame = playback->nativeImage())
 		{
 			const cc::Rect uv(static_cast<float>(frame->left) / frame->width,
 				static_cast<float>(frame->top) / frame->height,
 				size.width / frame->width, size.height / frame->height);
 			androidBinding = true;
-			if (!ahb::publish(_texture->getBackendTexture(), std::move(frame)))
+			if (!native::publish(_texture->getBackendTexture(), std::move(frame)))
 				return false;
 			if (!androidUV.equals(uv))
 			{
@@ -402,7 +461,7 @@ void Player::setVideoEndCallback(const std::function<void()>& func)
 
 void Player::saveCurrentFrame(const std::string& path)
 {
-	if (playback->androidImage())
+	if (playback->nativeImage())
 	{
 		video::logging("saveCurrentFrame requires CPU video output");
 		return;

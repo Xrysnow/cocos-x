@@ -27,6 +27,7 @@
 #import "gfx-base/GFXTexture.h"
 
 #import <Metal/MTLTexture.h>
+#include <memory>
 
 namespace cc {
 namespace gfx {
@@ -43,7 +44,17 @@ public:
     CCMTLTexture &operator=(const CCMTLTexture &) = delete;
     CCMTLTexture &operator=(CCMTLTexture &&) = delete;
 
+#if CC_ENABLE_VIDEO_TEXTURE
+    void setVideoPlane(id<MTLTexture> texture, const std::shared_ptr<void>& owner) {
+        _videoPlane = texture;
+        _videoOwner = owner;
+    }
+    const std::shared_ptr<void>& videoOwner() const { return _videoOwner; }
+#endif
     inline id<MTLTexture> getMTLTexture() const {
+#if CC_ENABLE_VIDEO_TEXTURE
+        if (_videoPlane) return _videoPlane;
+#endif
         return _isTextureView ? _mtlTextureView : _mtlTexture;
     }
     inline Format getConvertedFormat() const { return _convertedFormat; }
@@ -74,6 +85,10 @@ protected:
 
     bool _allocateMemory = true; // allocate device memory by metal driver.
 
+#if CC_ENABLE_VIDEO_TEXTURE
+    id<MTLTexture> _videoPlane = nil; // borrowed from the CVMetalTexture in _videoOwner
+    std::shared_ptr<void> _videoOwner;
+#endif
     id<MTLTexture> _mtlTexture = nil;
     id<MTLTexture> _mtlTextureView = nil;
 };

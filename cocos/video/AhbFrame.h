@@ -1,8 +1,7 @@
 #pragma once
-#include "VideoAsync.h"
+#include "NativeOutput.h"
 #include "VideoColor.h"
 #include <atomic>
-#include <algorithm>
 #include <chrono>
 #include <cstddef>
 #include <memory>
@@ -19,19 +18,9 @@ namespace cc::backend { class TextureBackend; }
 
 namespace video::ahb
 {
-	struct Reader;
-	// Enough lead for a mid-GOP restart at 1080p30. The current picture
-	// occupies one slot too, so round fractional capacity up (five slots at
-	// UHD, four available for lookahead). These are native, not RGBA slots.
-	constexpr int maxQueuedImages = PlaybackOptions::maxQueueDepth;
 	constexpr int queueDepth(std::size_t width, std::size_t height, int requested = 0)
 	{
-		constexpr std::size_t pixels = 1920u * 1080u * maxQueuedImages;
-		if (!width || !height || !PlaybackOptions::validQueueDepth(requested))
-			return 0;
-		if (requested)
-			return requested;
-		return static_cast<int>(std::clamp<std::size_t>(1 + (pixels - 1) / width / height, 2, maxQueuedImages));
+		return nativeQueueDepth(width, height, requested);
 	}
 	struct PoolState
 	{

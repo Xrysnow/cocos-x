@@ -6,6 +6,12 @@ if(WIN32)
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
+if(APPLE)
+    target_sources(${COCOS_CORE_LIB} PRIVATE video/VTFrame.mm video/VTShader.h)
+    set_source_files_properties(video/VTFrame.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_link_libraries(${COCOS_CORE_LIB} PRIVATE "-framework CoreVideo" "-framework VideoToolbox")
+endif()
+
 if(ANDROID)
     target_sources(${COCOS_CORE_LIB} PRIVATE video/AhbFrame.cpp video/AhbFrame.h video/AhbVulkan.cpp video/AhbVulkan.h)
     target_sources(${COCOS_CORE_LIB} PRIVATE video/AndroidAv1.cpp video/AndroidAv1.h)
@@ -35,6 +41,8 @@ target_sources(${COCOS_CORE_LIB} PRIVATE
     video/VideoColor.h
     video/VideoCommon.cpp
     video/VideoCommon.h
+    video/NativeOutput.h
+    video/NativeFrame.h
     video/VideoAsync.h
     video/VideoAudioSink.cpp
     video/VideoAudioSink.h

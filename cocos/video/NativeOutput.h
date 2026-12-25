@@ -1,0 +1,34 @@
+#pragma once
+#include "VideoAsync.h"
+#include <algorithm>
+
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#define CC_VIDEO_NATIVE_OUTPUT 1
+namespace video::vt { struct Reader; struct Image; }
+namespace video { namespace native = vt; }
+#else
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#define CC_VIDEO_NATIVE_OUTPUT 1
+#else
+#define CC_VIDEO_NATIVE_OUTPUT 0
+#endif
+namespace video::ahb { struct Reader; struct Image; }
+namespace video { namespace native = ahb; }
+#endif
+
+namespace video
+{
+	// Enough lead for a mid-GOP restart at 1080p30. The current picture
+	// occupies one slot too, so round fractional capacity up (five slots at
+	// UHD, four available for lookahead). These are native, not RGBA slots.
+	constexpr int maxQueuedImages = PlaybackOptions::maxQueueDepth;
+	constexpr int nativeQueueDepth(std::size_t width, std::size_t height, int requested = 0)
+	{
+		constexpr std::size_t pixels = 1920u * 1080u * maxQueuedImages;
+		if (!width || !height || !PlaybackOptions::validQueueDepth(requested))
+			return 0;
+		if (requested)
+			return requested;
+		return static_cast<int>(std::clamp<std::size_t>(1 + (pixels - 1) / width / height, 2, maxQueuedImages));
+	}
+}

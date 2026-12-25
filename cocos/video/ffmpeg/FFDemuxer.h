@@ -1,4 +1,5 @@
 ﻿#pragma once
+#include "video/NativeOutput.h"
 #include "base/Ref.h"
 #include "base/Map.h"
 #include "io/core/Stream.h"
@@ -9,7 +10,6 @@
 #include "FFFrameReceiver.h"
 #include "FFInputStream.h"
 
-namespace video::ahb { struct Reader; }
 namespace ffmpeg
 {
 	class AvioInput;
@@ -27,7 +27,7 @@ namespace ffmpeg
 		static cc::IntrusivePtr<Demuxer> create(cc::io::StreamPtr source, const char* name, const std::atomic<bool>* stop);
 
 		bool allowHardware = true;
-		std::shared_ptr<video::ahb::Reader> androidOutput;
+		std::shared_ptr<video::native::Reader> nativeOutput;
 		bool setAudioReceiver(FrameReceiver* receiver, int streamIndex = -1);
 		bool setVideoReceiver(FrameReceiver* receiver, int streamIndex = -1);
 		bool switchToSoftwareVideo(int streamIndex);

@@ -114,6 +114,33 @@ imports the physical extent. Sprite texture coordinates cover the visible
 rectangle. Freeing a queue slot releases its image reference immediately.
 The current texture and submitted draws retain their own references.
 
+On Apple Metal, AUTO requests VideoToolbox for H.264, HEVC, VP9 and AV1
+through the bundled FFmpeg decoder. Both silent and audio-enabled async
+Sprites accept fixed, even dimensions with no crop, SDR BT.601 or BT.709
+and 4:2:0 video. The shader uses the pixel buffer range and point-samples
+the two IOSurface planes as R8/RG8 or R16/RG16 for high-aligned 10-bit
+samples. Both views and the pixel buffer stay alive until the last Metal
+command buffer that sampled them completes. PQ and HLG are excluded.
+
+An unsupported format can select software immediately. Decoder or import
+failure during playback requests software recovery subject to the RGBA
+budget and decoder availability. The bundled Apple build has no standalone
+AV1 software decoder. An unsupported AV1 stream can fail to open.
+
+On Apple, `hardwareVideo` becomes true only for a current picture delivered
+by the same hardware-only VT device. The bundled ad500d5-avbuild decoder
+(libavcodec 63.1.101) sets RequireHardwareAcceleratedVideoDecoder for all
+four codecs when AV_HWACCEL_FLAG_ALLOW_SOFTWARE is clear. FFmpeg owns the
+session. The player verifies the build, policy and frame's device identity.
+A different build requires revalidation before it can report true.
+
+A positive `hardwareQueueCapacity` indicates native delivery. The flag stays
+false while opening or seeking, on failure, software recovery or close,
+and when hardware execution cannot be established. A paused or ended player
+can still report true for its last picture. Check the new frame after a seek.
+For an independent check, compare the player PID and codec with CoreMedia
+VTDecompression session diagnostics.
+
 Set `PlaybackOptions::hardwareQueueDepth` in C++ or `hardwareQueueDepth`
 in the Lua options table when creating an asynchronous player. Omit it or
 use zero for automatic sizing. An integer from 2 through 18 sets the exact
@@ -136,13 +163,16 @@ print(s.hardwareQueueCapacity, s.softwareQueueCapacity, s.bufferedFrames)
 
 Automatic sizing divides the area of 18 Full HD pictures by the video
 picture area, rounds up and clamps to 2–18 slots. For 3840×2160 this gives
-five slots. Explicit depths bypass the resolution budget, so a depth of
+five slots. For macOS VP9 up to 8192 × 4608 pixels in area, automatic
+sizing reserves at least three slots so the worker can prepare a second
+picture while the current one is visible. Explicit depths override the
+automatic resolution budget on both platforms. A depth of
 18 gives one current picture and up to 17 ready pictures even at 4K.
 The caller must allow for the native images, decoder and in-flight draws.
 Device allocation or decoder setup can still fail.
 
 `hardwareQueueCapacity` reports the effective slot count on Android
-direct output. It is zero before the queue opens, on software playback
+Vulkan and Apple Metal direct output. It is zero before the queue opens, on software playback
 or fallback, after closing, and on other platforms. `bufferedFrames`
 counts ready pictures. The software frame budget remains independent.
 
@@ -241,7 +271,7 @@ if (player) {
 
 The two-argument stream overload and synchronous Lua factory stay silent. Audio
 requires REALTIME when creating the session. Changing to STEP, FRAME or MANUAL
-stops audio and rebases the decoder. On Android direct output it uses the
+stops audio and rebases the decoder. On direct output it uses the
 displayed picture while video is active. Returning to REALTIME seeks to the current
 media position and prebuffers again. `setAudioVolume` accepts finite values,
 clamps to [0, 1], and multiplies with the engine's master gain. `setAudioMuted`

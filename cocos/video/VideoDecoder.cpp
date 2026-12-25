@@ -1,5 +1,5 @@
-﻿#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-#include "video/AhbFrame.h"
+﻿#include "video/NativeFrame.h"
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 #include "video/VideoUpload.h"
 #endif
 #include "VideoDecoder.h"
@@ -82,13 +82,13 @@ bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio
 
 	// Synchronous clients keep the original FFmpeg selection and CPU output.
 	ffmpegState->demuxer->allowHardware = !asyncOptions || asyncOptions->decodePolicy != DecodePolicy::Software;
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-	// Async uses a single Surface attempt. Do not try a generic hardware
-	// context when the stream is ineligible or the Surface failed to open.
+#if CC_VIDEO_NATIVE_OUTPUT
+	// Use a single native-output attempt. Do not try a generic hardware
+	// context when the stream is ineligible or native output failed to open.
 	if (asyncOptions)
 		ffmpegState->demuxer->allowHardware = false;
 	if (asyncOptions && asyncOptions->decodePolicy == DecodePolicy::Auto)
-		ffmpegState->demuxer->androidOutput = ahb::makeReader(asyncOptions->hardwareQueueDepth);
+		ffmpegState->demuxer->nativeOutput = native::makeReader(asyncOptions->hardwareQueueDepth);
 #endif
 	idxVideo = ffmpegState->demuxer->getBestVideoStream();
 	if (idxVideo >= 0)
@@ -294,7 +294,7 @@ Decoder::ReadResult Decoder::convertPendingFrame(uint8_t* const* data, const int
 
 int Decoder::hardwareQueueCapacity() const
 {
-	return ffmpegState->demuxer ? ahb::queueCapacity(ffmpegState->demuxer->androidOutput) : 0;
+	return ffmpegState->demuxer ? native::queueCapacity(ffmpegState->demuxer->nativeOutput) : 0;
 }
 
 bool Decoder::switchToSoftwareVideo()
@@ -326,11 +326,11 @@ bool Decoder::recoverSoftwareVideo(double failedSeconds, int64_t failedIndex)
 	return true;
 }
 
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-Decoder::ReadResult Decoder::acquireAndroidImage(std::shared_ptr<ahb::Image>& output, const std::atomic<bool>& stop)
+#if CC_VIDEO_NATIVE_OUTPUT
+Decoder::ReadResult Decoder::acquireNativeImage(std::shared_ptr<native::Image>& output, const std::atomic<bool>& stop)
 {
 	output.reset();
-	output = ahb::acquire(ffmpegState->demuxer->androidOutput, *ffmpegState->pendingFrame, timeBaseV, stop);
+	output = native::acquire(ffmpegState->demuxer->nativeOutput, *ffmpegState->pendingFrame, timeBaseV, stop);
 	if (!output)
 		return ReadResult::Error;
 	return consumePendingFrame();

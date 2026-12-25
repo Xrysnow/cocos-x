@@ -1,4 +1,7 @@
 #include "DeviceGFX.h"
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/VTShader.h"
+#endif
 #include "RenderPipelineGFX.h"
 #include "BufferGFX.h"
 #include "ShaderModuleGFX.h"
@@ -603,6 +606,14 @@ void DeviceGFX::initBuiltinShaderInfo()
         .uniform("u_color", Type::FLOAT4)
         .uniform("u_MVPMatrix", Type::MAT4);
     // helper.set(positionUColor_frag).name("positionUColor_frag");
+#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+    helper.set(video::vt::fragment)
+        .name("vt_biplanar")
+        .uniform("u_range", Type::FLOAT4)
+        .uniform("u_coeff", Type::FLOAT4)
+        .texture("u_texture", Type::SAMPLER2D, 2)
+        .texture("u_texture1", Type::SAMPLER2D, 3);
+#endif
     helper.set(dualSampler_frag)
         .name("dualSampler_frag")
         .texture("u_texture", Type::SAMPLER2D, 2)
