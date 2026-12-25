@@ -19,6 +19,9 @@ namespace video
 			std::unique_ptr<uint8_t[]> rgba;
 			std::shared_ptr<upload::Buffer> upload;
 			std::shared_ptr<native::Image> nativeImage;
+#if CC_VIDEO_LINUX_READBACK
+			bool hardwareDecoded = false;
+#endif
 			int64_t index = -1;
 			double seconds = -1.0;
 			double duration = 0.0;

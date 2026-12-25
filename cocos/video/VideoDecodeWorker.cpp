@@ -65,11 +65,30 @@ namespace
 		return std::clamp(spacing, 0.0, 1.0 / 60.0);
 	}
 
+	bool hardwarePicture(const VideoDecodeWorker::Frame& frame)
+	{
+#if CC_VIDEO_LINUX_READBACK
+		return frame.hardwareDecoded;
+#else
+		return frame.nativeImage != nullptr;
+#endif
+	}
+
+	bool useRenderInterval([[maybe_unused]] const VideoDecodeWorker::Frame& frame)
+	{
+#if CC_VIDEO_LINUX_READBACK
+		// Both Linux paths use the same RGBA presentation queue.
+		return true;
+#else
+		return hardwarePicture(frame);
+#endif
+	}
+
 	bool superseded(const VideoDecodeWorker::Frame& current, double next, double clock)
 	{
 		// Permit one missed tick plus the same half-tick uncertainty used
 		// for selection. Both the producer and consumer use this cutoff.
-		const double grace = current.nativeImage ? 1.5 * renderInterval(next - current.seconds) : 0.0;
+		const double grace = useRenderInterval(current) ? 1.5 * renderInterval(next - current.seconds) : 0.0;
 		return next + grace <= clock;
 	}
 }
@@ -642,7 +661,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	// The landing is already selected by the decoder. It can be displayed
 	// promptly without changing its PTS or waiting for a coarse audio poll.
 	double lead = 0.0;
-	if (next.nativeImage && state->mode == PlayMode::REALTIME && deadline)
+	if (useRenderInterval(next) && state->mode == PlayMode::REALTIME && deadline)
 	{
 		if (latest && presented >= 0 && state->presentedGeneration == state->generation)
 			lead = 0.5 * renderInterval(next.seconds - state->frames[presented].seconds);
@@ -684,7 +703,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		state->ready.pop_front();
 		++skipped;
 	}
-	if (state->options.audioEnabled && state->frames[presented].nativeImage)
+	if (state->options.audioEnabled && hardwarePicture(state->frames[presented]))
 		state->historyFloor = state->frames[presented].seconds;
 	state->changed.notify_one();
 	if (state->options.audioEnabled && state->mode != PlayMode::REALTIME)
@@ -713,6 +732,9 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 		const auto& image = state->frames[presented].nativeImage;
 		info.hardwareVideo = image && image->hardwareDecoded && !image->pool->failed;
 	}
+#elif CC_VIDEO_LINUX_READBACK
+	info.hardwareVideo = presented >= 0 && state->presentedGeneration == state->generation &&
+		!state->stop && info.error == AsyncVideoError::None && state->frames[presented].hardwareDecoded;
 #endif
 	// A paused or blocked worker need not wake up on a focus transition.
 	if (state->options.audioEnabled)
@@ -751,7 +773,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 		return;
 
 	const int capacity = decoder->hardwareQueueCapacity();
-	bool gpu = capacity != 0;
+	bool gpu = decoder->hasHardwareDecoder();
 #if defined(_WIN32)
 	const int directSlots = decoder->usesHardwareReadback() ? 0 : capacity;
 #else
@@ -821,7 +843,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 			else
 				landed = decoder->recoverSoftwareVideo(failedSeconds, failedIndex);
 			lock.lock();
-			if (gpu && !decoder->hardwareQueueCapacity())
+			if (gpu && !decoder->hasHardwareDecoder())
 			{
 				gpu = false;
 				state.beginSoftware(software);
@@ -858,6 +880,9 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 				uint8_t* data[] = {write.pixels, nullptr, nullptr, nullptr};
 				const int stride[] = {static_cast<int>(width * 4), 0, 0, 0};
 				result = decoder->convertPendingFrame(data, stride);
+#if CC_VIDEO_LINUX_READBACK
+				frame.hardwareDecoded = decoder->isVideoDecoderHardware();
+#endif
 			}
 			frame.index = decoder->tell();
 			frame.seconds = decoder->getFrameTime();
@@ -923,7 +948,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		return;
 	}
 	const int capacity = decoder.hardwareQueueCapacity();
-	bool gpu = capacity != 0;
+	bool gpu = decoder.hasHardwareDecoder();
 #if defined(_WIN32)
 	const int directSlots = decoder.usesHardwareReadback() ? 0 : capacity;
 #else
@@ -979,7 +1004,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			}
 			return false;
 		}
-		if (decoder.hardwareQueueCapacity() && !decoder.fallbackToSoftware(seconds))
+		if (decoder.hasHardwareDecoder() && !decoder.fallbackToSoftware(seconds))
 			return false;
 		gpu = false;
 		std::lock_guard lock(state.mutex);
@@ -1042,7 +1067,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				targetSeconds = *request->frame / metadata.frameRate;
 			}
 			if (!decoder.seek(targetSeconds, mode == PlayMode::REALTIME) ||
-				(gpu && !decoder.hardwareQueueCapacity() && !recover(-1.0)))
+				(gpu && !decoder.hasHardwareDecoder() && !recover(-1.0)))
 				failDecoder(generation);
 			else
 			{
@@ -1192,7 +1217,10 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					state.ready.pop_front();
 					++state.info.skippedFrames;
 				}
-			if (canDrop && state.freeSlot() < 0 && decoder.hasVideo() &&
+			// A pending Linux surface still needs a blocking readback and color
+			// conversion. Never discard the only displayable frame for it.
+			if (canDrop && (!CC_VIDEO_LINUX_READBACK || state.ready.size() > 1) &&
+				state.freeSlot() < 0 && decoder.hasVideo() &&
 				!state.ready.empty() && superseded(state.frames[state.ready.front()], decoder.video().seconds, mediaSeconds))
 			{
 				state.releaseSlot(state.ready.front());
@@ -1240,15 +1268,28 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				continue;
 		}
 
-		if (decoder.hasVideo() && !gpu && active && realtime && clockValid &&
+		if (decoder.hasVideo() && active && realtime && clockValid &&
 			decoder.video().duration > 0 &&
-			decoder.video().seconds + decoder.video().duration < mediaSeconds &&
+			decoder.video().seconds < mediaSeconds &&
 			metadata.duration > decoder.video().seconds + 2 * decoder.video().duration)
 		{
-			// A late render failure can leave a backlog after pre-roll. Rebuild
-			// the references but don't turn obsolete outputs into RGBA.
+			// Keep decoding references but skip readback and conversion for
+			// expired pictures. Never skip the first landing after a seek.
 			std::lock_guard lock(state.mutex);
-			if (state.generation == generation && state.info.softwareFallback && state.info.seekActualSeconds)
+			bool catchUp = !gpu && state.info.softwareFallback &&
+				decoder.video().seconds + decoder.video().duration < mediaSeconds;
+#if CC_VIDEO_LINUX_READBACK
+			if (gpu && state.presentedGeneration == generation)
+			{
+				// With a third slot, tolerate a late tick while the next frame is
+				// queued. A two-slot pool must also budget the pending readback.
+				const auto pending = decoder.video();
+				const double grace = software.slots > 2 ? pending.duration + 0.5 * renderInterval(pending.duration)
+					: 0.5 * pending.duration;
+				catchUp = pending.seconds + grace < mediaSeconds;
+			}
+#endif
+			if (state.generation == generation && catchUp && state.info.seekActualSeconds)
 			{
 				decoder.consumeVideo();
 				++state.info.skippedFrames;
@@ -1267,7 +1308,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			const auto video = decoder.video();
 			size_t allocated = 0;
 			bool converted;
-			if (gpu)
+			if (gpu && decoder.nativeImage())
 			{
 				frame.nativeImage = decoder.nativeImage();
 				converted = state.finishNative(frame, software, allocated);
@@ -1277,6 +1318,9 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				auto write = state.beginWrite(frame, software.bytes);
 				allocated = write.allocated;
 				converted = decoder.convertVideo(write.pixels, static_cast<int>(width * 4));
+#if CC_VIDEO_LINUX_READBACK
+				frame.hardwareDecoded = decoder.deliveredHardware();
+#endif
 			}
 			frame.index = video.index;
 			frame.seconds = video.seconds;
@@ -1296,8 +1340,13 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				freeSlot = state.freeSlot();
 			}
 			if (!converted)
+			{
+				if (decoder.canRecoverVideo() && recover(video.seconds))
+					continue;
 				failDecoder(generation);
-			else if (realtime && pictureReady != generation)
+				continue;
+			}
+			if (realtime && pictureReady != generation)
 			{
 				pictureReady = generation;
 				if (output)

@@ -1,6 +1,14 @@
 #pragma once
 #include "VideoAsync.h"
+#include "platform/PlatformConfig.h"
 #include <algorithm>
+
+// Linux delivers ordinary CPU pictures, even when decoding on a device.
+#if CC_TARGET_PLATFORM == CC_PLATFORM_LINUX && CC_ENABLE_VIDEO_TEXTURE && !defined(__OHOS__)
+#define CC_VIDEO_LINUX_READBACK 1
+#else
+#define CC_VIDEO_LINUX_READBACK 0
+#endif
 
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
 #define CC_VIDEO_NATIVE_OUTPUT 1

@@ -1,5 +1,12 @@
 #pragma once
 #include "FFCodec.h"
+#include "FFHardware.h"
+#if CC_VIDEO_LINUX_READBACK
+#include "FFPointer.h"
+#endif
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+#include "Dav1dDecoder.h"
+#endif
 #if defined(__ANDROID__)
 #include "video/android/AndroidAv1.h"
 #include <cstring>
@@ -12,11 +19,16 @@ namespace ffmpeg
 	// decoder. The built-in "av1" decoder only implements hardware acceleration.
 	inline const AVCodec* softwareVideoCodec(AVCodecID id)
 	{
-#if (defined(_WIN32) || (defined(__APPLE__) && defined(CC_USE_METAL))) && CC_ENABLE_VIDEO_TEXTURE
+#if (CC_VIDEO_LINUX_READBACK || defined(_WIN32) || (defined(__APPLE__) && defined(CC_USE_METAL))) && CC_ENABLE_VIDEO_TEXTURE
 		if (id == AV_CODEC_ID_AV1)
 		{
 			if (const auto* codec = avcodec_find_decoder_by_name("libdav1d")) return codec;
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (const auto* codec = avcodec_find_decoder_by_name("libaom-av1")) return codec;
+			return avcodec_find_decoder_by_name("av1");
+#else
 			return avcodec_find_decoder_by_name("libaom-av1");
+#endif
 		}
 #endif
 #if defined(__ANDROID__)
@@ -44,7 +56,10 @@ namespace ffmpeg
 	public:
 		bool open(Decoder& decoder, [[maybe_unused]] const AVStream& stream)
 		{
-#if defined(__ANDROID__)
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (useDav1d(decoder.getCodec()))
+				return softwareAv1.open();
+#elif defined(__ANDROID__)
 			if (usePlatformAv1(decoder.getCodec()))
 				return openPlatformAv1(stream);
 #endif
@@ -54,7 +69,10 @@ namespace ffmpeg
 
 		int open(AVCodecContext* context, const AVCodec* codec, [[maybe_unused]] const AVStream& stream)
 		{
-#if defined(__ANDROID__)
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (useDav1d(codec))
+				return softwareAv1.open() ? 0 : AVERROR_DECODER_NOT_FOUND;
+#elif defined(__ANDROID__)
 			if (usePlatformAv1(codec))
 				return openPlatformAv1(stream) ? 0 : AVERROR_DECODER_NOT_FOUND;
 #endif
@@ -63,6 +81,10 @@ namespace ffmpeg
 
 		int send(AVCodecContext* context, const AVPacket* packet)
 		{
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (softwareAv1)
+				return softwareAv1.send(*context, packet);
+#endif
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->send(packet);
@@ -70,8 +92,12 @@ namespace ffmpeg
 			return avcodec_send_packet(context, packet);
 		}
 
-		int receive(AVCodecContext* context, AVFrame* frame)
+		int receiveRaw(AVCodecContext* context, AVFrame* frame)
 		{
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (softwareAv1)
+				return softwareAv1.receive(*frame);
+#endif
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->receive(frame);
@@ -79,8 +105,36 @@ namespace ffmpeg
 			return avcodec_receive_frame(context, frame);
 		}
 
+#if CC_VIDEO_LINUX_READBACK
+		int mapForConversion(AVCodecContext* context, AVFrame* frame)
+		{
+			if (!scratch && frame->format == AV_PIX_FMT_VAAPI)
+				scratch = newFramePtr();
+			return Hardware::download(*context, *frame, preferMap, scratch.get());
+		}
+#endif
+
+		int receive(AVCodecContext* context, AVFrame* frame)
+		{
+			const int result = receiveRaw(context, frame);
+#if CC_VIDEO_LINUX_READBACK
+			if (result >= 0 && context->codec_type == AVMEDIA_TYPE_VIDEO && context->hw_device_ctx)
+			{
+				const int status = Hardware::download(*context, *frame, preferMap);
+				if (status < 0)
+					av_frame_unref(frame);
+				return status;
+			}
+#endif
+			return result;
+		}
+
 		void flush(AVCodecContext* context)
 		{
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+			if (softwareAv1)
+				return softwareAv1.flush();
+#endif
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->flush();
@@ -89,6 +143,18 @@ namespace ffmpeg
 		}
 
 	private:
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+		static bool useDav1d(const AVCodec* codec)
+		{
+			return codec && codec->id == AV_CODEC_ID_AV1 && std::strcmp(codec->name, "av1") == 0;
+		}
+
+		Dav1dDecoder softwareAv1;
+#endif
+#if CC_VIDEO_LINUX_READBACK
+		frame_ptr scratch;
+		bool preferMap = true;
+#endif
 #if defined(__ANDROID__)
 		static bool usePlatformAv1(const AVCodec* codec)
 		{

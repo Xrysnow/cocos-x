@@ -74,8 +74,8 @@ namespace video
 		std::string errorStage;
 		int backendError = 0;
 		std::string errorMessage;
-		// Windows and Apple require hardware evidence on the current frame.
-		// Android reports hardware selection. Both clear the flag on recovery.
+		// Linux, Windows and Apple require hardware evidence on the current frame.
+		// Android reports hardware selection. Software recovery clears the flag.
 		bool hardwareVideo = false;
 		// Sticky for this session. Initial software selection is not a recovery.
 		bool softwareFallback = false;

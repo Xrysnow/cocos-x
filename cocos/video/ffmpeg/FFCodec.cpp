@@ -240,9 +240,27 @@ VideoDecoder::~VideoDecoder()
 
 bool VideoDecoder::open()
 {
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+	// Allow the demuxer to reopen with DecoderIO when there is no usable device.
+	if (codec->id == AV_CODEC_ID_AV1)
+		return openHardware();
+#endif
 	if (Hardware::isSupported(codec))
 		return openHardware() || (!hwDeviceCtx && Decoder::open());
 	return Decoder::open();
+}
+
+AVCodecContext* VideoDecoder::openHardwareContext(const AVStream& stream)
+{
+	auto decoder = createById(stream.codecpar->codec_id);
+	if (!decoder || avcodec_parameters_to_context(decoder->codecContext, stream.codecpar) < 0)
+		return nullptr;
+	decoder->codecContext->pkt_timebase = stream.time_base;
+	if (!decoder->openHardware())
+		return nullptr;
+	auto* context = decoder->codecContext;
+	decoder->codecContext = nullptr;
+	return context;
 }
 
 bool VideoDecoder::openHardware(AVPixelFormat desiredSWFormat)

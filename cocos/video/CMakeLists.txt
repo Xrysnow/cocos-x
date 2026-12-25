@@ -23,6 +23,17 @@ if(APPLE)
     target_link_libraries(${COCOS_CORE_LIB} PRIVATE "-framework CoreVideo" "-framework VideoToolbox")
 endif()
 
+if(LINUX)
+    option(CC_VIDEO_DAV1D "Linux software AV1 fallback for FFmpeg lite" OFF)
+    if(CC_VIDEO_DAV1D)
+        find_package(PkgConfig REQUIRED)
+        pkg_check_modules(CC_DAV1D REQUIRED IMPORTED_TARGET dav1d>=1.0)
+        target_compile_definitions(${COCOS_CORE_LIB} PRIVATE CC_VIDEO_DAV1D=1)
+        target_link_libraries(${COCOS_CORE_LIB} PRIVATE PkgConfig::CC_DAV1D)
+        target_sources(${COCOS_CORE_LIB} PRIVATE video/ffmpeg/Dav1dDecoder.h)
+    endif()
+endif()
+
 if(ANDROID)
     target_sources(${COCOS_CORE_LIB} PRIVATE
         video/android/AhbFrame.cpp

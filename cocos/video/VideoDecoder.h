@@ -131,6 +131,7 @@ namespace video
 			bool decodeAudio = true, const std::atomic<bool>* stop = nullptr,
 			const PlaybackOptions* asyncOptions = nullptr);
 		int hardwareQueueCapacity() const;
+		bool hasHardwareDecoder() const;
 #if defined(_WIN32)
 		bool usesHardwareReadback() const;
 #endif

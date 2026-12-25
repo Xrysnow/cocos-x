@@ -30,7 +30,7 @@ struct Decoder::FFmpegState
 	uint8_t* sws_pointers[4] = { nullptr };
 	int sws_linesizes[4] = { 0 };
 	ffmpeg::frame_ptr pendingFrame;
-#if defined(_WIN32)
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
 	bool deliveredHardware = false;
 #endif
 	int64_t startTimestamp = AV_NOPTS_VALUE;
@@ -187,7 +187,7 @@ bool Decoder::isOpened() const
 
 void Decoder::resetFrameState()
 {
-#if defined(_WIN32)
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
 	ffmpegState->deliveredHardware = false;
 #endif
 	ffmpegState->pendingFrame.reset();
@@ -298,6 +298,15 @@ Decoder::ReadResult Decoder::convertPendingFrame(uint8_t* const* data, const int
 	return consumePendingFrame();
 }
 
+bool Decoder::hasHardwareDecoder() const
+{
+#if CC_VIDEO_LINUX_READBACK
+	return getVideoDecoderHardwareFormat() != AV_PIX_FMT_NONE;
+#else
+	return hardwareQueueCapacity() != 0;
+#endif
+}
+
 int Decoder::hardwareQueueCapacity() const
 {
 	return ffmpegState->demuxer ? native::queueCapacity(ffmpegState->demuxer->nativeOutput) : 0;
@@ -354,6 +363,8 @@ Decoder::ReadResult Decoder::consumePendingFrame()
 {
 #if defined(_WIN32)
 	ffmpegState->deliveredHardware = ffmpegState->pendingFrame->opaque == &d3d::transferred;
+#elif CC_VIDEO_LINUX_READBACK
+	ffmpegState->deliveredHardware = ffmpegState->pendingFrame->opaque == &ffmpeg::Hardware::transferred;
 #endif
 	currentFrame = nextFrame;
 	if (nextFrame < INT64_MAX)
@@ -393,7 +404,11 @@ Decoder::ReadResult Decoder::readFrameImpl(std::optional<double> deadline, uint8
 	*vbuf = nullptr;
 	if (!opened || !ffmpegState->sws_pointers[0] || (deadline && !std::isfinite(*deadline)))
 		return ReadResult::Error;
-	const auto result = fillPendingFrame();
+	auto result = fillPendingFrame();
+#if CC_VIDEO_LINUX_READBACK
+	if (result == ReadResult::Error && hasHardwareDecoder() && recoverSoftwareVideo(-1.0, -1))
+		result = fillPendingFrame();
+#endif
 	if (deadline)
 	{
 		// Comparing the next representable time avoids missing an equal PTS due to rounding.
@@ -681,7 +696,7 @@ AVPixelFormat Decoder::getVideoDecoderSoftwareFormat() const
 
 bool Decoder::isVideoDecoderHardware() const
 {
-#if defined(_WIN32)
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
 	return opened && !readError && ffmpegState->deliveredHardware;
 #else
 	const auto decoder = ffmpegState->demuxer ? static_cast<ffmpeg::VideoDecoder*>(ffmpegState->demuxer->getDecoder(idxVideo)) : nullptr;

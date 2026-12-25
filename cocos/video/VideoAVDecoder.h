@@ -38,6 +38,10 @@ namespace video
 		Step step(bool wantVideo, bool wantAudio);
 		const Info& info() const;
 		int hardwareQueueCapacity() const;
+		bool hasHardwareDecoder() const;
+#if CC_VIDEO_LINUX_READBACK
+		bool deliveredHardware() const;
+#endif
 #if defined(_WIN32)
 		bool usesHardwareReadback() const;
 #endif

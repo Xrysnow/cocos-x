@@ -68,6 +68,8 @@ namespace ffmpeg
 		~VideoDecoder() override;
 		bool open() override;
 		bool openHardware(AVPixelFormat desiredSWFormat = AV_PIX_FMT_NONE);
+		// Returns an owned, opened codec context for the audio/video worker.
+		static AVCodecContext* openHardwareContext(const AVStream& stream);
 		AVPixelFormat getHardwareFormat() const;
 		AVPixelFormat getSoftwareFormat() const;
 		bool isHardware() const { return hwDeviceCtx != nullptr; }

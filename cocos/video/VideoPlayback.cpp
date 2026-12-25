@@ -403,7 +403,7 @@ std::optional<AsyncVideoSnapshot> VideoPlayback::getAsyncSnapshot() const
 			info.error = async->error;
 	}
 	info.frame = async->frame;
-#if defined(_WIN32)
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
 	if (info.frame < 0 || info.error != AsyncVideoError::None)
 		info.hardwareVideo = false;
 #endif

@@ -160,6 +160,15 @@ struct VideoAVDecoder::Impl
 	}
 #endif
 
+	bool hasHardwareDecoder() const
+	{
+#if CC_VIDEO_LINUX_READBACK
+		return video.codec && video.codec->hw_device_ctx;
+#else
+		return nativeOutput != nullptr;
+#endif
+	}
+
 	bool openTrack(Track& track, int index, AsyncVideoError failure, const PlaybackOptions* options = nullptr)
 	{
 		track.stream = format->streams[index];
@@ -169,6 +178,13 @@ struct VideoAVDecoder::Impl
 		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video &&
 			openNativeVideo(options->hardwareQueueDepth))
 			return true;
+#elif CC_VIDEO_LINUX_READBACK
+		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video && track.frame)
+		{
+			track.codec = ffmpeg::VideoDecoder::openHardwareContext(*track.stream);
+			if (track.codec)
+				return true;
+		}
 #endif
 		const auto id = track.stream->codecpar->codec_id;
 		const auto* codec = &track == &video ? ffmpeg::softwareVideoCodec(id) : avcodec_find_decoder(id);
@@ -323,7 +339,7 @@ struct VideoAVDecoder::Impl
 
 	bool fallbackToSoftware(double failedSeconds)
 	{
-		if (!nativeOutput || (stop && *stop))
+		if (!hasHardwareDecoder() || (stop && *stop))
 			return false;
 		// Preserve the demux cursor, unsubmitted packets, audio queue, clock,
 		// resampler and common origin. Rewind only video to a decodable keyframe.
@@ -399,7 +415,8 @@ struct VideoAVDecoder::Impl
 	{
 		if (!track.codec || track.ended || track.ready || !allowed)
 			return true;
-		int result = track.io.receive(track.codec, track.frame.get());
+		// Keep one pending surface until presentation timing has been checked.
+		int result = track.io.receiveRaw(track.codec, track.frame.get());
 		if (result >= 0)
 		{
 			track.ready = track.seen = true;
@@ -414,7 +431,7 @@ struct VideoAVDecoder::Impl
 		}
 		if (result != AVERROR(codecAgain))
 			return fail(failure, "receive", "Decoder receive failed", result);
-		const bool replay = &track == &video && !nativeOutput && !history.empty();
+		const bool replay = &track == &video && !hasHardwareDecoder() && !history.empty();
 		if (replay || !track.packets.empty())
 		{
 			auto& front = replay ? history.front() : track.packets.front();
@@ -439,7 +456,7 @@ struct VideoAVDecoder::Impl
 				{
 					bytes -= front.bytes;
 					--packets;
-					if (nativeOutput && &track == &video)
+					if (hasHardwareDecoder() && &track == &video)
 						remember(std::move(front));
 					track.packets.pop_front();
 				}
@@ -549,6 +566,34 @@ struct VideoAVDecoder::Impl
 		return true;
 	}
 
+	bool checkResidentBytes(const AVFrame* frame)
+	{
+		size_t resident = 0;
+		const auto account = [&](const AVBufferRef* buffer) {
+			if (!buffer)
+				return true;
+			if (buffer->size > videoBudget - resident)
+				return false;
+			resident += buffer->size;
+			return true;
+		};
+		for (const auto* buffer : frame->buf)
+			if (!account(buffer))
+				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video buffers exceed 64 MiB");
+		for (int i = 0; i < frame->nb_extended_buf; ++i)
+			if (!account(frame->extended_buf[i]))
+				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video buffers exceed 64 MiB");
+		return true;
+	}
+
+	bool validateBuffers(const AVFrame* frame)
+	{
+		const int rawBytes = av_image_get_buffer_size(static_cast<AVPixelFormat>(frame->format), frame->width, frame->height, 1);
+		if (rawBytes <= 0 || static_cast<size_t>(rawBytes) > videoBudget)
+			return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video frame exceeds 64 MiB");
+		return true;
+	}
+
 	bool prepareVideo()
 	{
 		if (!video.ready || videoPrepared)
@@ -569,27 +614,10 @@ struct VideoAVDecoder::Impl
 				return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Expected a timestamped MediaCodec surface frame");
 #endif
 		}
-		else
-		{
-			const int rawBytes = av_image_get_buffer_size(static_cast<AVPixelFormat>(frame->format), frame->width, frame->height, 1);
-			if (rawBytes <= 0 || static_cast<size_t>(rawBytes) > videoBudget)
-				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video frame exceeds 64 MiB");
-		}
-		size_t resident = 0;
-		const auto account = [&](const AVBufferRef* buffer) {
-			if (!buffer)
-				return true;
-			if (buffer->size > videoBudget - resident)
-				return false;
-			resident += buffer->size;
-			return true;
-		};
-		for (const auto* buffer : frame->buf)
-			if (!account(buffer))
-				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video buffers exceed 64 MiB");
-		for (int i = 0; i < frame->nb_extended_buf; ++i)
-			if (!account(frame->extended_buf[i]))
-				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video buffers exceed 64 MiB");
+		else if (!frame->hw_frames_ctx && !validateBuffers(frame))
+			return false;
+		if (!checkResidentBytes(frame))
+			return false;
 		const auto pts = timestamp(frame);
 		if (pts == AV_NOPTS_VALUE)
 		{
@@ -893,11 +921,15 @@ struct VideoAVDecoder::Impl
 			return Step::Error;
 		if (!decode(audio, wantAudio && audioEnabled && !pcmFrames, progress, AsyncVideoError::AudioDecode))
 			return Step::Error;
+#if defined(__ANDROID__) || CC_VIDEO_LINUX_READBACK
+		// A blocking video receive (including Linux readback) can starve the
+		// device even when video frames are available. Refill the existing PCM
+		// budget first. Bound lookahead for sparse or non-interleaved streams.
+		if (wantAudio && audioEnabled
 #if defined(__ANDROID__)
-		// Software AV1 can block on MediaCodec while replaying a GOP. Refill
-		// the existing PCM budget first, with bounded demux lookahead so a
-		// sparse or non-interleaved audio track cannot starve video.
-		if (wantAudio && audioEnabled && !nativeOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+			&& !nativeOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1
+#endif
+			)
 		{
 			if (!progress && !inputEnded && !audio.ended && !audio.ready && !pcmFrames && audio.packets.empty() &&
 				video.packets.size() < 12 && bytes < packetBudget / 2 && !readPacket(progress))
@@ -1178,6 +1210,13 @@ bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* sto
 bool VideoAVDecoder::seek(double seconds, bool audioEnabled) { return impl->seek(seconds, audioEnabled); }
 VideoAVDecoder::Step VideoAVDecoder::step(bool video, bool audio) { return impl->step(video, audio); }
 const VideoAVDecoder::Info& VideoAVDecoder::info() const { return impl->metadata; }
+bool VideoAVDecoder::hasHardwareDecoder() const { return impl->hasHardwareDecoder(); }
+#if CC_VIDEO_LINUX_READBACK
+bool VideoAVDecoder::deliveredHardware() const
+{
+	return impl->video.ready && impl->video.frame->opaque == &ffmpeg::Hardware::transferred;
+}
+#endif
 int VideoAVDecoder::hardwareQueueCapacity() const { return native::queueCapacity(impl->nativeOutput); }
 #if defined(_WIN32)
 bool VideoAVDecoder::usesHardwareReadback() const { return d3d::usesReadback(impl->nativeOutput); }
@@ -1189,7 +1228,7 @@ void VideoAVDecoder::discardOldHistory(double seconds)
 }
 bool VideoAVDecoder::canRecoverVideo() const
 {
-	return impl->nativeOutput && impl->error == AsyncVideoError::Decode &&
+	return impl->hasHardwareDecoder() && impl->error == AsyncVideoError::Decode &&
 		(impl->stage == "VideoToolbox" || impl->stage == "AHardwareBuffer" ||
 		 impl->stage == "D3D11VA" || impl->stage == "send" ||
 		 impl->stage == "receive" || impl->stage == "drain");
@@ -1207,7 +1246,17 @@ VideoAVDecoder::Video VideoAVDecoder::video() const
 }
 bool VideoAVDecoder::convertVideo(uint8_t* rgba, int stride)
 {
-	const auto* frame = impl->video.frame.get();
+	auto* frame = impl->video.frame.get();
+#if CC_VIDEO_LINUX_READBACK
+	if (impl->hasHardwareDecoder())
+	{
+		const int status = impl->video.io.mapForConversion(impl->video.codec, frame);
+		if (status < 0)
+			return impl->fail(AsyncVideoError::Decode, "receive", "Hardware frame readback failed", status);
+		if (!impl->validateBuffers(frame) || !impl->checkResidentBytes(frame))
+			return false;
+	}
+#endif
 	uint8_t* data[] = {rgba, nullptr, nullptr, nullptr};
 	const int strides[] = {stride, 0, 0, 0};
 	return impl->converter.convert(*frame, *impl->video.stream->codecpar,

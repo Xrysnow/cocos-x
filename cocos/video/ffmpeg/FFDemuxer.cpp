@@ -99,7 +99,13 @@ bool Demuxer::setVideoReceiver(FrameReceiver* receiver, int streamIndex)
 bool Demuxer::switchToSoftwareVideo(int streamIndex)
 {
 	auto previous = getInputStream(streamIndex);
-	if (!nativeOutput || !previous || !isSeekable() || isCancelled() || input->readError())
+	if (!previous || !isSeekable() || isCancelled() || input->readError())
+		return false;
+#if CC_VIDEO_LINUX_READBACK
+	if (!previous->getDecoder()->getCodecContext()->hw_device_ctx)
+#else
+	if (!nativeOutput)
+#endif
 		return false;
 	auto stream = previous->getStream();
 	auto receiver = previous->getFrameReceiver();
@@ -335,7 +341,12 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 			if (!input)
 			{
 				// Start software fallback with a fresh context and stream parameters.
+#if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
+				const auto* codec = softwareVideoCodec(codecID);
+				if (auto software = codec ? VideoDecoder::createByName(codec->name) : nullptr)
+#else
 				if (auto software = VideoDecoder::createById(codecID))
+#endif
 				{
 					input = VideoInputStream::create(software, containerContext, stream, false);
 				}
