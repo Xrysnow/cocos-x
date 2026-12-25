@@ -106,6 +106,13 @@ failure ends playback with an error. `hardwareVideo` reports hardware selection 
 `softwareFallback` records a switch to software during playback. A slow
 restart can stall if the prepared images run out.
 
+During REALTIME playback the first eligible image must still be due. A direct
+image may stay in sequence until its successor is late by one PTS interval
+(at most 1/60 s). The audio worker uses the same rule when freeing slots.
+This absorbs tick jitter without advancing the media clock or disabling
+catch-up after a stall. For silent Surface playback, delayed decoder output
+at end of input is delivered one picture at a time.
+
 On direct output the texture identifies an external image. For frame export,
 reusing a regular RGBA texture or a custom material, choose software decoding
 before opening the session.

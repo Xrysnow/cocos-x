@@ -367,6 +367,17 @@ namespace video
 		return state;
 	}
 
+	std::optional<double> VideoAudioSink::tryPlaybackTime(uint64_t generation)
+	{
+		std::unique_lock lock(mutex, std::try_to_lock);
+		if (!lock || closed || !allowed || !started || state.generation != generation)
+			return std::nullopt;
+		const auto sample = sampleLocked(false);
+		if (!sample.clockValid || sample.failed || sample.deviceChanged || sample.suspended || !sample.playing)
+			return std::nullopt;
+		return sample.mediaSeconds;
+	}
+
 	VideoAudioSink::Snapshot VideoAudioSink::snapshot()
 	{
 		std::lock_guard<std::mutex> lock(mutex);

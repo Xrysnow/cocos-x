@@ -19,7 +19,8 @@ namespace ffmpeg
 	public:
 		void setFrameReceiver(FrameReceiver* newReceiver);
 		FrameReceiver* getFrameReceiver() const { return receiver; }
-		bool drain();
+		enum class DrainResult { Progress, Done, Error };
+		DrainResult drain(bool oneFrame);
 		void onSeek();
 		virtual void addToContainerInfo(ContainerInfo* info) = 0;
 
@@ -28,7 +29,7 @@ namespace ffmpeg
 
 		bool decodePacket(AVPacket* pkt);
 	protected:
-		int receiveFrames(bool& received);
+		int receiveFrames(bool& received, bool oneFrame = false);
 		virtual AVFrame* prepareFrame();
 
 		virtual void configureCodecContext();
@@ -45,6 +46,7 @@ namespace ffmpeg
 		Decoder* decoder = nullptr;
 		AVFrame* frame = nullptr;
 		MetaData* metaData = nullptr;
+		bool flushSent = false;
 		bool drained = false;
 	};
 

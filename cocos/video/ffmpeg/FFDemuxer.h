@@ -50,7 +50,9 @@ namespace ffmpeg
 		bool setReceiver(FrameReceiver* receiver, AVMediaType type, int streamIndex = -1);
 		InputStream* getOrCreateInputStream(int index);
 		void clean();
+		StepResult drain();
 
+		bool inputEnded = false;
 		StepResult state = StepResult::Progress;
 		std::unique_ptr<AvioInput> input;
 		AVFormatContext* containerContext = nullptr;

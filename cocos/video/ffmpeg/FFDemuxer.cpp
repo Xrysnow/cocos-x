@@ -126,10 +126,29 @@ bool Demuxer::switchToSoftwareVideo(int streamIndex)
 	return true;
 }
 
+Demuxer::StepResult Demuxer::drain()
+{
+	for (auto& it : inputStreams)
+	{
+		switch (it.second->drain(androidOutput != nullptr))
+		{
+		case InputStream::DrainResult::Progress:
+			return StepResult::Progress;
+		case InputStream::DrainResult::Error:
+			return state = StepResult::Error;
+		case InputStream::DrainResult::Done:
+			break;
+		}
+	}
+	return state = StepResult::EndOfStream;
+}
+
 Demuxer::StepResult Demuxer::step()
 {
 	if (state != StepResult::Progress)
 		return state;
+	if (inputEnded)
+		return drain();
 
 	auto packet = newPacketPtr();
 	if (!packet)
@@ -146,13 +165,8 @@ Demuxer::StepResult Demuxer::step()
 	}
 	if (ret == AVERROR_EOF)
 	{
-		bool drained = true;
-		for (auto& it : inputStreams)
-		{
-			if (!it.second->drain())
-				drained = false;
-		}
-		return state = drained ? StepResult::EndOfStream : StepResult::Error;
+		inputEnded = true;
+		return drain();
 	}
 	if (ret == AVERROR(EAGAIN))
 		return StepResult::NeedInput;
@@ -185,6 +199,7 @@ bool Demuxer::seekTimestamp(int streamIndex, int64_t timestamp)
 
 	for (auto& it : inputStreams)
 		it.second->onSeek();
+	inputEnded = false;
 	state = StepResult::Progress;
 	return true;
 }

@@ -57,6 +57,8 @@ namespace video
 		// Also performs the bounded start/rebuffer checks; worker calls at <=5 ms
 		// intervals during active supply. No main-thread callback is needed.
 		Snapshot snapshot();
+		// Render thread: skip a busy sink and never start or resume playback.
+		std::optional<double> tryPlaybackTime(uint64_t generation);
 		void close();
 
 	private:

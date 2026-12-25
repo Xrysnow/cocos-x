@@ -28,6 +28,15 @@ namespace
 	constexpr size_t maxFrames = 3;
 	constexpr size_t frameCapacity = ahb::maxQueuedImages + maxFrames;
 	constexpr size_t maxFrameBytes = upload::frameBudget;
+
+	// A just-due successor does not make the previous picture unusable.
+	// Allow at most one PTS interval of jitter on direct output, capped at 1/60 s.
+	bool superseded(const VideoDecodeWorker::Frame& current, double next, double clock)
+	{
+		const double grace = current.androidImage ?
+			std::clamp(next - current.seconds, 0.0, 1.0 / 60.0) : 0.0;
+		return next + grace <= clock;
+	}
 }
 
 struct VideoDecodeWorker::State
@@ -535,7 +544,26 @@ bool VideoDecodeWorker::pollRenderer()
 
 VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, bool latest)
 {
-	std::lock_guard lock(state->mutex);
+	std::unique_lock lock(state->mutex);
+	// MediaCodec may be blocking the worker's clock poll. Before repeating a
+	// picture, check actual consumption without holding the frame queue lock.
+	if (latest && deadline && state->sink && state->info.hardwareVideo && !state->monotonic &&
+		state->info.clockValid && state->playbackActive && !state->ready.empty() &&
+		state->frames[state->ready.front()].seconds > *deadline)
+	{
+		const auto output = state->sink;
+		const auto generation = state->generation;
+		lock.unlock();
+		const auto now = output->tryPlaybackTime(generation);
+		lock.lock();
+		if (generation != state->generation)
+			return {ReadStatus::Waiting};
+		if (now && !state->monotonic && state->info.clockValid)
+		{
+			state->info.mediaSeconds = std::max(state->info.mediaSeconds, *now);
+			deadline = state->info.mediaSeconds;
+		}
+	}
 	if (state->stop)
 		return {ReadStatus::Closed};
 	if (state->ready.empty())
@@ -548,11 +576,9 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		return {complete ? ReadStatus::EndOfStream : ReadStatus::Waiting};
 	}
 
-	const auto due = [&](int slot) {
-		return !deadline || state->frames[slot].seconds <=
-			std::nextafter(*deadline, std::numeric_limits<double>::infinity());
-	};
-	if (!due(state->ready.front()))
+	const auto cutoff = deadline ? std::nextafter(*deadline, std::numeric_limits<double>::infinity()) :
+		std::numeric_limits<double>::infinity();
+	if (state->frames[state->ready.front()].seconds > cutoff)
 		return {ReadStatus::NotDue};
 
 	// A worker can publish between pollRenderer() and take(), including
@@ -574,7 +600,9 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	presented = state->ready.front();
 	state->ready.pop_front();
 	size_t skipped = 0;
-	while (latest && !state->ready.empty() && due(state->ready.front()) && !needsSoftware())
+	while (latest && !state->ready.empty() &&
+		superseded(state->frames[presented], state->frames[state->ready.front()].seconds, cutoff) &&
+		!needsSoftware())
 	{
 		state->releaseSlot(presented);
 		presented = state->ready.front();
@@ -1029,7 +1057,8 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				}
 				else if (output && audio.generation == generation)
 				{
-					state.info.mediaSeconds = audio.mediaSeconds;
+					// A tick can sample the sink after this worker took its snapshot.
+					state.info.mediaSeconds = std::max(state.info.mediaSeconds, audio.mediaSeconds);
 					state.info.clock = audio.latencyValid ? MediaClock::AudioCalibrated : MediaClock::AudioUncalibrated;
 					state.info.clockValid = audio.clockValid;
 					state.info.latencyValid = audio.latencyValid;
@@ -1052,17 +1081,18 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			}
 			mediaSeconds = state.info.mediaSeconds;
 			clockValid = state.info.clockValid;
-			// Keep the newest due frame even while draw/tick is stalled. Compressed
-			// references are always decoded; only obsolete RGBA outputs are released.
+			// Apply the same drop threshold as take(), even under slot pressure.
+			// Compressed references are always decoded.
 			if (realtime && clockValid)
-				while (state.ready.size() > 1 && state.frames[state.ready[1]].seconds <= mediaSeconds)
+				while (state.ready.size() > 1 && superseded(state.frames[state.ready.front()],
+					state.frames[state.ready[1]].seconds, mediaSeconds))
 				{
 					state.releaseSlot(state.ready.front());
 					state.ready.pop_front();
 					++state.info.skippedFrames;
 				}
 			if (realtime && clockValid && state.freeSlot() < 0 && decoder.hasVideo() &&
-				decoder.video().seconds <= mediaSeconds && !state.ready.empty())
+				!state.ready.empty() && superseded(state.frames[state.ready.front()], decoder.video().seconds, mediaSeconds))
 			{
 				state.releaseSlot(state.ready.front());
 				state.ready.pop_front();
@@ -1181,7 +1211,10 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		// One not-yet-submitted chunk shares the same 200 ms allowance as AL.
 		const bool wantAudio = realtime && active &&
 			(!output || audio.bufferedFrames <= VideoAudioSink::BudgetFrames - VideoAudioSink::ChunkFrames);
-		const auto result = decoder.step(freeSlot >= 0, wantAudio);
+		// While all display slots are occupied, the decoder can hold one
+		// pending Surface image. Keep the codec fed between render ticks.
+		const bool prefetch = gpu && realtime && active;
+		const auto result = decoder.step(freeSlot >= 0 || prefetch, wantAudio);
 		if (result == VideoAVDecoder::Step::Error)
 		{
 			// A render failure may refer to an earlier output than the

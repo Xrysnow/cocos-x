@@ -61,16 +61,35 @@ void InputStream::setFrameReceiver(FrameReceiver* newReceiver)
 	CC_SAFE_RETAIN(receiver);
 }
 
-bool InputStream::drain()
+InputStream::DrainResult InputStream::drain(bool oneFrame)
 {
 	if (drained)
-		return true;
-	if (!decodePacket(nullptr))
-		return false;
+		return DrainResult::Done;
+	// Only retry a flush that the decoder has not accepted. On Surface
+	// output, hand each picture back before waiting for the rest of the GOP.
+	if (!flushSent)
+	{
+		const auto result = io.send(codecContext, nullptr);
+		if (result < 0 && result != AVERROR(EAGAIN))
+		{
+			VERRO("failed to send flush packet: %s", video::getErrorString(result).c_str());
+			return DrainResult::Error;
+		}
+		flushSent = result == 0;
+	}
+	bool received = false;
+	const auto result = receiveFrames(received, oneFrame);
+	if (result == 0 || (!flushSent && result == AVERROR(EAGAIN) && received))
+		return DrainResult::Progress;
+	if (!flushSent || result != AVERROR_EOF)
+	{
+		VERRO("unexpected codec state during drain");
+		return DrainResult::Error;
+	}
 	drained = true;
 	if (receiver)
 		receiver->end();
-	return true;
+	return DrainResult::Done;
 }
 
 void InputStream::onSeek()
@@ -79,6 +98,7 @@ void InputStream::onSeek()
 		receiver->clear();
 	av_frame_unref(frame);
 	io.flush(codecContext);
+	flushSent = false;
 	drained = false;
 }
 
@@ -98,25 +118,20 @@ bool InputStream::decodePacket(AVPacket* pkt)
 		if (receiveResult != AVERROR(EAGAIN) && receiveResult != AVERROR_EOF)
 			return false;
 
-		if (result != AVERROR(EAGAIN))
-		{
-			// A flush packet transitions the codec to draining until receive reports EOF.
-			const auto expected = pkt ? AVERROR(EAGAIN) : AVERROR_EOF;
-			if (receiveResult == expected)
-				return true;
-		}
-		else if (receiveResult == AVERROR(EAGAIN) && received)
+		if (result == 0 && receiveResult == AVERROR(EAGAIN))
+			return true;
+		if (result == AVERROR(EAGAIN) && receiveResult == AVERROR(EAGAIN) && received)
 		{
 			// Output made room. Retry the same packet before reading more input.
 			continue;
 		}
 
-		VERRO("unexpected codec state after %s", pkt ? "packet" : "drain");
+		VERRO("unexpected codec state after packet");
 		return false;
 	}
 }
 
-int InputStream::receiveFrames(bool& received)
+int InputStream::receiveFrames(bool& received, bool oneFrame)
 {
 	while (true)
 	{
@@ -152,6 +167,8 @@ int InputStream::receiveFrames(bool& received)
 			av_frame_move_ref(buffer, output);
 		}
 		receiver->receive(buffer, metaData);
+		if (oneFrame)
+			return 0;
 	}
 }
 
