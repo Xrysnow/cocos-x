@@ -185,8 +185,19 @@ only changes gain. It does not stop consumption or change the clock.
 
 When seeking a direct AV1 stream with audio, the decoder anchors positive
 preroll on a video keyframe. At the origin the audio priming packet is
-preserved. The bounded wait for a Surface picture starts with the first
-playable PCM after reset, so decoding preroll does not consume that wait.
+preserved. Before feeding either decoder, the worker uses the container
+index to find a video keyframe, keeping all audio preroll. A keyframe
+just after the requested time can itself be the first eligible picture.
+The nominal frame interval only bounds the search. Each skipped video
+packet must have a PTS before the target, and the selected packet must
+match the indexed timestamp and carry a key flag. A mismatch or the
+lookahead limit (384 reads or 8 MiB of queued data) restores the original
+preroll once. Without an index the original preroll runs directly.
+Pictures before the target are discarded. The worker keeps the first
+Surface picture of a seek until the player takes it, even if audio has
+already advanced past a short frame.
+The bounded wait for a Surface picture starts with the first playable PCM
+after reset, so decoding preroll does not consume that wait.
 
 An opted-in REALTIME session follows the audio device's consumed samples at
 normal speed. Scheduler `timeScale`, including zero, does not scale this clock.

@@ -59,6 +59,5 @@ namespace video
 
 		std::shared_ptr<State> state;
 		int presented = -1;
-		uint64_t presentedGeneration = 0;
 	};
 }

@@ -182,7 +182,7 @@ struct VideoDecodeWorker::State
 	bool monotonic = false, monotonicAdvancing = false;
 	std::chrono::steady_clock::time_point monotonicStamp = AudioInternal::playbackTime();
 	std::optional<Seek> pendingSeek;
-	uint64_t generation = 0;
+	uint64_t generation = 0, presentedGeneration = 0;
 	bool opened = false;
 	bool eof = false;
 	AsyncVideoError error = AsyncVideoError::None;
@@ -491,7 +491,7 @@ bool VideoDecodeWorker::pollRenderer()
 	if (state->stop || state->error != AsyncVideoError::None || state->pendingSeek ||
 		state->fallbackRequested || state->info.softwareFallback)
 		return false;
-	if (presented >= 0 && presentedGeneration == state->generation)
+	if (presented >= 0 && state->presentedGeneration == state->generation)
 	{
 		const auto& image = state->frames[presented].androidImage;
 		if (image && image->pool->failed)
@@ -596,7 +596,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		return {ReadStatus::Waiting};
 	if (presented >= 0)
 		state->releaseSlot(presented);
-	presentedGeneration = state->generation;
+	state->presentedGeneration = state->generation;
 	presented = state->ready.front();
 	state->ready.pop_front();
 	size_t skipped = 0;
@@ -1081,9 +1081,11 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			}
 			mediaSeconds = state.info.mediaSeconds;
 			clockValid = state.info.clockValid;
-			// Apply the same drop threshold as take(), even under slot pressure.
-			// Compressed references are always decoded.
-			if (realtime && clockValid)
+			// The first take() after a seek requests the exact landing frame.
+			// A short Surface frame may already be late when audio starts.
+			// Preserve it until the renderer takes it, even under slot pressure.
+			const bool canDrop = realtime && clockValid && (!gpu || state.presentedGeneration == generation);
+			if (canDrop)
 				while (state.ready.size() > 1 && superseded(state.frames[state.ready.front()],
 					state.frames[state.ready[1]].seconds, mediaSeconds))
 				{
@@ -1091,7 +1093,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					state.ready.pop_front();
 					++state.info.skippedFrames;
 				}
-			if (realtime && clockValid && state.freeSlot() < 0 && decoder.hasVideo() &&
+			if (canDrop && state.freeSlot() < 0 && decoder.hasVideo() &&
 				!state.ready.empty() && superseded(state.frames[state.ready.front()], decoder.video().seconds, mediaSeconds))
 			{
 				state.releaseSlot(state.ready.front());

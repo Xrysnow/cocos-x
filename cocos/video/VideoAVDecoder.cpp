@@ -361,6 +361,7 @@ struct VideoAVDecoder::Impl
 			avcodec_free_context(&old);
 		}
 		androidOutput.reset();
+		seekKey = AV_NOPTS_VALUE;
 		waiting = acquireFailed = false;
 		video.ready = video.draining = video.ended = videoPrepared = false;
 		// A GOP larger than the bounded history cannot be reconstructed.
@@ -456,6 +457,18 @@ struct VideoAVDecoder::Impl
 		return true;
 	}
 
+	// The index is only a hint. If it cannot be confirmed within the
+	// packet budget, replay the original preroll once. Neither decoder
+	// has consumed a packet yet, so the codec state is still clean.
+	bool retryPreroll()
+	{
+		seekKey = AV_NOPTS_VALUE;
+		audio.packets.clear();
+		bytes = packets = 0;
+		inputEnded = false;
+		return seekDemuxer(origin + target, audioEnabled);
+	}
+
 	bool readPacket(bool& progress)
 	{
 		if (inputEnded)
@@ -495,6 +508,31 @@ struct VideoAVDecoder::Impl
 			if (packet->side_data[i].size > packetBudget - std::min(cost, packetBudget))
 				return fail(AsyncVideoError::BufferBudget, "demux", "Compressed packet side data exceeds budget");
 			cost += packet->side_data[i].size;
+		}
+		if (seekKey != AV_NOPTS_VALUE)
+		{
+			if (cost > packetBudget - bytes)
+				return retryPreroll();
+			if (track == &video)
+			{
+				// Keep all audio preroll. Skip compressed video only up to
+				// an actual key packet with the indexed presentation time.
+				if (packet->pts != AV_NOPTS_VALUE && packet->pts < seekKey)
+				{
+					// Never skip an eligible picture (including VFR) or
+					// a configuration change needed at the next key.
+					int64_t absolute, pts;
+					if (!rescaleTimestamp(packet->pts, video.stream->time_base, microBase, absolute) ||
+						!checkedSubtract(absolute, origin, pts) || pts >= target ||
+						av_packet_get_side_data(packet.get(), AV_PKT_DATA_NEW_EXTRADATA, nullptr))
+						return retryPreroll();
+					return true;
+				}
+				if (packet->pts != seekKey || !(packet->flags & AV_PKT_FLAG_KEY) ||
+					(packet->flags & (AV_PKT_FLAG_CORRUPT | AV_PKT_FLAG_DISCARD)))
+					return retryPreroll();
+				seekKey = AV_NOPTS_VALUE;
+			}
 		}
 		if (cost > packetBudget - bytes)
 			return fail(AsyncVideoError::BufferBudget, "demux", "Compressed packet exceeds shared packet budget");
@@ -823,6 +861,19 @@ struct VideoAVDecoder::Impl
 		bool progress = false;
 		needInput = false;
 		budgetBlocked = false;
+		// Verify the anchor before submitting either track. One read per
+		// step keeps a new seek or close interruptible even on sparse input.
+		if (seekKey != AV_NOPTS_VALUE)
+		{
+			if (!wantVideo || inputEnded || seekReads >= 3 * packetLimit / 4 || bytes >= packetBudget / 2)
+				return retryPreroll() ? Step::Progress : Step::Error;
+			if (!readPacket(progress))
+				return Step::Error;
+			if (needInput)
+				return Step::NeedInput;
+			++seekReads;
+			return Step::Progress;
+		}
 		if (wantAudio && audioEnabled && !convertAudio(progress))
 			return Step::Error;
 		if (!decode(audio, wantAudio && audioEnabled && !pcmFrames, progress, AsyncVideoError::AudioDecode))
@@ -1035,6 +1086,24 @@ struct VideoAVDecoder::Impl
 		expectedAudio = lastVideoTime = AV_NOPTS_VALUE;
 		lastVideoDuration = videoEnd = 0;
 		target = time;
+		seekKey = AV_NOPTS_VALUE;
+		seekReads = 0;
+		if (androidOutput && target > 0 && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+		{
+			// The first picture at or after the target can itself be a
+			// keyframe. Use one nominal frame interval only to find a
+			// candidate. Actual packet timestamps decide whether it is safe.
+			const auto rate = av_guess_frame_rate(format, video.stream, nullptr);
+			const auto interval = validTimeBase(rate) ? av_rescale_q(1, av_inv_q(rate), microBase) : 0;
+			int64_t last;
+			if (interval <= 1 || !checkedAdd(absolute, interval - 1, last))
+				last = absolute;
+			const auto limit = av_rescale_q_rnd(last, microBase, video.stream->time_base, AV_ROUND_DOWN);
+			const auto* key = avformat_index_get_entry_from_timestamp(video.stream, limit, AVSEEK_FLAG_BACKWARD);
+			if (key && (key->flags & AVINDEX_KEYFRAME) && !(key->flags & AVINDEX_DISCARD_FRAME) &&
+				key->timestamp <= limit)
+				seekKey = key->timestamp;
+		}
 		targetSample = av_rescale_q(time, microBase, sampleBase);
 		outputPosition = deliveredUntil = targetSample;
 		videoIndex = 0;
@@ -1069,6 +1138,8 @@ struct VideoAVDecoder::Impl
 	bool inputEnded = false, audioEnabled = true, needInput = false, estimated = false;
 	bool budgetBlocked = false;
 	bool indexAfterSeek = false;
+	int64_t seekKey = AV_NOPTS_VALUE;
+	size_t seekReads = 0;
 	bool videoPrepared = false, audioPrepared = false, resamplerEnded = false, audioDiscontinuityHandled = false;
 	int64_t origin = AV_NOPTS_VALUE, target = 0, targetSample = 0;
 	int64_t videoTime = 0, videoDuration = 0, videoIndex = 0, videoEnd = 0;
