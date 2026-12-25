@@ -59,6 +59,7 @@ namespace video::ahb
 		~Image();
 	};
 
+	const char* decoderName(const AVCodecParameters& params);
 	std::shared_ptr<Reader> makeReader();
 	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params);
 	enum class Acquire { Waiting, Ready, Failed };

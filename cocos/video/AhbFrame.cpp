@@ -1,5 +1,6 @@
 #include "AhbFrame.h"
 #include "VideoCommon.h"
+#include "platform/android/jni/JniHelper.h"
 #include <android/hardware_buffer.h>
 #include <poll.h>
 #include <unistd.h>
@@ -72,12 +73,12 @@ namespace video::ahb
 		return std::make_shared<Reader>();
 	}
 
-	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params)
+	const char* decoderName(const AVCodecParameters& params)
 	{
-		if (params.width <= 0 || params.height <= 0 ||
+		if (params.width <= 0 || params.height <= 0 || params.bits_per_raw_sample > 8 ||
 			(params.format != AV_PIX_FMT_YUV420P && params.format != AV_PIX_FMT_YUVJ420P) ||
 			params.color_trc == AVCOL_TRC_SMPTE2084 || params.color_trc == AVCOL_TRC_ARIB_STD_B67)
-			return false;
+			return nullptr;
 		switch (params.color_space)
 		{
 		case AVCOL_SPC_UNSPECIFIED:
@@ -87,8 +88,45 @@ namespace video::ahb
 		case AVCOL_SPC_BT2020_NCL:
 			break;
 		default:
-			return false; // No corresponding Vulkan sampler matrix.
+			return nullptr; // No corresponding Vulkan sampler matrix.
 		}
+
+		const char* mime;
+		const char* name;
+		switch (params.codec_id)
+		{
+		case AV_CODEC_ID_H264:
+			mime = "video/avc";
+			name = "h264_mediacodec";
+			break;
+		case AV_CODEC_ID_HEVC:
+			if (params.profile != AV_PROFILE_HEVC_MAIN)
+				return nullptr;
+			mime = "video/hevc";
+			name = "hevc_mediacodec";
+			break;
+		case AV_CODEC_ID_VP9:
+			if (params.profile != AV_PROFILE_VP9_0)
+				return nullptr;
+			mime = "video/x-vnd.on2.vp9";
+			name = "vp9_mediacodec";
+			break;
+		case AV_CODEC_ID_AV1:
+			// Main includes both 8 and 10 bits. Check the pixel format above too.
+			if (params.profile != AV_PROFILE_AV1_MAIN)
+				return nullptr;
+			mime = "video/av01";
+			name = "av1_mediacodec";
+			break;
+		default:
+			return nullptr;
+		}
+		return cc::JniHelper::callStaticBooleanMethod("org.cocos.lib.CocosSystemInfo",
+			"hasHardwareVideoDecoder", mime, params.width, params.height) ? name : nullptr;
+	}
+
+	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params)
+	{
 		reader.streamColor = VideoColor::fromStream(params);
 		// Worker slots, one current picture and room for the GPU frame ring.
 		if (make(params.width, params.height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,

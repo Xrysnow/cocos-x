@@ -4,6 +4,7 @@
 #include "video/FFInfo.h"
 #include "FFFrameReceiver.h"
 #include "FFCodec.h"
+#include "FFDecoderIO.h"
 
 namespace ffmpeg
 {
@@ -35,6 +36,7 @@ namespace ffmpeg
 		void discoverMetaData();
 		virtual void clean();
 
+		DecoderIO io;
 		AVCodecContext* codecContext = nullptr;
 		AVFormatContext* format = nullptr;
 		AVStream* stream = nullptr;

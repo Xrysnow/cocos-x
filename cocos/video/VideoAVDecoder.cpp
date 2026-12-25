@@ -11,6 +11,7 @@ namespace { constexpr int codecAgain = EAGAIN; constexpr int ioNotImplemented = 
 #include "VideoColor.h"
 #include "ffmpeg/FFAvio.h"
 #include "ffmpeg/FFPointer.h"
+#include "ffmpeg/FFDecoderIO.h"
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -75,6 +76,7 @@ struct VideoAVDecoder::Impl
 	};
 	struct Track
 	{
+		ffmpeg::DecoderIO io;
 		AVCodecContext* codec = nullptr;
 		AVStream* stream = nullptr;
 		std::deque<Packet> packets;
@@ -117,11 +119,12 @@ struct VideoAVDecoder::Impl
 	bool openAndroidVideo()
 	{
 		const auto* parameters = video.stream->codecpar;
-		if (!stop || !video.frame || parameters->codec_id != AV_CODEC_ID_H264)
+		if (!stop || !video.frame)
 			return false;
 		auto reader = ahb::makeReader();
-		const auto* codec = avcodec_find_decoder_by_name("h264_mediacodec");
-		if (!reader || !codec)
+		const auto* name = reader ? ahb::decoderName(*parameters) : nullptr;
+		const auto* codec = name ? avcodec_find_decoder_by_name(name) : nullptr;
+		if (!codec)
 			return false;
 		auto* candidate = avcodec_alloc_context3(codec);
 		if (!candidate)
@@ -160,14 +163,15 @@ struct VideoAVDecoder::Impl
 		if (direct && &track == &video && openAndroidVideo())
 			return true;
 #endif
-		const auto codec = avcodec_find_decoder(track.stream->codecpar->codec_id);
+		const auto id = track.stream->codecpar->codec_id;
+		const auto* codec = &track == &video ? ffmpeg::softwareVideoCodec(id) : avcodec_find_decoder(id);
 		if (!codec || !(track.codec = avcodec_alloc_context3(codec)) || !track.frame)
 			return fail(failure, "codec", "Selected stream has no available decoder");
 		int result = avcodec_parameters_to_context(track.codec, track.stream->codecpar);
 		if (result >= 0)
 		{
 			track.codec->pkt_timebase = track.stream->time_base;
-			result = avcodec_open2(track.codec, codec, nullptr);
+			result = track.io.open(track.codec, codec, *track.stream);
 		}
 		if (result < 0)
 			return fail(failure, "codec", "Could not open selected decoder", result);
@@ -315,7 +319,7 @@ struct VideoAVDecoder::Impl
 		if (!androidOutput || (stop && *stop))
 			return false;
 		// Preserve the demux cursor, unsubmitted packets, audio queue, clock,
-		// resampler and common origin. Rewind only video to a decodable IDR.
+		// resampler and common origin. Rewind only video to a decodable keyframe.
 		int64_t resume = target;
 		if (consumedVideo != AV_NOPTS_VALUE && !checkedAdd(consumedVideo, 1, resume))
 			return false;
@@ -323,7 +327,7 @@ struct VideoAVDecoder::Impl
 			resume = videoTime;
 		if (failedSeconds >= 0)
 			resume = std::max(target, static_cast<int64_t>(std::llround(failedSeconds * AV_TIME_BASE)));
-		const auto* codec = avcodec_find_decoder_by_name("h264");
+		const auto* codec = ffmpeg::softwareVideoCodec(video.stream->codecpar->codec_id);
 		auto* software = codec ? avcodec_alloc_context3(codec) : nullptr;
 		if (!software)
 			return false;
@@ -332,7 +336,7 @@ struct VideoAVDecoder::Impl
 		software->pkt_timebase = video.stream->time_base;
 		software->thread_count = 6;
 		if (status >= 0)
-			status = avcodec_open2(software, codec, nullptr);
+			status = video.io.open(software, codec, *video.stream);
 		if (status < 0)
 		{
 			avcodec_free_context(&software);
@@ -387,7 +391,7 @@ struct VideoAVDecoder::Impl
 	{
 		if (!track.codec || track.ended || track.ready || !allowed)
 			return true;
-		int result = avcodec_receive_frame(track.codec, track.frame.get());
+		int result = track.io.receive(track.codec, track.frame.get());
 		if (result >= 0)
 		{
 			track.ready = track.seen = true;
@@ -418,7 +422,7 @@ struct VideoAVDecoder::Impl
 				}
 				needKey = false;
 			}
-			result = avcodec_send_packet(track.codec, front.packet.get());
+			result = track.io.send(track.codec, front.packet.get());
 			if (result >= 0)
 			{
 				if (replay)
@@ -440,7 +444,7 @@ struct VideoAVDecoder::Impl
 		{
 			if (&track == &video && needKey)
 				return fail(failure, "video recovery", "No keyframe in recovery history or remaining input");
-			result = avcodec_send_packet(track.codec, nullptr);
+			result = track.io.send(track.codec, nullptr);
 			if (result >= 0 || result == AVERROR_EOF)
 			{
 				track.draining = true;
@@ -821,8 +825,22 @@ struct VideoAVDecoder::Impl
 		budgetBlocked = false;
 		if (wantAudio && audioEnabled && !convertAudio(progress))
 			return Step::Error;
-		if (!decode(audio, wantAudio && audioEnabled && !pcmFrames, progress, AsyncVideoError::AudioDecode) ||
-			!decode(video, wantVideo, progress, AsyncVideoError::Decode) || !prepareVideo())
+		if (!decode(audio, wantAudio && audioEnabled && !pcmFrames, progress, AsyncVideoError::AudioDecode))
+			return Step::Error;
+#if defined(__ANDROID__)
+		// Software AV1 can block on MediaCodec while replaying a GOP. Refill
+		// the existing PCM budget first, with bounded demux lookahead so a
+		// sparse or non-interleaved audio track cannot starve video.
+		if (wantAudio && audioEnabled && !androidOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1)
+		{
+			if (!progress && !inputEnded && !audio.ended && !audio.ready && !pcmFrames && audio.packets.empty() &&
+				video.packets.size() < 12 && bytes < packetBudget / 2 && !readPacket(progress))
+				return Step::Error;
+			if (progress)
+				return Step::Progress;
+		}
+#endif
+		if (!decode(video, wantVideo, progress, AsyncVideoError::Decode) || !prepareVideo())
 			return Step::Error;
 		if (video.ready && videoPrepared && videoTime < target)
 		{
@@ -839,7 +857,7 @@ struct VideoAVDecoder::Impl
 			progress = progress || !waiting;
 		}
 #endif
-		// During H.264 pre-roll the video decoder may make progress every
+		// During video pre-roll the video decoder may make progress every
 		// iteration. Keep reading for AAC even while it has packets to replay.
 		if (progress && resumeFrom != AV_NOPTS_VALUE && !inputEnded && wantAudio &&
 			audioEnabled && !audio.ended && !audio.ready && !pcmFrames && audio.packets.empty() &&
@@ -996,7 +1014,7 @@ struct VideoAVDecoder::Impl
 					return false;
 			}
 			else if (track->codec)
-				avcodec_flush_buffers(track->codec);
+				track->io.flush(track->codec);
 			track->ready = track->draining = track->seen = false;
 			track->ended = !track->codec;
 		}

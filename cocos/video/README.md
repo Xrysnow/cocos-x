@@ -95,9 +95,14 @@ A synchronous player's snapshot is nil. An async player's decoder is private.
 
 `video.DecodePolicy.AUTO` tries MediaCodec and AHardwareBuffer for supported
 Android Vulkan Sprites, including sessions with sound. Use fixed-size 8-bit
-4:2:0 SDR H.264 with a full frame. The engine checks the device, video and
-output capabilities during opening. Unavailable direct output uses the
-ordinary decoder path. `hardwareVideo` reports hardware selection and
+4:2:0 SDR H.264, HEVC Main, VP9 Profile 0 or AV1 Main with a full frame.
+Auto checks the preferred system decoder for the MIME type and dimensions,
+the FFmpeg MediaCodec decoder and the Vulkan output path. Both playback
+workers use the same software selection on opening or recovery. AV1 uses
+libdav1d or libaom when linked. Otherwise, with FFmpeg's built-in `av1`
+decoder present, Android can use `c2.android.av1.decoder` with planar
+8-bit CPU output. If neither software option is available, AV1 hardware
+failure ends playback with an error. `hardwareVideo` reports hardware selection and
 `softwareFallback` records a switch to software during playback. A slow
 restart can stall if the prepared images run out.
 

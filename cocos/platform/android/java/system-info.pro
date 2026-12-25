@@ -1,5 +1,6 @@
 # Calls into this bridge use JNI class names and signatures.
 -keep class org.cocos.lib.CocosSystemInfo {
+    static boolean hasHardwareVideoDecoder(java.lang.String, int, int);
     static java.lang.String[] computer(boolean);
     static java.lang.String[] os();
     static java.lang.String[] memory();

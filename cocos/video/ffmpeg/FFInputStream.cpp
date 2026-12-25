@@ -36,7 +36,7 @@ bool InputStream::init(Decoder* decoder, AVFormatContext* format, AVStream* stre
 	codecContext->pkt_timebase = stream->time_base;
 	configureCodecContext();
 
-	if (!(useHardware ? decoder->open() : decoder->Codec::open()))
+	if (!(useHardware ? decoder->open() : io.open(*decoder, *stream)))
 	{
 		VERRO("failed to open codec %s", codec->name);
 		return false;
@@ -78,7 +78,7 @@ void InputStream::onSeek()
 	if (receiver)
 		receiver->clear();
 	av_frame_unref(frame);
-	decoder->flushBuffers();
+	io.flush(codecContext);
 	drained = false;
 }
 
@@ -86,7 +86,7 @@ bool InputStream::decodePacket(AVPacket* pkt)
 {
 	while (true)
 	{
-		const auto result = avcodec_send_packet(codecContext, pkt);
+		const auto result = io.send(codecContext, pkt);
 		if (result < 0 && result != AVERROR(EAGAIN))
 		{
 			VERRO("failed to send packet: %s", video::getErrorString(result).c_str());
@@ -120,7 +120,7 @@ int InputStream::receiveFrames(bool& received)
 {
 	while (true)
 	{
-		const auto result = avcodec_receive_frame(codecContext, frame);
+		const auto result = io.receive(codecContext, frame);
 		if (result < 0)
 		{
 			if (result != AVERROR(EAGAIN) && result != AVERROR_EOF)

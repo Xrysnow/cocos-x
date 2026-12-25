@@ -105,10 +105,11 @@ bool Demuxer::switchToSoftwareVideo(int streamIndex)
 		return false;
 	auto stream = previous->getStream();
 	auto receiver = previous->getFrameReceiver();
-	if (!receiver || stream->codecpar->codec_id != AV_CODEC_ID_H264)
+	const auto* codec = softwareVideoCodec(stream->codecpar->codec_id);
+	if (!receiver || !codec)
 		return false;
 
-	auto decoder = VideoDecoder::createByName("h264");
+	auto decoder = VideoDecoder::createByName(codec->name);
 	if (!decoder)
 		return false;
 	// Bound frame threading while catching up from the preceding keyframe.
@@ -295,9 +296,9 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 	{
 	case AVMEDIA_TYPE_VIDEO:
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-		if (androidOutput && codecID == AV_CODEC_ID_H264)
+		if (const auto* name = androidOutput ? video::ahb::decoderName(*stream->codecpar) : nullptr)
 		{
-			auto decoder = VideoDecoder::createByName("h264_mediacodec");
+			auto decoder = VideoDecoder::createByName(name);
 			if (decoder && video::ahb::configure(*androidOutput, decoder->getCodecContext(), *stream->codecpar))
 			{
 				// Surface output needs no software format or transfer context.
@@ -308,10 +309,17 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 		}
 		androidOutput.reset();
 #endif
+		if (!allowHardware)
+		{
+			if (const auto* codec = softwareVideoCodec(codecID))
+				if (auto decoder = VideoDecoder::createByName(codec->name))
+					input = VideoInputStream::create(decoder, containerContext, stream, false);
+			break;
+		}
 		if (auto decoder = VideoDecoder::createById(codecID))
 		{
-			input = VideoInputStream::create(decoder, containerContext, stream, allowHardware);
-			if (!input && allowHardware)
+			input = VideoInputStream::create(decoder, containerContext, stream, true);
+			if (!input)
 			{
 				// Start software fallback with a fresh context and stream parameters.
 				if (auto software = VideoDecoder::createById(codecID))

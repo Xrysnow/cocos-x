@@ -3,11 +3,38 @@ package org.cocos.lib;
 import android.app.ActivityManager;
 import android.content.Context;
 import android.content.pm.PackageManager;
+import android.media.MediaCodecInfo;
+import android.media.MediaCodecList;
+import android.media.MediaFormat;
 import android.os.Build;
 import android.os.SystemClock;
 
 final class CocosSystemInfo {
     private CocosSystemInfo() {}
+
+    // Called on the decoder worker. Check the preferred non-secure component,
+    // excluding frame rate because reported limits can understate actual throughput.
+    static boolean hasHardwareVideoDecoder(String mime, int width, int height) {
+        try {
+            MediaCodecList list = new MediaCodecList(MediaCodecList.REGULAR_CODECS);
+            String name = list.findDecoderForFormat(MediaFormat.createVideoFormat(mime, width, height));
+            if (name == null) {
+                return false;
+            }
+            if (Build.VERSION.SDK_INT < 29) {
+                return !name.startsWith("OMX.google.") && !name.startsWith("c2.android.")
+                        && !name.startsWith("c2.google.");
+            }
+            for (MediaCodecInfo info : list.getCodecInfos()) {
+                if (name.equals(info.getName())) {
+                    return info.isHardwareAccelerated() && !info.isSoftwareOnly();
+                }
+            }
+        } catch (RuntimeException ignored) {
+            // Codec service unavailable. The player can still try software.
+        }
+        return false;
+    }
 
     static Context applicationContext() {
         Context activity = CocosActivity.getContext();

@@ -8,9 +8,10 @@ endif()
 
 if(ANDROID)
     target_sources(${COCOS_CORE_LIB} PRIVATE video/AhbFrame.cpp video/AhbFrame.h video/AhbVulkan.cpp video/AhbVulkan.h)
+    target_sources(${COCOS_CORE_LIB} PRIVATE video/AndroidAv1.cpp video/AndroidAv1.h)
     target_sources(${COCOS_CORE_LIB} PRIVATE video/VideoUpload.cpp video/VideoUpload.h)
     target_link_libraries(${COCOS_CORE_LIB} PRIVATE mediandk android dl)
-    set_source_files_properties(video/AhbFrame.cpp video/AhbVulkan.cpp video/VideoUpload.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    set_source_files_properties(video/AndroidAv1.cpp video/AhbFrame.cpp video/AhbVulkan.cpp video/VideoUpload.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
 target_sources(${COCOS_CORE_LIB} PRIVATE
@@ -18,6 +19,7 @@ target_sources(${COCOS_CORE_LIB} PRIVATE
     video/ffmpeg/FFAvio.h
     video/ffmpeg/FFCodec.cpp
     video/ffmpeg/FFCodec.h
+    video/ffmpeg/FFDecoderIO.h
     video/ffmpeg/FFDemuxer.cpp
     video/ffmpeg/FFDemuxer.h
     video/ffmpeg/FFFrameQueue.cpp

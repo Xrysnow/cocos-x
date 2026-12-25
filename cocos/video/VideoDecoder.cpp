@@ -83,6 +83,10 @@ bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio
 	// Synchronous clients keep the original FFmpeg selection and CPU output.
 	ffmpegState->demuxer->allowHardware = asyncPolicy != DecodePolicy::Software;
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	// Async uses a single Surface attempt. Do not try a generic hardware
+	// context when the stream is ineligible or the Surface failed to open.
+	if (asyncPolicy)
+		ffmpegState->demuxer->allowHardware = false;
 	if (asyncPolicy == DecodePolicy::Auto)
 		ffmpegState->demuxer->androidOutput = ahb::makeReader();
 #endif
