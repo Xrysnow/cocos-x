@@ -25,9 +25,11 @@ supports sequential demuxing. Player stream inputs need the Seek capability
 for stop and replay. Custom AVIO accepts a single input, and a container's
 demuxer still determines whether a media timestamp can be sought.
 
-Demuxing, codec, hardware, and frame queue implementation files live in
-`video/ffmpeg/`. `VideoCommon.h` remains the logging and FFmpeg
-compatibility header.
+Shared playback and frame interfaces live in `video/`. The FFmpeg demuxer,
+codecs, hardware helpers and frame queues live in `video/ffmpeg/`.
+`video/android/` contains the AHardwareBuffer, Vulkan upload and Android AV1
+paths. `video/apple/` contains VideoToolbox frame handling and the Metal
+sprite shader. `VideoCommon.h` provides logging and FFmpeg compatibility.
 
 `VideoPlayback` owns the decoder, playback state, and media time. It
 accepts caller-provided ticks and reports frames, end of stream, and

@@ -1,7 +1,10 @@
 #include "VideoDecodeWorker.h"
 #include "NativeFrame.h"
 #include "VideoCommon.h"
-#include "VideoUpload.h"
+#include "UploadBuffer.h"
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "android/VideoUpload.h"
+#endif
 #include "VideoDecoder.h"
 #include "VideoAVDecoder.h"
 #include "VideoAudioSink.h"

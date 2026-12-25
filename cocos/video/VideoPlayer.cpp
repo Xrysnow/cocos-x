@@ -1,6 +1,6 @@
 ﻿#include "VideoPlayer.h"
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
-#include "VTShader.h"
+#include "apple/VTShader.h"
 #include "renderer/ccShaders.h"
 #include "renderer/backend/ProgramState.h"
 #endif
@@ -275,12 +275,14 @@ void Player::applyPlaybackUpdate(PlaybackUpdate update)
 		unschedule(removalKey);
 		if (presentFrame(playback->getFrame()))
 			playback->onFramePresented();
+#if CC_VIDEO_NATIVE_OUTPUT
 		else if (auto image = playback->nativeImage())
 		{
 			// Request recovery without replacing the last usable Sprite image.
 			image->pool->failed = true;
 			playback->retryPresentation();
 		}
+#endif
 		else
 			playback->closeAsync(AsyncVideoError::Present);
 	}

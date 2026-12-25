@@ -1,5 +1,5 @@
 #include "AhbFrame.h"
-#include "VideoCommon.h"
+#include "video/VideoCommon.h"
 #include "platform/android/jni/JniHelper.h"
 #include <android/hardware_buffer.h>
 #include <poll.h>

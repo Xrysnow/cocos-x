@@ -1,6 +1,6 @@
 #pragma once
-#include "NativeOutput.h"
-#include "VideoColor.h"
+#include "video/NativeOutput.h"
+#include "video/VideoColor.h"
 #include <atomic>
 #include <chrono>
 #include <cstddef>
@@ -59,11 +59,7 @@ namespace video::ahb
 
 	const char* decoderName(const AVCodecParameters& params);
 	std::shared_ptr<Reader> makeReader(int requestedDepth);
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 	int queueCapacity(const std::shared_ptr<Reader>& reader);
-#else
-	inline int queueCapacity(const std::shared_ptr<Reader>&) { return 0; }
-#endif
 	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params);
 	enum class Acquire { Waiting, Ready, Failed };
 	Acquire tryAcquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,

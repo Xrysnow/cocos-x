@@ -7,17 +7,33 @@ if(WIN32)
 endif()
 
 if(APPLE)
-    target_sources(${COCOS_CORE_LIB} PRIVATE video/VTFrame.mm video/VTShader.h)
-    set_source_files_properties(video/VTFrame.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
+    target_sources(${COCOS_CORE_LIB} PRIVATE
+        video/apple/VTFrame.mm
+        video/apple/VTFrame.h
+        video/apple/VTShader.h
+    )
+    set_source_files_properties(video/apple/VTFrame.mm PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     target_link_libraries(${COCOS_CORE_LIB} PRIVATE "-framework CoreVideo" "-framework VideoToolbox")
 endif()
 
 if(ANDROID)
-    target_sources(${COCOS_CORE_LIB} PRIVATE video/AhbFrame.cpp video/AhbFrame.h video/AhbVulkan.cpp video/AhbVulkan.h)
-    target_sources(${COCOS_CORE_LIB} PRIVATE video/AndroidAv1.cpp video/AndroidAv1.h)
-    target_sources(${COCOS_CORE_LIB} PRIVATE video/VideoUpload.cpp video/VideoUpload.h)
+    target_sources(${COCOS_CORE_LIB} PRIVATE
+        video/android/AhbFrame.cpp
+        video/android/AhbFrame.h
+        video/android/AhbVulkan.cpp
+        video/android/AhbVulkan.h
+        video/android/AndroidAv1.cpp
+        video/android/AndroidAv1.h
+        video/android/VideoUpload.cpp
+        video/android/VideoUpload.h
+    )
+    set_source_files_properties(
+        video/android/AhbFrame.cpp
+        video/android/AhbVulkan.cpp
+        video/android/AndroidAv1.cpp
+        video/android/VideoUpload.cpp
+        PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     target_link_libraries(${COCOS_CORE_LIB} PRIVATE mediandk android dl)
-    set_source_files_properties(video/AndroidAv1.cpp video/AhbFrame.cpp video/AhbVulkan.cpp video/VideoUpload.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
 target_sources(${COCOS_CORE_LIB} PRIVATE
@@ -43,6 +59,7 @@ target_sources(${COCOS_CORE_LIB} PRIVATE
     video/VideoCommon.h
     video/NativeOutput.h
     video/NativeFrame.h
+    video/UploadBuffer.h
     video/VideoAsync.h
     video/VideoAudioSink.cpp
     video/VideoAudioSink.h

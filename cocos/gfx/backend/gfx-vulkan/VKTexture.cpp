@@ -23,7 +23,7 @@
 ****************************************************************************/
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-#include "video/AhbVulkan.h"
+#include "video/android/AhbVulkan.h"
 #endif
 #include "VKTexture.h"
 #include "VKCommandBuffer.h"

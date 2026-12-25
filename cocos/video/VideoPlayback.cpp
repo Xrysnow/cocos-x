@@ -1,7 +1,9 @@
 #include "VideoPlayback.h"
 #include <cmath>
 #include "VideoDecodeWorker.h"
-#include "VideoUpload.h"
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#include "android/VideoUpload.h"
+#endif
 #include "VideoCommon.h"
 #include <algorithm>
 #include <limits>

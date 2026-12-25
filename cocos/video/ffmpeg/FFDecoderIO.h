@@ -1,7 +1,7 @@
 #pragma once
 #include "FFCodec.h"
 #if defined(__ANDROID__)
-#include "video/AndroidAv1.h"
+#include "video/android/AndroidAv1.h"
 #include <cstring>
 #include <initializer_list>
 #endif

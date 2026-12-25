@@ -1,4 +1,4 @@
-#include "NativeFrame.h"
+#include "VTFrame.h"
 #include "video/VideoCommon.h"
 #include "base/threading/MessageQueue.h"
 #include "gfx-agent/DeviceAgent.h"

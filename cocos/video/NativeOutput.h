@@ -6,14 +6,13 @@
 #define CC_VIDEO_NATIVE_OUTPUT 1
 namespace video::vt { struct Reader; struct Image; }
 namespace video { namespace native = vt; }
-#else
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#elif defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 #define CC_VIDEO_NATIVE_OUTPUT 1
-#else
-#define CC_VIDEO_NATIVE_OUTPUT 0
-#endif
 namespace video::ahb { struct Reader; struct Image; }
 namespace video { namespace native = ahb; }
+#else
+#define CC_VIDEO_NATIVE_OUTPUT 0
+namespace video::native { struct Reader; struct Image; }
 #endif
 
 namespace video

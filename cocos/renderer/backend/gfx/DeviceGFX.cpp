@@ -1,6 +1,6 @@
 #include "DeviceGFX.h"
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
-#include "video/VTShader.h"
+#include "video/apple/VTShader.h"
 #endif
 #include "RenderPipelineGFX.h"
 #include "BufferGFX.h"
