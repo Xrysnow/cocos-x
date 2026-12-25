@@ -25,9 +25,35 @@ using namespace cc::io;
 
 namespace
 {
-	constexpr size_t maxFrames = 3;
-	constexpr size_t frameCapacity = ahb::maxQueuedImages + maxFrames;
-	constexpr size_t maxFrameBytes = upload::frameBudget;
+	// A fallback may still have valid native pictures waiting for presentation.
+	constexpr size_t frameCapacity = ahb::maxQueuedImages + PlaybackOptions::maxQueueDepth;
+
+	struct SoftwareQueue
+	{
+		size_t bytes; // Per RGBA frame, including FFmpeg padding.
+		int slots;
+	};
+
+	constexpr size_t softwareBudget(int requested)
+	{
+		return requested ? std::numeric_limits<size_t>::max() : upload::frameBudget;
+	}
+
+	constexpr SoftwareQueue softwareQueue(size_t width, size_t height, int requested)
+	{
+		// FFmpeg takes an int stride. The padded frame and total allocation
+		// counters must also be representable for caller-sized queues.
+		if (!width || !height || width > std::numeric_limits<int>::max() / 4 ||
+			height > std::numeric_limits<int>::max() || !PlaybackOptions::validQueueDepth(requested))
+			return {};
+		const size_t budget = softwareBudget(requested);
+		const size_t required = requested ? requested : 2; // Current picture and a writable slot.
+		const size_t maxPixels = (budget / required - AV_INPUT_BUFFER_PADDING_SIZE) / 4;
+		if (width > maxPixels / height)
+			return {};
+		const size_t bytes = width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE;
+		return {bytes, requested ? requested : static_cast<int>(std::min<size_t>(3, budget / bytes))};
+	}
 
 	// Bound scheduling tolerance by both the actual PTS spacing and a
 	// 60 Hz render interval. Never infer an interval across a seek.
@@ -55,7 +81,7 @@ struct VideoDecodeWorker::State
 	};
 
 	explicit State(std::function<void()> cancel, const PlaybackOptions& options)
-		: cancel(std::move(cancel)), audioEnabled(options.audioEnabled), policy(options.decodePolicy), mode(options.mode) {}
+		: cancel(std::move(cancel)), options(options), mode(options.mode) {}
 
 	void close()
 	{
@@ -87,7 +113,7 @@ struct VideoDecodeWorker::State
 		if (!uploadAttempted)
 		{
 			uploadAttempted = true;
-			uploads = upload::create(bytes, slots);
+			uploads = upload::create(bytes, slots, softwareBudget(options.softwareQueueDepth));
 		}
 		auto mapped = upload::acquire(uploads, frame.upload);
 		if (mapped.pixels)
@@ -126,7 +152,14 @@ struct VideoDecodeWorker::State
 		changed.notify_one();
 	}
 
-	void beginSoftware(size_t bytes)
+	void configureQueue(int hardwareSlots, const SoftwareQueue& software)
+	{
+		info.hardwareQueueCapacity = hardwareSlots;
+		info.softwareQueueCapacity = hardwareSlots ? 0 : software.slots;
+		slots = hardwareSlots ? hardwareSlots : software.slots;
+	}
+
+	void beginSoftware(const SoftwareQueue& software)
 	{
 		info.hardwareVideo = false;
 		info.softwareFallback = true;
@@ -136,7 +169,7 @@ struct VideoDecodeWorker::State
 		// Keep every valid queued AHB. CPU pre-roll must never wait for
 		// a particular native slot to be displayed or a GPU fence to retire.
 		firstSlot = slots;
-		slots = static_cast<int>(std::min(maxFrames, maxFrameBytes / bytes));
+		configureQueue(0, software);
 	}
 
 	void clearReady()
@@ -174,8 +207,7 @@ struct VideoDecodeWorker::State
 	int64_t fallbackIndex = -1;
 	const std::shared_ptr<std::atomic<bool>> finished = std::make_shared<std::atomic<bool>>(false);
 	const std::function<void()> cancel;
-	const bool audioEnabled;
-	const DecodePolicy policy;
+	const PlaybackOptions options;
 	bool holdAudioForVideo = false;
 	PlayMode mode;
 	bool playbackActive = false;
@@ -316,6 +348,8 @@ std::unique_ptr<VideoDecodeWorker> VideoDecodeWorker::create(StreamPtr source, s
 {
 	if (!source || !source->isOpen() ||
 		!hasCapability(source->capabilities(), Capability::Read | Capability::Seek) ||
+		!PlaybackOptions::validQueueDepth(options.hardwareQueueDepth) ||
+		!PlaybackOptions::validQueueDepth(options.softwareQueueDepth) ||
 		(options.audioEnabled && options.mode != PlayMode::REALTIME))
 		return nullptr;
 
@@ -489,7 +523,7 @@ void VideoDecodeWorker::setAudioMuted(bool muted)
 bool VideoDecodeWorker::pollRenderer()
 {
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-	if (state->policy != DecodePolicy::Auto)
+	if (state->options.decodePolicy != DecodePolicy::Auto)
 		return false;
 	std::lock_guard lock(state->mutex);
 	if (state->stop || state->error != AsyncVideoError::None || state->pendingSeek ||
@@ -574,7 +608,7 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	{
 		if (state->error != AsyncVideoError::None)
 			return {ReadStatus::Error};
-		const bool audible = state->audioEnabled && state->mode == PlayMode::REALTIME;
+		const bool audible = state->options.audioEnabled && state->mode == PlayMode::REALTIME;
 		const bool complete = !state->fallbackRequested && state->eof && (!audible || !state->playbackActive || state->info.audioEnded &&
 			state->info.clockValid && state->info.mediaSeconds >= state->info.videoEndSeconds);
 		return {complete ? ReadStatus::EndOfStream : ReadStatus::Waiting};
@@ -625,10 +659,10 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 		state->ready.pop_front();
 		++skipped;
 	}
-	if (state->audioEnabled && state->frames[presented].androidImage)
+	if (state->options.audioEnabled && state->frames[presented].androidImage)
 		state->historyFloor = state->frames[presented].seconds;
 	state->changed.notify_one();
-	if (state->audioEnabled && state->mode != PlayMode::REALTIME)
+	if (state->options.audioEnabled && state->mode != PlayMode::REALTIME)
 		state->info.mediaSeconds = state->frames[presented].seconds;
 	return {ReadStatus::FrameReady, skipped};
 }
@@ -644,7 +678,7 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 	auto info = state->info;
 	info.error = state->error;
 	// A paused or blocked worker need not wake up on a focus transition.
-	if (state->audioEnabled)
+	if (state->options.audioEnabled)
 		info.audioSuspended = AudioEngine::isSuspended();
 	info.generation = state->generation;
 	info.bufferedFrames = state->ready.size();
@@ -659,7 +693,7 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 
 void VideoDecodeWorker::run(State& state, StreamPtr source)
 {
-	if (state.audioEnabled)
+	if (state.options.audioEnabled)
 		runWithAudio(state, std::move(source));
 	else
 		runSilent(state, std::move(source));
@@ -670,7 +704,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	cc::IntrusivePtr decoder{new Decoder()};
 	if (state.stop)
 		return;
-	if (!decoder->openInput(std::move(source), nullptr, false, &state.stop, state.policy))
+	if (!decoder->openInput(std::move(source), nullptr, false, &state.stop, &state.options))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::Open;
@@ -679,24 +713,22 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	if (state.stop)
 		return;
 
-	bool gpu = decoder->usesAndroidOutput();
+	const int capacity = decoder->hardwareQueueCapacity();
+	bool gpu = capacity != 0;
 	const size_t width = decoder->rawWidth;
 	const size_t height = decoder->rawHeight;
-	// At least two slots are needed because one backs the presented frame.
-	constexpr auto maxPixelsPerFrame = (maxFrameBytes / 2 - AV_INPUT_BUFFER_PADDING_SIZE) / 4;
-	if (!width || !height || (!gpu && width > maxPixelsPerFrame / height))
+	const auto software = softwareQueue(width, height, state.options.softwareQueueDepth);
+	if (!width || !height || (!gpu && !software.slots))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
 		return;
 	}
-	const size_t bytes = width <= maxPixelsPerFrame / height ? width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE : 0;
-	const int slots = gpu ? ahb::queueDepth(width, height) : static_cast<int>(std::min(maxFrames, maxFrameBytes / bytes));
 	decoder->targetSize = Size(static_cast<float>(width), static_cast<float>(height));
 	const auto duration = decoder->getContainerDuration();
 	const auto audioTracks = decoder->countContainerAudioTracks();
 	std::unique_lock lock(state.mutex);
-	state.slots = slots;
+	state.configureQueue(capacity, software);
 	state.info.width = static_cast<int>(width);
 	state.info.height = static_cast<int>(height);
 	state.info.duration = duration;
@@ -724,7 +756,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 			decodeFailed = false;
 			if (request)
 				generation = request->generation;
-			if (recover && !bytes)
+			if (recover && !software.slots)
 			{
 				state.error = AsyncVideoError::FrameBudget;
 				continue;
@@ -741,16 +773,16 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 				const auto seek = [&] { return request->frame ? decoder->seek(*request->frame) :
 					decoder->seekTime(request->seconds, actual); };
 				landed = (!recover || decoder->switchToSoftwareVideo()) && seek();
-				if (!landed && !recover && gpu && decoder->readError && bytes && !state.stop)
+				if (!landed && !recover && gpu && decoder->readError && software.slots && !state.stop)
 					landed = decoder->switchToSoftwareVideo() && seek();
 			}
 			else
 				landed = decoder->recoverSoftwareVideo(failedSeconds, failedIndex);
 			lock.lock();
-			if (gpu && !decoder->usesAndroidOutput())
+			if (gpu && !decoder->hardwareQueueCapacity())
 			{
 				gpu = false;
-				state.beginSoftware(bytes);
+				state.beginSoftware(software);
 			}
 			if (state.generation != generation || state.stop)
 				continue;
@@ -775,7 +807,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 			else
 #endif
 			{
-				auto write = state.beginWrite(frame, bytes);
+				auto write = state.beginWrite(frame, software.bytes);
 				allocated = write.allocated;
 				uint8_t* data[] = {write.pixels, nullptr, nullptr, nullptr};
 				const int stride[] = {static_cast<int>(width * 4), 0, 0, 0};
@@ -831,7 +863,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		if (output)
 			output->setPlaybackAllowed(false);
 	};
-	if (state.stop || !decoder.open(std::move(source), &state.stop, state.policy == DecodePolicy::Auto))
+	if (state.stop || !decoder.open(std::move(source), &state.stop, state.options))
 	{
 		std::lock_guard lock(state.mutex);
 		if (!state.stop)
@@ -844,25 +876,24 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		}
 		return;
 	}
-	bool gpu = decoder.usesAndroidOutput();
+	const int capacity = decoder.hardwareQueueCapacity();
+	bool gpu = capacity != 0;
 	const auto& metadata = decoder.info();
 	const size_t width = static_cast<size_t>(std::max(0, metadata.width));
 	const size_t height = static_cast<size_t>(std::max(0, metadata.height));
-	constexpr auto maxPixelsPerFrame = (maxFrameBytes / 2 - AV_INPUT_BUFFER_PADDING_SIZE) / 4;
-	if (!width || !height || (!gpu && width > maxPixelsPerFrame / height))
+	const auto software = softwareQueue(width, height, state.options.softwareQueueDepth);
+	if (!width || !height || (!gpu && !software.slots))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
 		state.info.errorStage = "video pool";
-		state.info.errorMessage = "RGBA pool cannot hold at least two frames within 64 MiB";
+		state.info.errorMessage = state.options.softwareQueueDepth ? "Invalid RGBA queue dimensions or size overflow" :
+			"RGBA pool cannot hold at least two frames within 64 MiB";
 		return;
 	}
-	const size_t frameBytes = width <= maxPixelsPerFrame / height ? width * height * 4 + AV_INPUT_BUFFER_PADDING_SIZE : 0;
-	// A few queued good pictures cover the switch without delaying the audio clock.
-	const int slots = gpu ? ahb::queueDepth(width, height) : static_cast<int>(std::min(maxFrames, maxFrameBytes / frameBytes));
 	{
 		std::lock_guard lock(state.mutex);
-		state.slots = slots;
+		state.configureQueue(capacity, software);
 		state.frameRate = metadata.frameRate;
 		state.holdAudioForVideo = gpu && metadata.audioTracks != 0;
 		state.info.width = metadata.width;
@@ -884,23 +915,24 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 	const auto recover = [&](double seconds) {
 		if (!gpu || state.stop)
 			return false;
-		if (!frameBytes)
+		if (!software.slots)
 		{
 			std::lock_guard lock(state.mutex);
 			if (state.generation == generation)
 			{
 				state.error = AsyncVideoError::FrameBudget;
 				state.info.errorStage = "software video pool";
-				state.info.errorMessage = "RGBA pool cannot hold at least two frames within 64 MiB";
+				state.info.errorMessage = state.options.softwareQueueDepth ? "Invalid RGBA queue dimensions or size overflow" :
+					"RGBA pool cannot hold at least two frames within 64 MiB";
 				state.info.clockValid = false;
 			}
 			return false;
 		}
-		if (decoder.usesAndroidOutput() && !decoder.fallbackToSoftware(seconds))
+		if (decoder.hardwareQueueCapacity() && !decoder.fallbackToSoftware(seconds))
 			return false;
 		gpu = false;
 		std::lock_guard lock(state.mutex);
-		state.beginSoftware(frameBytes);
+		state.beginSoftware(software);
 		return true;
 	};
 	for (;;)
@@ -959,7 +991,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				targetSeconds = *request->frame / metadata.frameRate;
 			}
 			if (!decoder.seek(targetSeconds, mode == PlayMode::REALTIME) ||
-				(gpu && !decoder.usesAndroidOutput() && !recover(-1.0)))
+				(gpu && !decoder.hardwareQueueCapacity() && !recover(-1.0)))
 				failDecoder(generation);
 			else
 			{
@@ -1191,7 +1223,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			}
 			else
 			{
-				auto write = state.beginWrite(frame, frameBytes);
+				auto write = state.beginWrite(frame, software.bytes);
 				allocated = write.allocated;
 				converted = decoder.convertVideo(write.pixels, static_cast<int>(width * 4));
 			}

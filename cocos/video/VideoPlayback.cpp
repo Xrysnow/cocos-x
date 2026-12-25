@@ -422,6 +422,8 @@ void VideoPlayback::closeAsync(AsyncVideoError error)
 	worker.reset();
 	++async->generation;
 	async->hardwareVideo = false;
+	async->hardwareQueueCapacity = 0;
+	async->softwareQueueCapacity = 0;
 	async->state = error == AsyncVideoError::None ? AsyncVideoState::Closing : AsyncVideoState::Failed;
 	async->error = error;
 	async->bufferedFrames = 0;

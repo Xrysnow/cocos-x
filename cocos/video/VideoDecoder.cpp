@@ -74,21 +74,21 @@ bool Decoder::openStream(io::StreamPtr source)
 }
 
 bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio, const std::atomic<bool>* stop,
-	std::optional<DecodePolicy> asyncPolicy)
+	const PlaybackOptions* asyncOptions)
 {
 	ffmpegState->demuxer = ffmpeg::Demuxer::create(std::move(source), name, stop);
 	if (!ffmpegState->demuxer)
 		return false;
 
 	// Synchronous clients keep the original FFmpeg selection and CPU output.
-	ffmpegState->demuxer->allowHardware = asyncPolicy != DecodePolicy::Software;
+	ffmpegState->demuxer->allowHardware = !asyncOptions || asyncOptions->decodePolicy != DecodePolicy::Software;
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 	// Async uses a single Surface attempt. Do not try a generic hardware
 	// context when the stream is ineligible or the Surface failed to open.
-	if (asyncPolicy)
+	if (asyncOptions)
 		ffmpegState->demuxer->allowHardware = false;
-	if (asyncPolicy == DecodePolicy::Auto)
-		ffmpegState->demuxer->androidOutput = ahb::makeReader();
+	if (asyncOptions && asyncOptions->decodePolicy == DecodePolicy::Auto)
+		ffmpegState->demuxer->androidOutput = ahb::makeReader(asyncOptions->hardwareQueueDepth);
 #endif
 	idxVideo = ffmpegState->demuxer->getBestVideoStream();
 	if (idxVideo >= 0)
@@ -292,9 +292,9 @@ Decoder::ReadResult Decoder::convertPendingFrame(uint8_t* const* data, const int
 	return consumePendingFrame();
 }
 
-bool Decoder::usesAndroidOutput() const
+int Decoder::hardwareQueueCapacity() const
 {
-	return ffmpegState->demuxer && ffmpegState->demuxer->androidOutput != nullptr;
+	return ffmpegState->demuxer ? ahb::queueCapacity(ffmpegState->demuxer->androidOutput) : 0;
 }
 
 bool Decoder::switchToSoftwareVideo()

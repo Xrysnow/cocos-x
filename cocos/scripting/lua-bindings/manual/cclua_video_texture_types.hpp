@@ -34,6 +34,20 @@ namespace video_detail
 		if (lua_type(L, -1) != LUA_TNUMBER)
 			return false;
 		const auto value = lua_tonumber(L, -1);
+		if (key == "hardwareQueueDepth" || key == "softwareQueueDepth")
+		{
+			// Check the range before casting, including NaN and infinities.
+			if (!(value >= 0 && value <= video::PlaybackOptions::maxQueueDepth))
+				return false;
+			const int depth = static_cast<int>(value);
+			if (value != depth || !video::PlaybackOptions::validQueueDepth(depth))
+				return false;
+			if (key == "hardwareQueueDepth")
+				options.hardwareQueueDepth = depth;
+			else
+				options.softwareQueueDepth = depth;
+			return true;
+		}
 		if (key == "decodePolicy")
 		{
 			for (auto policy : {video::DecodePolicy::Auto, video::DecodePolicy::Software})
@@ -91,7 +105,7 @@ struct to_lua<video::AsyncVideoSnapshot>
 	static void F(lua_State* L, const video::AsyncVideoSnapshot& inValue)
 	{
 		if (!L) return;
-		lua_createtable(L, 0, 40);
+		lua_createtable(L, 0, 42);
 		const auto writeName = [L](const char* key, auto value, const auto& names) {
 			const auto index = static_cast<size_t>(value);
 			lua_pushstring(L, index < std::size(names) ? names[index] : "unknown");
@@ -114,7 +128,7 @@ struct to_lua<video::AsyncVideoSnapshot>
 		LUA_FOR_EACH(LUA_FIELD_TO_LUA, deviceGeneration, bufferedPacketBytes, bufferedPackets, timestampEstimated,
 			timestampGapFrames, timestampOverlapFrames, videoEndSeconds, videoEnded, audioEnded)
 		LUA_FOR_EACH(LUA_FIELD_TO_LUA, errorStage, backendError, errorMessage, softwareFallback, recoveryPacketBytes,
-			hardwareVideo, directUploadFrames)
+			hardwareVideo, directUploadFrames, hardwareQueueCapacity, softwareQueueCapacity)
 	}
 };
 }

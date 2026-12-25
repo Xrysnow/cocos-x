@@ -121,12 +121,12 @@ namespace video::upload
 		pools.clear();
 	}
 
-	std::shared_ptr<Pool> create(size_t bytes, size_t heapSlots)
+	std::shared_ptr<Pool> create(size_t bytes, size_t heapSlots, size_t budget)
 	{
 		// Reserve heap space for every logical frame, even under backpressure.
 		// Allow two more mapped frames to cover GPU reads in flight.
-		if (!bytes || !heapSlots || frameBudget / bytes < 2 * heapSlots) return {};
-		const size_t limit = std::min(frameBudget / bytes - heapSlots, heapSlots + 2);
+		if (!bytes || !heapSlots || budget / bytes / 2 < heapSlots) return {};
+		const size_t limit = std::min(budget / bytes - heapSlots, heapSlots + 2);
 		std::lock_guard lock(registry);
 		if (!active) return {};
 		// Prefetch and close can both occur without a single present.

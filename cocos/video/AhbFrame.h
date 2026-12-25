@@ -1,4 +1,5 @@
 #pragma once
+#include "VideoAsync.h"
 #include "VideoColor.h"
 #include <atomic>
 #include <algorithm>
@@ -22,10 +23,14 @@ namespace video::ahb
 	// Enough lead for a mid-GOP restart at 1080p30. The current picture
 	// occupies one slot too, so round fractional capacity up (five slots at
 	// UHD, four available for lookahead). These are native, not RGBA slots.
-	constexpr int maxQueuedImages = 18;
-	inline int queueDepth(std::size_t width, std::size_t height)
+	constexpr int maxQueuedImages = PlaybackOptions::maxQueueDepth;
+	constexpr int queueDepth(std::size_t width, std::size_t height, int requested = 0)
 	{
 		constexpr std::size_t pixels = 1920u * 1080u * maxQueuedImages;
+		if (!width || !height || !PlaybackOptions::validQueueDepth(requested))
+			return 0;
+		if (requested)
+			return requested;
 		return static_cast<int>(std::clamp<std::size_t>(1 + (pixels - 1) / width / height, 2, maxQueuedImages));
 	}
 	struct PoolState
@@ -64,7 +69,12 @@ namespace video::ahb
 	};
 
 	const char* decoderName(const AVCodecParameters& params);
-	std::shared_ptr<Reader> makeReader();
+	std::shared_ptr<Reader> makeReader(int requestedDepth);
+#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+	int queueCapacity(const std::shared_ptr<Reader>& reader);
+#else
+	inline int queueCapacity(const std::shared_ptr<Reader>&) { return 0; }
+#endif
 	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params);
 	enum class Acquire { Waiting, Ready, Failed };
 	Acquire tryAcquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,

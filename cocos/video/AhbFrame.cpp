@@ -41,6 +41,9 @@ namespace video::ahb
 
 	struct Reader final
 	{
+		explicit Reader(int depth) : requestedDepth(depth) {}
+		const int requestedDepth;
+		int capacity = 0;
 		AImageReader* handle = nullptr;
 		int width = 0, height = 0;
 		VideoColor streamColor;
@@ -67,11 +70,16 @@ namespace video::ahb
 			AImage_delete(image);
 	}
 
-	std::shared_ptr<Reader> makeReader()
+	std::shared_ptr<Reader> makeReader(int requestedDepth)
 	{
 		if (!available() || !make || !getBuffer || !describe || !listen || !next || !returnAsync)
 			return {};
-		return std::make_shared<Reader>();
+		return std::make_shared<Reader>(requestedDepth);
+	}
+
+	int queueCapacity(const std::shared_ptr<Reader>& reader)
+	{
+		return reader ? reader->capacity : 0;
 	}
 
 	const char* decoderName(const AVCodecParameters& params)
@@ -131,9 +139,13 @@ namespace video::ahb
 		reader.streamColor = VideoColor::fromStream(params);
 		reader.width = params.width;
 		reader.height = params.height;
-		// Worker slots, one current picture and room for the GPU frame ring.
+		// Resolve once for the reader and both workers. Pending codec output
+		// and in-flight GPU draws need separate headroom beyond these slots.
+		reader.capacity = queueDepth(params.width, params.height, reader.requestedDepth);
+		if (!reader.capacity)
+			return false;
 		if (make(params.width, params.height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
-			queueDepth(params.width, params.height) + 6, &reader.handle) != AMEDIA_OK)
+			reader.capacity + 6, &reader.handle) != AMEDIA_OK)
 			return false;
 
 		AImageReader_BufferRemovedListener listener{reader.pool.get(),

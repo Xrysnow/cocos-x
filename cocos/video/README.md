@@ -113,9 +113,38 @@ inside the allocation and exactly matches the fixed video dimensions. Vulkan
 imports the physical extent. Sprite texture coordinates cover the visible
 rectangle. Freeing a queue slot releases its image reference immediately.
 The current texture and submitted draws retain their own references.
-The native queue scales with the picture area, rounding up to a whole
-slot within the 2–18 slot range. At 3840×2160 that gives one current
-picture and space for four queued pictures.
+
+Set `PlaybackOptions::hardwareQueueDepth` in C++ or `hardwareQueueDepth`
+in the Lua options table when creating an asynchronous player. Omit it or
+use zero for automatic sizing. An integer from 2 through 18 sets the exact
+number of slots, including the current picture. Other values are
+rejected at creation. The player copies the options and has no runtime
+queue setter. The same capacity applies across seeks and mode switches.
+
+```lua
+local player = assert(video.Player:createAsync("intro.mp4", {
+    audioEnabled = true,
+    hardwareQueueDepth = 4,
+    softwareQueueDepth = 2, -- also applies if AUTO switches to RGBA
+}))
+scene:addChild(player)
+player:startPlayback()
+-- Inspect on a later update once the worker has opened the stream.
+local s = player:getAsyncSnapshot()
+print(s.hardwareQueueCapacity, s.softwareQueueCapacity, s.bufferedFrames)
+```
+
+Automatic sizing divides the area of 18 Full HD pictures by the video
+picture area, rounds up and clamps to 2–18 slots. For 3840×2160 this gives
+five slots. Explicit depths bypass the resolution budget, so a depth of
+18 gives one current picture and up to 17 ready pictures even at 4K.
+The caller must allow for the native images, decoder and in-flight draws.
+Device allocation or decoder setup can still fail.
+
+`hardwareQueueCapacity` reports the effective slot count on Android
+direct output. It is zero before the queue opens, on software playback
+or fallback, after closing, and on other platforms. `bufferedFrames`
+counts ready pictures. The software frame budget remains independent.
 
 During REALTIME playback direct output can select the next picture up to
 half a PTS interval early (at most 1/120 s). A timed seek uses the selected
@@ -132,6 +161,7 @@ before opening the session.
 ```lua
 local player = video.Player:createAsync("intro.mp4", {
     decodePolicy = video.DecodePolicy.SOFTWARE,
+    softwareQueueDepth = 6,
     audioEnabled = true,
 })
 ```
@@ -162,14 +192,38 @@ and audio output, and reattaching preserves the user's play/pause intent.
 The scene enables playback on the first scheduled tick after entry. Prefetch
 can run earlier without advancing the device clock during scene startup.
 
-For CPU output, up to three frames can be converting, ready or presented
-at once. The last frame supports screenshots, so opening fails asynchronously
-if the 64 MiB budget cannot hold two frames. The budget includes mapped
-upload buffers, frames still in flight and reserved room for a heap fallback
-per logical slot. Storage is allocated on demand. The async snapshot reports
-the allocated payload including padding in `allocatedFrameBytes`. Codec
-storage, the GPU texture and allocator overhead are separate. The default
-worker skips audio decoding and reports the container's audio track count.
+### Software frame queue
+
+Set `PlaybackOptions::softwareQueueDepth` in C++ or `softwareQueueDepth`
+in Lua at creation. Omit it or use zero to keep the default of up to three
+RGBA slots. Integers from 2 through 18 request a smaller or larger queue.
+The same setting applies to silent and audio playback, including software
+selection by AUTO and recovery from direct output. It does not force a
+decoder, change synchronous playback or affect the audio and packet queues.
+Both depth options are validated at creation and stay fixed for the session.
+
+Automatic sizing keeps the 64 MiB budget, including FFmpeg padding, mapped
+upload buffers and room for a heap fallback per slot. At 3840×2160 it allows
+two slots. Automatic opening or recovery fails with `frame_budget` if two
+frames cannot fit. The current picture occupies one slot for screenshots.
+
+**Explicit depths bypass the 64 MiB budget for both RGBA slots and mapped
+uploads.** The caller is responsible for memory use. Each RGBA frame needs
+`width × height × 4 + AV_INPUT_BUFFER_PADDING_SIZE` bytes. At 3840×2160,
+18 frames alone need about 570 MiB. Vulkan can also retain two extra mapped
+buffers for in-flight uploads, and heap buffers can coexist with mappings.
+Memory is allocated on demand and playback can fail under memory pressure.
+Each depth applies independently. Setting only `hardwareQueueDepth` keeps
+the automatic software budget on fallback.
+
+`softwareQueueCapacity` reports the effective RGBA slots. It is zero before
+the queue opens, during direct output and after closing. During recovery,
+`bufferedFrames` may also count remaining native pictures until they drain.
+The snapshot reports allocated RGBA payload including padding in
+`allocatedFrameBytes`. Codec storage, the GPU texture and allocator overhead
+are separate. The audio worker's limit on a pending raw decoder frame is
+independent of the RGBA queue. The default worker skips audio decoding and
+reports the container's audio track count.
 
 ## Opt-in audio (C++)
 

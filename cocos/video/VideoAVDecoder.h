@@ -33,11 +33,11 @@ namespace video
 
 		VideoAVDecoder();
 		~VideoAVDecoder();
-		bool open(cc::io::StreamPtr source, const std::atomic<bool>* stop, bool direct = false);
+		bool open(cc::io::StreamPtr source, const std::atomic<bool>* stop, const PlaybackOptions& options);
 		bool seek(double seconds, bool audioEnabled);
 		Step step(bool wantVideo, bool wantAudio);
 		const Info& info() const;
-		bool usesAndroidOutput() const;
+		int hardwareQueueCapacity() const;
 		bool fallbackToSoftware(double failedSeconds = -1.0);
 		bool canRecoverVideo() const;
 		void discardOldHistory(double seconds);

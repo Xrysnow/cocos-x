@@ -22,6 +22,16 @@ namespace video
 		// Auto can use an external Android image for the standard Sprite.
 		// Select Software for screenshots, custom materials or reusable RGBA.
 		DecodePolicy decodePolicy = DecodePolicy::Auto;
+		// Creation-only slots including the current picture. Zero selects each
+		// automatic policy independently. Explicit depths bypass that queue's
+		// memory budget, including on fallback. The caller owns memory sizing.
+		int hardwareQueueDepth = 0; // Android direct output, automatic by resolution.
+		int softwareQueueDepth = 0; // RGBA, automatic up to three slots within 64 MiB.
+		static constexpr int maxQueueDepth = 18;
+		static constexpr bool validQueueDepth(int depth)
+		{
+			return depth == 0 || (depth >= 2 && depth <= maxQueueDepth);
+		}
 	};
 
 	// Main-thread view. Time and frame index describe the last presented frame.
@@ -71,5 +81,9 @@ namespace video
 		size_t recoveryPacketBytes = 0;
 		// RGBA frames queued directly from mapped Vulkan upload memory.
 		uint64_t directUploadFrames = 0;
+		// Active Android direct-output slots. Zero without a hardware queue.
+		int hardwareQueueCapacity = 0;
+		// Active RGBA slots. Zero before opening, on direct output and after close.
+		int softwareQueueCapacity = 0;
 	};
 }

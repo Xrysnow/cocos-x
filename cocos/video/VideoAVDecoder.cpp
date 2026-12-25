@@ -116,12 +116,12 @@ struct VideoAVDecoder::Impl
 	}
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-	bool openAndroidVideo()
+	bool openAndroidVideo(int requestedDepth)
 	{
 		const auto* parameters = video.stream->codecpar;
 		if (!stop || !video.frame)
 			return false;
-		auto reader = ahb::makeReader();
+		auto reader = ahb::makeReader(requestedDepth);
 		const auto* name = reader ? ahb::decoderName(*parameters) : nullptr;
 		const auto* codec = name ? avcodec_find_decoder_by_name(name) : nullptr;
 		if (!codec)
@@ -154,13 +154,14 @@ struct VideoAVDecoder::Impl
 	}
 #endif
 
-	bool openTrack(Track& track, int index, AsyncVideoError failure, bool direct = false)
+	bool openTrack(Track& track, int index, AsyncVideoError failure, const PlaybackOptions* options = nullptr)
 	{
 		track.stream = format->streams[index];
 		if (!validTimeBase(track.stream->time_base))
 			return fail(failure, "codec", "Invalid stream time base");
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
-		if (direct && &track == &video && openAndroidVideo())
+		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video &&
+			openAndroidVideo(options->hardwareQueueDepth))
 			return true;
 #endif
 		const auto id = track.stream->codecpar->codec_id;
@@ -197,7 +198,7 @@ struct VideoAVDecoder::Impl
 		return result < 0 ? result : avformat_find_stream_info(context, nullptr);
 	}
 
-	bool open(cc::io::StreamPtr source, const std::atomic<bool>* cancellation, bool direct)
+	bool open(cc::io::StreamPtr source, const std::atomic<bool>* cancellation, const PlaybackOptions& options)
 	{
 		stop = cancellation;
 		input = ffmpeg::AvioInput::create(std::move(source), stop);
@@ -207,7 +208,7 @@ struct VideoAVDecoder::Impl
 		if (result < 0)
 			return fail(AsyncVideoError::Open, "probe", "Could not probe media", result);
 		const auto vi = av_find_best_stream(format, AVMEDIA_TYPE_VIDEO, -1, -1, nullptr, 0);
-		if (vi < 0 || !openTrack(video, vi, AsyncVideoError::Decode, direct))
+		if (vi < 0 || !openTrack(video, vi, AsyncVideoError::Decode, &options))
 			return fail(AsyncVideoError::Open, "video", "No playable video stream", vi);
 		for (unsigned int i = 0; i < format->nb_streams; ++i)
 			if (format->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_AUDIO)
@@ -1156,14 +1157,14 @@ struct VideoAVDecoder::Impl
 
 VideoAVDecoder::VideoAVDecoder() : impl(std::make_unique<Impl>()) {}
 VideoAVDecoder::~VideoAVDecoder() = default;
-bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* stop, bool direct)
+bool VideoAVDecoder::open(cc::io::StreamPtr source, const std::atomic<bool>* stop, const PlaybackOptions& options)
 {
-	return impl->open(std::move(source), stop, direct);
+	return impl->open(std::move(source), stop, options);
 }
 bool VideoAVDecoder::seek(double seconds, bool audioEnabled) { return impl->seek(seconds, audioEnabled); }
 VideoAVDecoder::Step VideoAVDecoder::step(bool video, bool audio) { return impl->step(video, audio); }
 const VideoAVDecoder::Info& VideoAVDecoder::info() const { return impl->metadata; }
-bool VideoAVDecoder::usesAndroidOutput() const { return impl->androidOutput != nullptr; }
+int VideoAVDecoder::hardwareQueueCapacity() const { return ahb::queueCapacity(impl->androidOutput); }
 bool VideoAVDecoder::fallbackToSoftware(double failedSeconds) { return impl->fallbackToSoftware(failedSeconds); }
 void VideoAVDecoder::discardOldHistory(double seconds)
 {

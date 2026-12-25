@@ -129,8 +129,8 @@ namespace video
 		friend class VideoPlayback;
 		bool openInput(cc::io::StreamPtr source, const char* name,
 			bool decodeAudio = true, const std::atomic<bool>* stop = nullptr,
-			std::optional<DecodePolicy> asyncPolicy = std::nullopt);
-		bool usesAndroidOutput() const;
+			const PlaybackOptions* asyncOptions = nullptr);
+		int hardwareQueueCapacity() const;
 		bool switchToSoftwareVideo();
 		bool recoverSoftwareVideo(double failedSeconds, int64_t failedIndex);
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
