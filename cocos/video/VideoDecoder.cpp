@@ -30,6 +30,9 @@ struct Decoder::FFmpegState
 	uint8_t* sws_pointers[4] = { nullptr };
 	int sws_linesizes[4] = { 0 };
 	ffmpeg::frame_ptr pendingFrame;
+#if defined(_WIN32)
+	bool deliveredHardware = false;
+#endif
 	int64_t startTimestamp = AV_NOPTS_VALUE;
 };
 
@@ -184,6 +187,9 @@ bool Decoder::isOpened() const
 
 void Decoder::resetFrameState()
 {
+#if defined(_WIN32)
+	ffmpegState->deliveredHardware = false;
+#endif
 	ffmpegState->pendingFrame.reset();
 	pendingTime = 0.0;
 	pendingDuration = 0.0;
@@ -297,6 +303,13 @@ int Decoder::hardwareQueueCapacity() const
 	return ffmpegState->demuxer ? native::queueCapacity(ffmpegState->demuxer->nativeOutput) : 0;
 }
 
+#if defined(_WIN32)
+bool Decoder::usesHardwareReadback() const
+{
+	return d3d::usesReadback(ffmpegState->demuxer->nativeOutput);
+}
+#endif
+
 bool Decoder::switchToSoftwareVideo()
 {
 	ffmpegState->pendingFrame.reset();
@@ -339,6 +352,9 @@ Decoder::ReadResult Decoder::acquireNativeImage(std::shared_ptr<native::Image>& 
 
 Decoder::ReadResult Decoder::consumePendingFrame()
 {
+#if defined(_WIN32)
+	ffmpegState->deliveredHardware = ffmpegState->pendingFrame->opaque == &d3d::transferred;
+#endif
 	currentFrame = nextFrame;
 	if (nextFrame < INT64_MAX)
 		++nextFrame;
@@ -665,8 +681,12 @@ AVPixelFormat Decoder::getVideoDecoderSoftwareFormat() const
 
 bool Decoder::isVideoDecoderHardware() const
 {
+#if defined(_WIN32)
+	return opened && !readError && ffmpegState->deliveredHardware;
+#else
 	const auto decoder = ffmpegState->demuxer ? static_cast<ffmpeg::VideoDecoder*>(ffmpegState->demuxer->getDecoder(idxVideo)) : nullptr;
 	return decoder ? decoder->isHardware() : false;
+#endif
 }
 
 std::string Decoder::getAudioDecoderName() const

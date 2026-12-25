@@ -90,7 +90,7 @@ namespace video
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
 		cc::IntrusivePtr<cc::backend::TextureBackend> chroma;
 #endif
-		bool androidBinding = false;
+		bool nativeBinding = false;
 #if defined(__ANDROID__)
 		cc::Rect androidUV{0, 0, 1, 1};
 #endif

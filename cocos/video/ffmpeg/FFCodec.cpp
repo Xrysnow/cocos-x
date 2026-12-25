@@ -1,4 +1,7 @@
 ﻿#include "FFCodec.h"
+#if defined(_WIN32)
+#include "video/windows/D3DFrame.h"
+#endif
 #include "FFHardware.h"
 #include <unordered_set>
 
@@ -293,6 +296,11 @@ bool VideoDecoder::openHardware(AVPixelFormat desiredSWFormat)
 		{
 			swFormat = possibleSW[0];
 		}
+#if defined(_WIN32)
+		if (cfg->pix_fmt == AV_PIX_FMT_D3D11 && !video::d3d::safeSize(deviceCtx,
+			codecContext->codec_id, codecContext->width, codecContext->height))
+			swFormat = AV_PIX_FMT_NONE;
+#endif
 		if(swFormat == AV_PIX_FMT_NONE)
 		{
 			av_buffer_unref(&deviceCtx);

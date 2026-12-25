@@ -152,6 +152,8 @@ struct VideoAVDecoder::Impl
 		acquireFailed = true;
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
 		return fail(AsyncVideoError::Decode, "VideoToolbox", "Unsupported VT output");
+#elif defined(_WIN32)
+		return fail(AsyncVideoError::Decode, "D3D11VA", "Invalid hardware video frame");
 #else
 		return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Could not acquire the matching Surface frame");
 #endif
@@ -559,6 +561,9 @@ struct VideoAVDecoder::Impl
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
 			if (frame->format != AV_PIX_FMT_VIDEOTOOLBOX || !frame->data[3] || frame->pts == AV_NOPTS_VALUE)
 				return fail(AsyncVideoError::Decode, "VideoToolbox", "Expected a timestamped VT frame");
+#elif defined(_WIN32)
+			if (frame->format != AV_PIX_FMT_D3D11)
+				return fail(AsyncVideoError::Decode, "D3D11VA", "Expected a D3D11 decoder frame");
 #else
 			if (frame->format != AV_PIX_FMT_MEDIACODEC || !frame->data[3] || frame->pts == AV_NOPTS_VALUE)
 				return fail(AsyncVideoError::Decode, "AHardwareBuffer", "Expected a timestamped MediaCodec surface frame");
@@ -1174,6 +1179,9 @@ bool VideoAVDecoder::seek(double seconds, bool audioEnabled) { return impl->seek
 VideoAVDecoder::Step VideoAVDecoder::step(bool video, bool audio) { return impl->step(video, audio); }
 const VideoAVDecoder::Info& VideoAVDecoder::info() const { return impl->metadata; }
 int VideoAVDecoder::hardwareQueueCapacity() const { return native::queueCapacity(impl->nativeOutput); }
+#if defined(_WIN32)
+bool VideoAVDecoder::usesHardwareReadback() const { return d3d::usesReadback(impl->nativeOutput); }
+#endif
 bool VideoAVDecoder::fallbackToSoftware(double failedSeconds) { return impl->fallbackToSoftware(failedSeconds); }
 void VideoAVDecoder::discardOldHistory(double seconds)
 {
@@ -1182,7 +1190,8 @@ void VideoAVDecoder::discardOldHistory(double seconds)
 bool VideoAVDecoder::canRecoverVideo() const
 {
 	return impl->nativeOutput && impl->error == AsyncVideoError::Decode &&
-		(impl->stage == "VideoToolbox" || impl->stage == "AHardwareBuffer" || impl->stage == "send" ||
+		(impl->stage == "VideoToolbox" || impl->stage == "AHardwareBuffer" ||
+		 impl->stage == "D3D11VA" || impl->stage == "send" ||
 		 impl->stage == "receive" || impl->stage == "drain");
 }
 bool VideoAVDecoder::waitingForImage() const { return impl->waiting; }

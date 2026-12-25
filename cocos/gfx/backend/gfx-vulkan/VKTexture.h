@@ -35,6 +35,9 @@ class CC_VULKAN_API CCVKTexture final : public Texture {
 public:
     CCVKTexture();
     ~CCVKTexture() override;
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    void adoptVideoImage(VkImage image, VkImageView view);
+#endif
 
     inline CCVKGPUTexture *gpuTexture() const { return _gpuTexture; }
     inline CCVKGPUTextureView *gpuTextureView() const { return _gpuTextureView; }

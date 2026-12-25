@@ -10,6 +10,10 @@ namespace video { namespace native = vt; }
 #define CC_VIDEO_NATIVE_OUTPUT 1
 namespace video::ahb { struct Reader; struct Image; }
 namespace video { namespace native = ahb; }
+#elif defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#define CC_VIDEO_NATIVE_OUTPUT 1
+namespace video::d3d { struct Reader; struct Image; }
+namespace video { namespace native = d3d; }
 #else
 #define CC_VIDEO_NATIVE_OUTPUT 0
 namespace video::native { struct Reader; struct Image; }

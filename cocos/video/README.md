@@ -29,7 +29,9 @@ Shared playback and frame interfaces live in `video/`. The FFmpeg demuxer,
 codecs, hardware helpers and frame queues live in `video/ffmpeg/`.
 `video/android/` contains the AHardwareBuffer, Vulkan upload and Android AV1
 paths. `video/apple/` contains VideoToolbox frame handling and the Metal
-sprite shader. `VideoCommon.h` provides logging and FFmpeg compatibility.
+sprite shader. `video/windows/` contains D3D11VA frame validation, CPU
+readback and Vulkan sharing. `VideoCommon.h` provides logging and FFmpeg
+compatibility.
 
 `VideoPlayback` owns the decoder, playback state, and media time. It
 accepts caller-provided ticks and reports frames, end of stream, and
@@ -116,6 +118,32 @@ imports the physical extent. Sprite texture coordinates cover the visible
 rectangle. Freeing a queue slot releases its image reference immediately.
 The current texture and submitted draws retain their own references.
 
+On Windows, AUTO requests D3D11VA for both silent and audio-enabled
+asynchronous Sprites. The supported inputs are H.264 8-bit and HEVC, VP9
+or AV1 8/10-bit 4:2:0. The driver must accept the actual stream. On the
+Radeon 1002:13c0, H.264 with both dimensions above 4080 bypasses D3D11VA
+because the decoder can return corrupt output without reporting an error.
+
+For progressive SDR BT.601/709 on Vulkan, the D3D11 video processor reads
+the decoder array slice and writes one shared RGBA texture per player.
+The Sprite samples that allocation directly. This avoids CPU readback,
+swscale and a texture upload. The GPU still converts YUV to RGBA.
+Both devices must have the same LUID and the Vulkan driver must support
+Win32 external memory and keyed mutexes. If sharing is unavailable at
+open, including on GLES3, the worker uses D3D11VA with CPU readback
+and the normal RGBA queue budget. A subsequent decode or presentation
+failure requests software recovery. The bundled Windows build has no
+AV1 software decoder and can return an error in that case.
+
+On Windows, `hardwareVideo` and synchronous `isVideoDecoderHardware()`
+refer to the current picture. The player validates its D3D11 format,
+frames context, owning device, decoder binding and array slice. The
+synchronous path always returns CPU pixels and preserves this information
+across readback. The flag is false before delivery, while seeking, after
+close and on failure. For direct output also check that
+`hardwareQueueCapacity > 0`. Use SOFTWARE if you need CPU pixels for
+`saveCurrentFrame` or a custom material.
+
 On Apple Metal, AUTO requests VideoToolbox for H.264, HEVC, VP9 and AV1
 through the bundled FFmpeg decoder. Both silent and audio-enabled async
 Sprites accept fixed, even dimensions with no crop, SDR BT.601 or BT.709
@@ -168,13 +196,13 @@ picture area, rounds up and clamps to 2–18 slots. For 3840×2160 this gives
 five slots. For macOS VP9 up to 8192 × 4608 pixels in area, automatic
 sizing reserves at least three slots so the worker can prepare a second
 picture while the current one is visible. Explicit depths override the
-automatic resolution budget on both platforms. A depth of
+automatic resolution budget on all three platforms. A depth of
 18 gives one current picture and up to 17 ready pictures even at 4K.
 The caller must allow for the native images, decoder and in-flight draws.
 Device allocation or decoder setup can still fail.
 
-`hardwareQueueCapacity` reports the effective slot count on Android
-Vulkan and Apple Metal direct output. It is zero before the queue opens, on software playback
+`hardwareQueueCapacity` reports the effective slot count on Android and Windows
+Vulkan and on Apple Metal direct output. It is zero before the queue opens, on software playback
 or fallback, after closing, and on other platforms. `bufferedFrames`
 counts ready pictures. The software frame budget remains independent.
 

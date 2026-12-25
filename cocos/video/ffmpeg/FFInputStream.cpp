@@ -1,4 +1,7 @@
 ﻿#include "FFInputStream.h"
+#if defined(_WIN32)
+#include "video/windows/D3DFrame.h"
+#endif
 #include "video/FFInfo.h"
 #include <new>
 
@@ -274,6 +277,11 @@ AVFrame* VideoInputStream::prepareFrame()
 		av_frame_unref(frameSW);
 		return nullptr;
 	}
+#if defined(_WIN32)
+	// This tag moves with the queued frame, including through seek preroll.
+	if (video::d3d::isDecoderFrame(*frame, codecContext->hw_device_ctx))
+		frameSW->opaque = &video::d3d::transferred;
+#endif
 	return frameSW;
 }
 

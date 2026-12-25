@@ -38,6 +38,9 @@ namespace video
 		Step step(bool wantVideo, bool wantAudio);
 		const Info& info() const;
 		int hardwareQueueCapacity() const;
+#if defined(_WIN32)
+		bool usesHardwareReadback() const;
+#endif
 		bool fallbackToSoftware(double failedSeconds = -1.0);
 		bool canRecoverVideo() const;
 		void discardOldHistory(double seconds);

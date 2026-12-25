@@ -399,7 +399,20 @@ bool Player::presentFrame(const uint8_t* pixels)
 		if (!asyncTextureReady)
 			return false;
 	}
-#if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
+#if defined(_WIN32) && CC_VIDEO_NATIVE_OUTPUT
+	if (!decoder && _texture)
+	{
+		if (!pixels)
+		{
+			nativeBinding = true;
+			return d3d::publish(_texture->getBackendTexture(), playback->nativeImage());
+		}
+		// Never upload CPU pixels into an image owned by the video processor.
+		if (nativeBinding && !initVideoTexture(size, true))
+			return false;
+		nativeBinding = false;
+	}
+#elif defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
 	if (!decoder && _texture)
 	{
 		if (auto frame = playback->nativeImage())
@@ -407,7 +420,7 @@ bool Player::presentFrame(const uint8_t* pixels)
 			const cc::Rect uv(static_cast<float>(frame->left) / frame->width,
 				static_cast<float>(frame->top) / frame->height,
 				size.width / frame->width, size.height / frame->height);
-			androidBinding = true;
+			nativeBinding = true;
 			if (!native::publish(_texture->getBackendTexture(), std::move(frame)))
 				return false;
 			if (!androidUV.equals(uv))
@@ -419,12 +432,12 @@ bool Player::presentFrame(const uint8_t* pixels)
 		}
 		// The external image token is a 1x1 allocation. Never upload a
 		// full RGBA frame into it. Replace it only when CPU pixels are ready.
-		if (androidBinding && pixels)
+		if (nativeBinding && pixels)
 		{
 			androidUV = {0, 0, 1, 1};
 			if (!initVideoTexture(size, true))
 				return false;
-			androidBinding = false;
+			nativeBinding = false;
 		}
 	}
 #endif
@@ -463,7 +476,7 @@ void Player::setVideoEndCallback(const std::function<void()>& func)
 
 void Player::saveCurrentFrame(const std::string& path)
 {
-	if (playback->nativeImage())
+	if (playback->nativeImage() && !playback->getFrame())
 	{
 		video::logging("saveCurrentFrame requires CPU video output");
 		return;

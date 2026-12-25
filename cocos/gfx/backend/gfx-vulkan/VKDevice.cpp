@@ -27,6 +27,9 @@
 #include "video/android/VideoUpload.h"
 #endif
 #include "VKDevice.h"
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/windows/D3DVulkan.h"
+#endif
 #include <bit>
 #include "VKBuffer.h"
 #include "VKCommandBuffer.h"
@@ -220,6 +223,15 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
         }
     }
 #endif
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    const bool videoSharing = _gpuDevice->minorVersion >= 1 &&
+        isExtensionSupported(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME, _gpuDevice->extensions) &&
+        isExtensionSupported(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME, _gpuDevice->extensions);
+    if (videoSharing) {
+        requestedExtensions.push_back(VK_KHR_EXTERNAL_MEMORY_WIN32_EXTENSION_NAME);
+        requestedExtensions.push_back(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME);
+    }
+#endif
     // just filter out the unsupported layers & extensions
     for (const char *layer : requestedLayers) {
         if (isLayerSupported(layer, _gpuDevice->layers)) {
@@ -277,6 +289,10 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     }
 
     volkLoadDevice(_gpuDevice->vkDevice);
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    if (videoSharing && vkGetMemoryWin32HandlePropertiesKHR)
+        video::d3d::initialize(_gpuContext->physicalDevice, _gpuDevice->vkDevice);
+#endif
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
     videoSprite::initialize(yuv.samplerYcbcrConversion && vkGetAndroidHardwareBufferPropertiesANDROID &&
@@ -573,6 +589,9 @@ void CCVKDevice::doDestroy() {
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
     video::upload::shutdown();
     videoSprite::shutdown();
+#endif
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    video::d3d::shutdown();
 #endif
     // Join the reader while its device and VMA allocations are still valid.
     _screenCapture.reset();

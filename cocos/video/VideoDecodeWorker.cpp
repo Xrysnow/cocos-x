@@ -132,6 +132,20 @@ struct VideoDecodeWorker::State
 		return write;
 	}
 
+	bool finishNative(Frame& frame, const SoftwareQueue& software, size_t& allocated)
+	{
+		if (!frame.nativeImage) return false;
+#if defined(_WIN32)
+		if (frame.nativeImage->readback)
+		{
+			auto write = beginWrite(frame, software.bytes);
+			allocated = write.allocated;
+			return d3d::readback(*frame.nativeImage, write.pixels);
+		}
+#endif
+		return true;
+	}
+
 	void releaseSlot(int slot)
 	{
 		used[slot] = false;
@@ -169,9 +183,9 @@ struct VideoDecodeWorker::State
 		fallbackRequested = false;
 		eof = false;
 		info.videoEnded = false;
-		// Keep every valid queued AHB. CPU pre-roll must never wait for
-		// a particular native slot to be displayed or a GPU fence to retire.
-		firstSlot = slots;
+		// Use separate slots while direct pictures are still in flight.
+		// Hardware readback already uses the RGBA pool and must reuse it.
+		firstSlot = info.hardwareQueueCapacity ? slots : 0;
 		configureQueue(0, software);
 	}
 
@@ -688,12 +702,12 @@ AsyncVideoSnapshot VideoDecodeWorker::snapshot() const
 	std::lock_guard lock(state->mutex);
 	auto info = state->info;
 	info.error = state->error;
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#if CC_VIDEO_NATIVE_OUTPUT && (defined(__APPLE__) || defined(_WIN32))
 	// Keep the worker's native-queue scheduling independent of the reported
 	// decode status. A seek invalidates the old frame even while it stays visible.
 	info.hardwareVideo = false;
 	if (presented >= 0 && state->presentedGeneration == state->generation &&
-		info.hardwareQueueCapacity && !info.softwareFallback && !state->fallbackRequested &&
+		!info.softwareFallback && !state->fallbackRequested &&
 		!state->stop && info.error == AsyncVideoError::None)
 	{
 		const auto& image = state->frames[presented].nativeImage;
@@ -738,10 +752,15 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 
 	const int capacity = decoder->hardwareQueueCapacity();
 	bool gpu = capacity != 0;
+#if defined(_WIN32)
+	const int directSlots = decoder->usesHardwareReadback() ? 0 : capacity;
+#else
+	const int directSlots = capacity;
+#endif
 	const size_t width = decoder->rawWidth;
 	const size_t height = decoder->rawHeight;
 	const auto software = softwareQueue(width, height, state.options.softwareQueueDepth);
-	if (!width || !height || (!gpu && !software.slots))
+	if (!width || !height || (!directSlots && !software.slots))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
@@ -751,7 +770,7 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 	const auto duration = decoder->getContainerDuration();
 	const auto audioTracks = decoder->countContainerAudioTracks();
 	std::unique_lock lock(state.mutex);
-	state.configureQueue(capacity, software);
+	state.configureQueue(directSlots, software);
 	state.info.width = static_cast<int>(width);
 	state.info.height = static_cast<int>(height);
 	state.info.duration = duration;
@@ -826,7 +845,11 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 		{
 #if CC_VIDEO_NATIVE_OUTPUT
 			if (gpu)
+			{
 				result = decoder->acquireNativeImage(frame.nativeImage, state.stop);
+				if (result == Decoder::ReadResult::FrameReady && !state.finishNative(frame, software, allocated))
+					result = Decoder::ReadResult::Error;
+			}
 			else
 #endif
 			{
@@ -901,11 +924,16 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 	}
 	const int capacity = decoder.hardwareQueueCapacity();
 	bool gpu = capacity != 0;
+#if defined(_WIN32)
+	const int directSlots = decoder.usesHardwareReadback() ? 0 : capacity;
+#else
+	const int directSlots = capacity;
+#endif
 	const auto& metadata = decoder.info();
 	const size_t width = static_cast<size_t>(std::max(0, metadata.width));
 	const size_t height = static_cast<size_t>(std::max(0, metadata.height));
 	const auto software = softwareQueue(width, height, state.options.softwareQueueDepth);
-	if (!width || !height || (!gpu && !software.slots))
+	if (!width || !height || (!directSlots && !software.slots))
 	{
 		std::lock_guard lock(state.mutex);
 		state.error = AsyncVideoError::FrameBudget;
@@ -916,7 +944,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 	}
 	{
 		std::lock_guard lock(state.mutex);
-		state.configureQueue(capacity, software);
+		state.configureQueue(directSlots, software);
 		state.frameRate = metadata.frameRate;
 		state.holdAudioForVideo = gpu && metadata.audioTracks != 0;
 		state.info.width = metadata.width;
@@ -1242,7 +1270,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			if (gpu)
 			{
 				frame.nativeImage = decoder.nativeImage();
-				converted = frame.nativeImage != nullptr;
+				converted = state.finishNative(frame, software, allocated);
 			}
 			else
 			{

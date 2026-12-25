@@ -403,6 +403,10 @@ std::optional<AsyncVideoSnapshot> VideoPlayback::getAsyncSnapshot() const
 			info.error = async->error;
 	}
 	info.frame = async->frame;
+#if defined(_WIN32)
+	if (info.frame < 0 || info.error != AsyncVideoError::None)
+		info.hardwareVideo = false;
+#endif
 	info.directUploadFrames = async->directUploadFrames;
 	info.seconds = async->seconds;
 	info.skippedFrames += async->skippedFrames;

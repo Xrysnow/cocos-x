@@ -12,7 +12,7 @@ namespace ffmpeg
 	// decoder. The built-in "av1" decoder only implements hardware acceleration.
 	inline const AVCodec* softwareVideoCodec(AVCodecID id)
 	{
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(_WIN32) || (defined(__APPLE__) && defined(CC_USE_METAL))) && CC_ENABLE_VIDEO_TEXTURE
 		if (id == AV_CODEC_ID_AV1)
 		{
 			if (const auto* codec = avcodec_find_decoder_by_name("libdav1d")) return codec;

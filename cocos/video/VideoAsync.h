@@ -19,7 +19,7 @@ namespace video
 	{
 		PlayMode mode = PlayMode::STEP;
 		bool audioEnabled = false;
-		// Auto can use native Android or Apple images for the standard Sprite.
+		// Auto can use native images on Android, Apple and Windows for the standard Sprite.
 		// Select Software for screenshots, custom materials or reusable RGBA.
 		DecodePolicy decodePolicy = DecodePolicy::Auto;
 		// Creation-only slots including the current picture. Zero selects each
@@ -74,7 +74,7 @@ namespace video
 		std::string errorStage;
 		int backendError = 0;
 		std::string errorMessage;
-		// Apple requires a current frame from a verified hardware-only VT path.
+		// Windows and Apple require hardware evidence on the current frame.
 		// Android reports hardware selection. Both clear the flag on recovery.
 		bool hardwareVideo = false;
 		// Sticky for this session. Initial software selection is not a recovery.

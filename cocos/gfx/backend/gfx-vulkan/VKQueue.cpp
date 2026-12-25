@@ -31,6 +31,9 @@
 #include "VKCommands.h"
 #include "VKDevice.h"
 #include "VKQueue.h"
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/windows/D3DVulkan.h"
+#endif
 
 namespace cc {
 namespace gfx {
@@ -69,6 +72,10 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
     videoSprite::prepareSubmit(device, _gpuQueue->queueFamilyIndex);
+#endif
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    video::d3d::Submission videoSubmission;
+    videoSubmission.prepare(device, _gpuQueue->queueFamilyIndex);
 #endif
     if (!device->gpuTransportHub()->empty(false)) {
         _gpuQueue->commandBuffers.push_back(device->gpuTransportHub()->packageForFlight(false));
@@ -114,9 +121,14 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
         submitInfo.pSignalSemaphores = _gpuQueue->currentPresentSemaphores.data();
     }
 
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    videoSubmission.attach(submitInfo);
+#endif
     _gpuQueue->frameSubmitResult = device->gpuFencePool()->submit(_gpuQueue->vkQueue, submitInfo);
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
     videoSprite::submitted(device, _gpuQueue->frameSubmitResult);
+#elif defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    videoSubmission.submitted(_gpuQueue->frameSubmitResult);
 #endif
     device->screenCaptureSubmitted(_gpuQueue->frameSubmitResult == VK_SUCCESS);
     if (_gpuQueue->frameSubmitResult != VK_SUCCESS) {

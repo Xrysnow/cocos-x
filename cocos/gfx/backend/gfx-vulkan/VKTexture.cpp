@@ -26,6 +26,9 @@
 #include "video/android/AhbVulkan.h"
 #endif
 #include "VKTexture.h"
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#include "video/windows/D3DVulkan.h"
+#endif
 #include "VKCommandBuffer.h"
 #include "VKCommands.h"
 #include "VKDevice.h"
@@ -114,6 +117,21 @@ void CCVKTexture::doDestroy() {
     _gpuTextureView = nullptr;
 }
 
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+void CCVKTexture::adoptVideoImage(VkImage image, VkImageView view) {
+    IntrusivePtr<CCVKGPUTextureView> previous = _gpuTextureView;
+    createTexture(_info.width, _info.height, _size, false);
+    _gpuTexture->flags |= TextureFlagBit::EXTERNAL_NORMAL;
+    _gpuTexture->usage = TextureUsageBit::SAMPLED;
+    _gpuTexture->memoryAllocated = false;
+    _gpuTexture->externalVKImage = _gpuTexture->vkImage = image;
+    _gpuTexture->currentAccessTypes = {THSVS_ACCESS_FRAGMENT_SHADER_READ_SAMPLED_IMAGE_OR_UNIFORM_TEXEL_BUFFER};
+    createTextureView(false);
+    _gpuTextureView->vkImageView = view;
+    CCVKDevice::getInstance()->gpuDescriptorHub()->update(previous, _gpuTextureView);
+}
+#endif
+
 void CCVKTexture::doResize(uint32_t width, uint32_t height, uint32_t size) {
     if (!width || !height) return;
     createTexture(width, height, size);
@@ -148,6 +166,9 @@ void CCVKGPUTexture::shutdown() {
 
     auto *device = CCVKDevice::getInstance();
     device->gpuBarrierManager()->cancel(this);
+#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+    if (hasFlag(flags, TextureFlagBit::EXTERNAL_NORMAL)) video::d3d::forget(this);
+#endif
     if (retirementSignal) {
         // All uses of this texture already passed their submission fence. A
         // hidden window may never advance the recycler to another frame slot.

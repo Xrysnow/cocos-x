@@ -4,6 +4,8 @@
 #include "apple/VTFrame.h"
 #elif CC_VIDEO_NATIVE_OUTPUT && defined(__ANDROID__)
 #include "android/AhbFrame.h"
+#elif CC_VIDEO_NATIVE_OUTPUT && defined(_WIN32)
+#include "windows/D3DFrame.h"
 #else
 #include <memory>
 namespace video::native
