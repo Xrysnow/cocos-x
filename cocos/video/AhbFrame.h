@@ -51,7 +51,10 @@ namespace video::ahb
 		std::chrono::steady_clock::time_point deadline;
 		int acquireFence = -1;
 		int64_t timestamp = 0;
+		// Vulkan imports the physical extent. The visible picture starts at
+		// (left, top) and has the fixed dimensions of the video stream.
 		uint32_t width = 0, height = 0;
+		uint32_t left = 0, top = 0;
 		uint32_t format = 0;
 		Image() = default;
 		Image(const Image&) = delete;

@@ -311,6 +311,23 @@ cc::Size Player::getFrameSize() const
 	return {static_cast<float>(async->width), static_cast<float>(async->height)};
 }
 
+#if defined(__ANDROID__)
+void Player::setTextureCoords(const cc::Rect& rect, cc::V3F_C4B_T2F_Quad* quad)
+{
+	cc::Sprite::setTextureCoords(rect, quad);
+	if (!androidBinding)
+		return;
+	// Keep Sprite coordinates relative to the visible image, including when
+	// a flip or a sub-rectangle causes Sprite to regenerate the quad.
+	for (auto* vertex : {&quad->bl, &quad->br, &quad->tl, &quad->tr})
+	{
+		auto& uv = vertex->texCoords;
+		uv.u = androidUV.origin.x + uv.u * androidUV.size.width;
+		uv.v = androidUV.origin.y + uv.v * androidUV.size.height;
+	}
+}
+#endif
+
 bool Player::presentFrame(const uint8_t* pixels)
 {
 	const auto decoder = getDecoder();
@@ -326,13 +343,24 @@ bool Player::presentFrame(const uint8_t* pixels)
 	{
 		if (auto frame = playback->androidImage())
 		{
+			const cc::Rect uv(static_cast<float>(frame->left) / frame->width,
+				static_cast<float>(frame->top) / frame->height,
+				size.width / frame->width, size.height / frame->height);
 			androidBinding = true;
-			return ahb::publish(_texture->getBackendTexture(), std::move(frame));
+			if (!ahb::publish(_texture->getBackendTexture(), std::move(frame)))
+				return false;
+			if (!androidUV.equals(uv))
+			{
+				androidUV = uv;
+				updatePoly();
+			}
+			return true;
 		}
 		// The external image token is a 1x1 allocation. Never upload a
 		// full RGBA frame into it. Replace it only when CPU pixels are ready.
 		if (androidBinding && pixels)
 		{
+			androidUV = {0, 0, 1, 1};
 			if (!initVideoTexture(size, true))
 				return false;
 			androidBinding = false;

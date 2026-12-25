@@ -69,6 +69,10 @@ namespace video
 	protected:
 		Player();
 		~Player() override;
+#if defined(__ANDROID__)
+		using cc::Sprite::setTextureCoords;
+		void setTextureCoords(const cc::Rect& rect, cc::V3F_C4B_T2F_Quad* quad) override;
+#endif
 
 	private:
 		static cc::IntrusivePtr<Player> createWithDecoder(Decoder* source);
@@ -84,6 +88,9 @@ namespace video
 		bool autoRemove = false;
 		bool asyncTextureReady = false;
 		bool androidBinding = false;
+#if defined(__ANDROID__)
+		cc::Rect androidUV{0, 0, 1, 1};
+#endif
 		std::function<void()> videoEndCallback;
 	};
 }

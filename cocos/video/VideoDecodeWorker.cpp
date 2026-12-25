@@ -101,8 +101,9 @@ struct VideoDecodeWorker::State
 	{
 		used[slot] = false;
 		frames[slot].upload.reset();
-		if (info.softwareFallback)
-			frames[slot].androidImage.reset();
+		// A decoder can block waiting for these images before it produces
+		// another frame. Vulkan retains its own references for in-flight draws.
+		frames[slot].androidImage.reset();
 	}
 
 	void requestFallback(int slot, size_t keep)
@@ -126,9 +127,6 @@ struct VideoDecodeWorker::State
 		fallbackRequested = false;
 		eof = false;
 		info.videoEnded = false;
-		for (int i = 0; i < slots; ++i)
-			if (!used[i])
-				frames[i].androidImage.reset();
 		// Keep every valid queued AHB. CPU pre-roll must never wait for
 		// a particular native slot to be displayed or a GPU fence to retire.
 		firstSlot = slots;

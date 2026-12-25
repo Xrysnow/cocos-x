@@ -108,6 +108,12 @@ failure ends playback with an error. `hardwareVideo` reports hardware selection 
 `softwareFallback` records a switch to software during playback. A slow
 restart can stall if the prepared images run out.
 
+Android direct output accepts an aligned hardware buffer if its crop lies
+inside the allocation and exactly matches the fixed video dimensions. Vulkan
+imports the physical extent. Sprite texture coordinates cover the visible
+rectangle. Freeing a queue slot releases its image reference immediately.
+The current texture and submitted draws retain their own references.
+
 During REALTIME playback the first eligible image must still be due. A direct
 image may stay in sequence until its successor is late by one PTS interval
 (at most 1/60 s). The audio worker uses the same rule when freeing slots.

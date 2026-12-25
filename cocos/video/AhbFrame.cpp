@@ -42,6 +42,7 @@ namespace video::ahb
 	struct Reader final
 	{
 		AImageReader* handle = nullptr;
+		int width = 0, height = 0;
 		VideoColor streamColor;
 		// Worker only. A failed acquire may leave an old image in the queue,
 		// even after a codec flush or a seek to an identical timestamp.
@@ -128,6 +129,8 @@ namespace video::ahb
 	bool configure(Reader& reader, AVCodecContext* context, const AVCodecParameters& params)
 	{
 		reader.streamColor = VideoColor::fromStream(params);
+		reader.width = params.width;
+		reader.height = params.height;
 		// Worker slots, one current picture and room for the GPU frame ring.
 		if (make(params.width, params.height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
 			queueDepth(params.width, params.height) + 6, &reader.handle) != AMEDIA_OK)
@@ -236,15 +239,22 @@ namespace video::ahb
 		}
 		AHardwareBuffer_Desc desc{};
 		describe(result->buffer, &desc);
-		if (desc.layers != 1 || desc.width != frame.width || desc.height != frame.height ||
-			crop.left || crop.top || crop.right != frame.width || crop.bottom != frame.height)
+		// The codec may allocate aligned rows beyond the visible picture.
+		// Import the entire buffer, but require an exact, in-bounds crop.
+		if (desc.layers != 1 || frame.width != reader->width || frame.height != reader->height ||
+			crop.left < 0 || crop.top < 0 || crop.right <= crop.left || crop.bottom <= crop.top ||
+			static_cast<uint32_t>(crop.right) > desc.width || static_cast<uint32_t>(crop.bottom) > desc.height ||
+			crop.right - crop.left != frame.width || crop.bottom - crop.top != frame.height)
 		{
-			VERRO("Unsupported ImageReader dimensions or crop");
+			VERRO("ImageReader frame %dx%d, buffer %ux%u, invalid crop [%d,%d,%d,%d]",
+				frame.width, frame.height, desc.width, desc.height, crop.left, crop.top, crop.right, crop.bottom);
 			return Acquire::Failed;
 		}
 		result->hasId = getId && getId(result->buffer, &result->id) == 0;
 		result->width = desc.width;
 		result->height = desc.height;
+		result->left = crop.left;
+		result->top = crop.top;
 		result->format = desc.format;
 		reader->warmed = true;
 		reader->outstanding = false;
