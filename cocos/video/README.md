@@ -37,7 +37,9 @@ presents frames on its sprite.
 Player controls are `startPlayback`, `pausePlayback`, `resumePlayback`,
 `stopPlayback`, and `seekFrame`. Set `video::PlayMode::MANUAL` in C++
 or `video.PlayMode.MANUAL` in Lua to use `advance(seconds)` and
-`advanceFrame()`. These methods drive the video explicitly.
+`advanceFrame()`. These methods drive the video explicitly. Time-based steps use
+compensated addition so repeated fractional steps keep their PTS boundary.
+Frame advances and seeks reset the accumulated rounding correction.
 
 ## Video color
 
@@ -175,10 +177,16 @@ if (player) {
 
 The two-argument stream overload and synchronous Lua factory stay silent. Audio
 requires REALTIME when creating the session. Changing to STEP, FRAME or MANUAL
-stops audio and rebases the decoder; returning to REALTIME seeks to the current
+stops audio and rebases the decoder. On Android direct output it uses the
+displayed picture while video is active. Returning to REALTIME seeks to the current
 media position and prebuffers again. `setAudioVolume` accepts finite values,
 clamps to [0, 1], and multiplies with the engine's master gain. `setAudioMuted`
 only changes gain. It does not stop consumption or change the clock.
+
+When seeking a direct AV1 stream with audio, the decoder anchors positive
+preroll on a video keyframe. At the origin the audio priming packet is
+preserved. The bounded wait for a Surface picture starts with the first
+playable PCM after reset, so decoding preroll does not consume that wait.
 
 An opted-in REALTIME session follows the audio device's consumed samples at
 normal speed. Scheduler `timeScale`, including zero, does not scale this clock.

@@ -49,7 +49,7 @@ std::unique_ptr<VideoPlayback> VideoPlayback::create(Decoder* source)
 	if (first == Decoder::ReadResult::Error || first == Decoder::ReadResult::EndOfStream)
 		return nullptr;
 	if (first == Decoder::ReadResult::FrameReady)
-		playback->mediaTime = source->getFrameTime();
+		playback->mediaTime = {source->getFrameTime()};
 	return playback;
 }
 
@@ -137,8 +137,13 @@ void VideoPlayback::setMode(PlayMode newMode)
 	if (worker && usesDeviceClock())
 	{
 		const auto info = worker->snapshot();
-		if (info.clockValid)
-			mediaTime = info.mediaSeconds;
+		// When leaving the device clock, resume frame-by-frame consumption
+		// at the displayed picture. Audio may already be past its successor.
+		if (info.hardwareVideo && !awaitingLanding && async->generation == info.generation &&
+			async->frame >= 0 && async->seconds >= 0.0 && !info.videoEnded)
+			mediaTime = {async->seconds};
+		else if (info.clockValid)
+			mediaTime = {info.mediaSeconds};
 	}
 	pendingManualAdvance = false;
 	mode = newMode;
@@ -148,7 +153,7 @@ void VideoPlayback::setMode(PlayMode newMode)
 	{
 		worker->setMode(mode);
 		if (rebaseAudio)
-			seekTime(mediaTime);
+			seekTime(mediaTime.seconds);
 		syncPlaybackPermission();
 	}
 }
@@ -194,7 +199,7 @@ void VideoPlayback::syncDecoderGeneration()
 	if (state == State::Ended || state == State::Failed)
 		state = State::Stopped;
 	atStart = false;
-	mediaTime = 0.0;
+	mediaTime = {0.0};
 }
 
 bool VideoPlayback::endedAt(uint64_t generation) const
@@ -268,7 +273,7 @@ PlaybackUpdate VideoPlayback::seekFrame(uint32_t frame)
 		return PlaybackUpdate::NoFrame;
 
 	pixels = decoded;
-	mediaTime = decoder->getFrameTime();
+	mediaTime = {decoder->getFrameTime()};
 	atStart = frame == 0;
 	return PlaybackUpdate::FrameReady;
 }
@@ -297,7 +302,7 @@ bool VideoPlayback::seekTime(double seconds)
 		const auto request = worker->seekTime(seconds);
 		if (!request)
 			return false;
-		mediaTime = seconds;
+		mediaTime = {seconds};
 		beginAsyncSeek(*request, seconds == 0.0);
 		return true;
 	}
@@ -316,7 +321,7 @@ bool VideoPlayback::seekTime(double seconds)
 			decoder->readFrame(&unused) != Decoder::ReadResult::EndOfStream)
 			return false;
 		pixels = nullptr;
-		mediaTime = seconds;
+		mediaTime = {seconds};
 		atStart = false;
 		return true;
 	}
@@ -324,9 +329,20 @@ bool VideoPlayback::seekTime(double seconds)
 	if (decoder->readFrameImpl(std::nullopt, &decoded, &syncUpload) != Decoder::ReadResult::FrameReady)
 		return false;
 	pixels = decoded;
-	mediaTime = actual;
+	mediaTime = {actual};
 	atStart = seconds == 0.0;
 	return true;
+}
+
+VideoPlayback::MediaTime VideoPlayback::MediaTime::advanced(double delta) const
+{
+	// Compensated addition keeps a fixed step on its PTS boundary. A pending
+	// manual read retries with zero delta and must reuse the exact deadline.
+	if (delta == 0.0)
+		return *this;
+	const double corrected = delta - roundingError;
+	const double next = seconds + corrected;
+	return {next, (next - seconds) - corrected};
 }
 
 PlaybackUpdate VideoPlayback::tick(double seconds)
@@ -390,7 +406,7 @@ std::optional<AsyncVideoSnapshot> VideoPlayback::getAsyncSnapshot() const
 	info.skippedFrames += async->skippedFrames;
 	if (!usesDeviceClock())
 	{
-		info.mediaSeconds = mediaTime;
+		info.mediaSeconds = mediaTime.seconds;
 		info.clock = MediaClock::Scheduler;
 		info.clockValid = true;
 	}
@@ -427,16 +443,16 @@ PlaybackUpdate VideoPlayback::tickAsync(double seconds)
 		async->generation = decoderGeneration = info.generation;
 		awaitingLanding = true;
 		pendingManualAdvance = false;
-		mediaTime = info.mediaSeconds;
+		mediaTime = {info.mediaSeconds};
 	}
 	if (usesDeviceClock() && info.clockValid)
-		mediaTime = info.mediaSeconds;
+		mediaTime = {info.mediaSeconds};
 	if (awaitingLanding)
 	{
 		const bool timed = usesDeviceClock() && state == State::Playing;
 		if (timed && !info.clockValid)
 			return PlaybackUpdate::NoFrame;
-		const auto read = worker->take(timed ? std::optional<double>{mediaTime} : std::nullopt);
+		const auto read = worker->take(timed ? std::optional<double>{mediaTime.seconds} : std::nullopt);
 		if (read.status == VideoDecodeWorker::ReadStatus::Waiting ||
 			read.status == VideoDecodeWorker::ReadStatus::NotDue)
 			return PlaybackUpdate::NoFrame;
@@ -444,7 +460,7 @@ PlaybackUpdate VideoPlayback::tickAsync(double seconds)
 		if (read.status == VideoDecodeWorker::ReadStatus::FrameReady)
 		{
 			if (!usesDeviceClock())
-				mediaTime = worker->presentedFrame()->seconds;
+				mediaTime = {worker->presentedFrame()->seconds};
 			async->state = AsyncVideoState::Ready;
 			return PlaybackUpdate::FrameReady;
 		}
@@ -480,11 +496,11 @@ PlaybackUpdate VideoPlayback::readAsync(double seconds, bool nextFrame, bool man
 		return failAsyncRead();
 	if (deviceClock && !info.clockValid)
 		return PlaybackUpdate::NoFrame;
-	const double target = deviceClock ? info.mediaSeconds : mediaTime + seconds;
-	if (!nextFrame && (!std::isfinite(target) || (!deviceClock && (seconds < 0 || !std::isfinite(seconds)))))
+	const auto target = deviceClock ? MediaTime{info.mediaSeconds} : mediaTime.advanced(seconds);
+	if (!nextFrame && (!std::isfinite(target.seconds) || (!deviceClock && (seconds < 0 || !std::isfinite(seconds)))))
 		return PlaybackUpdate::NoFrame;
 
-	const auto read = worker->take(nextFrame ? std::nullopt : std::optional<double>{target},
+	const auto read = worker->take(nextFrame ? std::nullopt : std::optional<double>{target.seconds},
 		!manual && mode == PlayMode::REALTIME);
 	if (!nextFrame && (read.status != Status::Waiting || manual || mode == PlayMode::REALTIME))
 		mediaTime = target;
@@ -496,7 +512,7 @@ PlaybackUpdate VideoPlayback::readAsync(double seconds, bool nextFrame, bool man
 	case Status::FrameReady:
 		async->skippedFrames += read.skipped;
 		if (nextFrame)
-			mediaTime = worker->presentedFrame()->seconds;
+			mediaTime = {worker->presentedFrame()->seconds};
 		async->state = AsyncVideoState::Ready;
 		return PlaybackUpdate::FrameReady;
 	case Status::Waiting:
@@ -511,7 +527,7 @@ PlaybackUpdate VideoPlayback::readAsync(double seconds, bool nextFrame, bool man
 		if (!nextFrame)
 		{
 			const auto frame = worker->presentedFrame();
-			if (frame && std::nextafter(mediaTime, std::numeric_limits<double>::infinity()) < frame->seconds + frame->duration)
+			if (frame && std::nextafter(mediaTime.seconds, std::numeric_limits<double>::infinity()) < frame->seconds + frame->duration)
 			{
 				async->state = AsyncVideoState::Ready;
 				return PlaybackUpdate::NoFrame;
@@ -567,20 +583,20 @@ PlaybackUpdate VideoPlayback::advanceImpl(double seconds, bool nextFrame)
 
 	if (!nextFrame)
 	{
-		const auto target = mediaTime + seconds;
-		if (seconds < 0 || !std::isfinite(seconds) || !std::isfinite(target))
+		const auto target = mediaTime.advanced(seconds);
+		if (seconds < 0 || !std::isfinite(seconds) || !std::isfinite(target.seconds))
 			return PlaybackUpdate::NoFrame;
 		mediaTime = target;
 	}
 
 	atStart = false;
 	uint8_t* decoded = nullptr;
-	switch (decoder->readFrameImpl(nextFrame ? std::nullopt : std::optional{mediaTime}, &decoded, &syncUpload))
+	switch (decoder->readFrameImpl(nextFrame ? std::nullopt : std::optional{mediaTime.seconds}, &decoded, &syncUpload))
 	{
 	case Decoder::ReadResult::FrameReady:
 		pixels = decoded;
 		if (nextFrame)
-			mediaTime = decoder->getFrameTime();
+			mediaTime = {decoder->getFrameTime()};
 		return PlaybackUpdate::FrameReady;
 	case Decoder::ReadResult::EndOfStream:
 		state = State::Ended;

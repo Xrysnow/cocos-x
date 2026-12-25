@@ -933,16 +933,21 @@ struct VideoAVDecoder::Impl
 			return rewindInput();
 		// Do not clamp this to the common origin: MOV/AAC may carry a negative
 		// priming packet even when both stream start_time values are zero.
-		// Selecting the audio stream is also essential: a global seek may choose
-		// the video keyframe at zero and discard that earlier audio packet.
-		const auto* seekStream = enableAudio && audio.stream ? audio.stream : nullptr;
+		// At the origin seek on audio to retain the priming packet. Further in,
+		// an audio seek can leave a flushed AV1 Surface decoder with dependent
+		// packets. Seek to a video keyframe at or before the preroll instead.
+		const auto* seekStream = enableAudio ? audio.stream : nullptr;
+		const bool videoAnchor = seekStream && position > origin && androidOutput &&
+			video.stream->codecpar->codec_id == AV_CODEC_ID_AV1;
+		if (videoAnchor)
+			seekStream = video.stream;
 		const auto seekBase = seekStream ? seekStream->time_base : microBase;
 		const int seekIndex = seekStream ? seekStream->index : -1;
 		int64_t seekTimestamp, maxTimestamp;
 		if (!rescaleTimestamp(position, microBase, seekBase, seekTimestamp) ||
 			!rescaleTimestamp(absolute, microBase, seekBase, maxTimestamp))
 			return fail(AsyncVideoError::Seek, "seek", "Seek timestamp cannot be represented in selected stream time base");
-		if (seekStream && seekStream->start_time != AV_NOPTS_VALUE && audio.codec->initial_padding > 0)
+		if (!videoAnchor && seekStream && seekStream->start_time != AV_NOPTS_VALUE && audio.codec->initial_padding > 0)
 		{
 			int64_t padding, firstPacket;
 			if (!rescaleTimestamp(audio.codec->initial_padding, AVRational{1, std::max(1, audio.codec->sample_rate)}, seekBase, padding) ||
@@ -952,7 +957,8 @@ struct VideoAVDecoder::Impl
 			// Padding chooses the preroll seek point; libavcodec alone trims it.
 			seekTimestamp = std::max(seekTimestamp, firstPacket);
 		}
-		int result = avformat_seek_file(format, seekIndex, std::numeric_limits<int64_t>::min(), seekTimestamp, maxTimestamp, AVSEEK_FLAG_BACKWARD);
+		int result = avformat_seek_file(format, seekIndex, std::numeric_limits<int64_t>::min(),
+			seekTimestamp, videoAnchor ? seekTimestamp : maxTimestamp, AVSEEK_FLAG_BACKWARD);
 		if (result < 0 && position < origin)
 		{
 			// Some containers reject a request before their legal seek range.

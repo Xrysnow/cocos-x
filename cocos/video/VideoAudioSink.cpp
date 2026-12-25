@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <limits>
 
 namespace video
 {
@@ -70,9 +71,9 @@ namespace video
 		state.mediaSeconds = mediaSeconds;
 		state.underruns = underruns;
 		anchorSeconds = mediaSeconds;
-		// A new Surface may return its first frame after the PCM queue fills.
-		// Bound the hold so that a long audio lead or missing video cannot stall playback.
-		waitUntil = waitForPicture ? steadySeconds() + 0.35 : 0.0;
+		// Decode preroll can take longer than the picture wait itself. Start the
+		// bounded wait with playable PCM, unless the picture arrives first.
+		waitUntil = waitForPicture ? std::numeric_limits<double>::infinity() : 0.0;
 		eos = false;
 		started = false;
 		rebuffering = true;
@@ -147,6 +148,8 @@ namespace video
 		switch (result)
 		{
 		case Result::Accepted:
+			if (frames && std::isinf(waitUntil))
+				waitUntil = steadySeconds() + 0.35;
 			sampleLocked();
 			return SubmitResult::Accepted;
 		case Result::Full:

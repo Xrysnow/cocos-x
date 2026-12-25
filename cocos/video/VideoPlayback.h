@@ -94,7 +94,13 @@ namespace video
 		uint8_t* pixels = nullptr;
 		std::shared_ptr<upload::Buffer> syncUpload;
 		uint64_t decoderGeneration = 0;
-		double mediaTime = 0.0;
+		struct MediaTime
+		{
+			double seconds = 0.0;
+			double roundingError = 0.0;
+			MediaTime advanced(double delta) const;
+		};
+		MediaTime mediaTime;
 		double step = 1.0 / 60;
 		bool atStart = true;
 		bool audioEnabled = false;
