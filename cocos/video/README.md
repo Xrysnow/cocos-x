@@ -113,13 +113,17 @@ inside the allocation and exactly matches the fixed video dimensions. Vulkan
 imports the physical extent. Sprite texture coordinates cover the visible
 rectangle. Freeing a queue slot releases its image reference immediately.
 The current texture and submitted draws retain their own references.
+The native queue scales with the picture area, rounding up to a whole
+slot within the 2–18 slot range. At 3840×2160 that gives one current
+picture and space for four queued pictures.
 
-During REALTIME playback the first eligible image must still be due. A direct
-image may stay in sequence until its successor is late by one PTS interval
-(at most 1/60 s). The audio worker uses the same rule when freeing slots.
-This absorbs tick jitter without advancing the media clock or disabling
-catch-up after a stall. For silent Surface playback, delayed decoder output
-at end of input is delivered one picture at a time.
+During REALTIME playback direct output can select the next picture up to
+half a PTS interval early (at most 1/120 s). A timed seek uses the selected
+picture's duration for that bound and preserves the exact decoder landing.
+Both the worker and the presenter discard a direct picture only when its
+successor is late by 1.5 PTS intervals (at most 25 ms). This absorbs tick
+jitter without changing the media clock. For silent Surface playback, delayed
+decoder output at end of input is delivered one picture at a time.
 
 On direct output the texture identifies an external image. For frame export,
 reusing a regular RGBA texture or a custom material, choose software decoding

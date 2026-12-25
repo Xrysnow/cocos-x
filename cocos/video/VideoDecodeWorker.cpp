@@ -29,12 +29,18 @@ namespace
 	constexpr size_t frameCapacity = ahb::maxQueuedImages + maxFrames;
 	constexpr size_t maxFrameBytes = upload::frameBudget;
 
-	// A just-due successor does not make the previous picture unusable.
-	// Allow at most one PTS interval of jitter on direct output, capped at 1/60 s.
+	// Bound scheduling tolerance by both the actual PTS spacing and a
+	// 60 Hz render interval. Never infer an interval across a seek.
+	double renderInterval(double spacing)
+	{
+		return std::clamp(spacing, 0.0, 1.0 / 60.0);
+	}
+
 	bool superseded(const VideoDecodeWorker::Frame& current, double next, double clock)
 	{
-		const double grace = current.androidImage ?
-			std::clamp(next - current.seconds, 0.0, 1.0 / 60.0) : 0.0;
+		// Permit one missed tick plus the same half-tick uncertainty used
+		// for selection. Both the producer and consumer use this cutoff.
+		const double grace = current.androidImage ? 1.5 * renderInterval(next - current.seconds) : 0.0;
 		return next + grace <= clock;
 	}
 }
@@ -180,7 +186,7 @@ struct VideoDecodeWorker::State
 	bool monotonic = false, monotonicAdvancing = false;
 	std::chrono::steady_clock::time_point monotonicStamp = AudioInternal::playbackTime();
 	std::optional<Seek> pendingSeek;
-	uint64_t generation = 0, presentedGeneration = 0;
+	uint64_t generation = 0, presentedGeneration = std::numeric_limits<uint64_t>::max();
 	bool opened = false;
 	bool eof = false;
 	AsyncVideoError error = AsyncVideoError::None;
@@ -576,7 +582,19 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 
 	const auto cutoff = deadline ? std::nextafter(*deadline, std::numeric_limits<double>::infinity()) :
 		std::numeric_limits<double>::infinity();
-	if (state->frames[state->ready.front()].seconds > cutoff)
+	const auto& next = state->frames[state->ready.front()];
+	// A tick just before a PTS boundary should use the nearer picture.
+	// The landing is already selected by the decoder. It can be displayed
+	// promptly without changing its PTS or waiting for a coarse audio poll.
+	double lead = 0.0;
+	if (next.androidImage && state->mode == PlayMode::REALTIME && deadline)
+	{
+		if (latest && presented >= 0 && state->presentedGeneration == state->generation)
+			lead = 0.5 * renderInterval(next.seconds - state->frames[presented].seconds);
+		else if (!latest)
+			lead = 0.5 * renderInterval(next.duration);
+	}
+	if (next.seconds > cutoff + lead)
 		return {ReadStatus::NotDue};
 
 	// A worker can publish between pollRenderer() and take(), including

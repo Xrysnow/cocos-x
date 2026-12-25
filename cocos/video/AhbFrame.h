@@ -19,13 +19,14 @@ namespace cc::backend { class TextureBackend; }
 namespace video::ahb
 {
 	struct Reader;
-	// Enough lead for a mid-GOP restart at 1080p30. Limit the number of
-	// outstanding pixels on larger sources. These are native, not RGBA slots.
+	// Enough lead for a mid-GOP restart at 1080p30. The current picture
+	// occupies one slot too, so round fractional capacity up (five slots at
+	// UHD, four available for lookahead). These are native, not RGBA slots.
 	constexpr int maxQueuedImages = 18;
 	inline int queueDepth(std::size_t width, std::size_t height)
 	{
-		return static_cast<int>(std::clamp<std::size_t>(1920u * 1080u * maxQueuedImages / width / height,
-			2, maxQueuedImages));
+		constexpr std::size_t pixels = 1920u * 1080u * maxQueuedImages;
+		return static_cast<int>(std::clamp<std::size_t>(1 + (pixels - 1) / width / height, 2, maxQueuedImages));
 	}
 	struct PoolState
 	{
