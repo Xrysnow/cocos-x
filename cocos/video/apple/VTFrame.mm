@@ -1,4 +1,5 @@
 #include "VTFrame.h"
+#include "video/ffmpeg/Vp9Alpha.h"
 #include "video/VideoCommon.h"
 #include "base/threading/MessageQueue.h"
 #include "gfx-agent/DeviceAgent.h"
@@ -44,15 +45,22 @@ namespace video::vt
 	struct Picture
 	{
 		CVPixelBufferRef pixels = nullptr;
-		CVMetalTextureRef planes[2]{};
+		CVPixelBufferRef mask = nullptr;
+		CVMetalTextureRef planes[3]{};
 		std::shared_ptr<Cache> cache;
 		~Picture()
 		{
 			for (auto plane : planes)
 				if (plane) CFRelease(plane);
 			if (pixels) CVPixelBufferRelease(pixels);
+			if (mask) CVPixelBufferRelease(mask);
 		}
 	};
+
+	bool Image::hasAlpha() const
+	{
+		return picture && picture->mask;
+	}
 
 	static bool isHDR(AVColorTransferCharacteristic transfer)
 	{
@@ -188,6 +196,25 @@ namespace video::vt
 		image->height = frame.height;
 		image->picture = std::make_shared<Picture>();
 		image->picture->pixels = CVPixelBufferRetain(pixels);
+		if (const auto* alpha = ffmpeg::Vp9Alpha::mask(frame))
+		{
+			// Only the full-resolution Y plane carries coverage. Never expand
+			// its range, even when the buffer is tagged as video range.
+			if (alpha->format != AV_PIX_FMT_VIDEOTOOLBOX || !alpha->data[3] || !alpha->hw_frames_ctx ||
+				alpha->crop_left || alpha->crop_top || alpha->crop_right || alpha->crop_bottom)
+				return {};
+			auto mask = reinterpret_cast<CVPixelBufferRef>(alpha->data[3]);
+			const auto format = CVPixelBufferGetPixelFormatType(mask);
+			if ((format != kCVPixelFormatType_420YpCbCr8BiPlanarVideoRange &&
+				format != kCVPixelFormatType_420YpCbCr8BiPlanarFullRange) ||
+				!CVPixelBufferGetIOSurface(mask) || CVPixelBufferGetPlaneCount(mask) != 2 ||
+				CVPixelBufferGetWidthOfPlane(mask, 0) != image->width ||
+				CVPixelBufferGetHeightOfPlane(mask, 0) != image->height)
+				return {};
+			const auto* frames = reinterpret_cast<const AVHWFramesContext*>(alpha->hw_frames_ctx->data);
+			image->hardwareDecoded = image->hardwareDecoded && frames->device_ctx == reader->hardwareOnlyDevice;
+			image->picture->mask = CVPixelBufferRetain(mask);
+		}
 		return image;
 	}
 
@@ -199,54 +226,58 @@ namespace video::vt
 	}
 
 	static void bindPlanes(cc::gfx::CCMTLTexture* y, cc::gfx::CCMTLTexture* uv,
-		const std::shared_ptr<Picture>& picture)
+		cc::gfx::CCMTLTexture* alpha, const std::shared_ptr<Picture>& picture)
 	{
 		y->setVideoPlane(CVMetalTextureGetTexture(picture->planes[0]), picture);
 		uv->setVideoPlane(CVMetalTextureGetTexture(picture->planes[1]), picture);
+		if (alpha) alpha->setVideoPlane(CVMetalTextureGetTexture(picture->planes[2]), picture);
 	}
 
 	bool publish(cc::backend::TextureBackend* y, cc::backend::TextureBackend* uv,
-		const std::shared_ptr<Image>& image)
+		const std::shared_ptr<Image>& image, cc::backend::TextureBackend* alpha)
 	{
 		using namespace cc;
-		if (!image || image->pool->failed || !y || !uv) return false;
+		if (!image || image->pool->failed || !y || !uv || image->hasAlpha() != bool(alpha)) return false;
 		auto* device = cc::gfx::CCMTLDevice::getInstance();
 		if (!device || std::max(image->width, image->height) > device->getCapabilities().maxTextureSize)
 			return false;
 		const auto& picture = image->picture;
 		picture->cache = cacheForDevice();
 		if (!picture->cache) return false;
-		const auto pixels = picture->pixels;
-		for (size_t i = 0; i != 2; ++i)
+		// A paused picture can be published more than once.
+		for (size_t i = 0; i != (alpha ? 3 : 2); ++i)
 		{
-			const auto format = image->tenBit ?
+			if (picture->planes[i]) continue;
+			const auto pixels = i == 2 ? picture->mask : picture->pixels;
+			const size_t plane = i == 1 ? 1 : 0;
+			const auto format = i == 2 ? MTLPixelFormatR8Unorm : image->tenBit ?
 				(i ? MTLPixelFormatRG16Unorm : MTLPixelFormatR16Unorm) :
 				(i ? MTLPixelFormatRG8Unorm : MTLPixelFormatR8Unorm);
-			const auto width = CVPixelBufferGetWidthOfPlane(pixels, i);
-			const auto height = CVPixelBufferGetHeightOfPlane(pixels, i);
+			const auto width = CVPixelBufferGetWidthOfPlane(pixels, plane);
+			const auto height = CVPixelBufferGetHeightOfPlane(pixels, plane);
 			const auto result = CVMetalTextureCacheCreateTextureFromImage(nullptr, picture->cache->ref,
-				pixels, nullptr, format, width, height, i, &picture->planes[i]);
+				pixels, nullptr, format, width, height, plane, &picture->planes[i]);
 			if (result || !picture->planes[i] || !CVMetalTextureGetTexture(picture->planes[i]))
 				return false;
 		}
-		// Both planes must be usable before changing either binding. The two 1x1
-		// identities stay in the Sprite's descriptor set across successive frames.
+		// Prepare every plane before replacing any binding on the render thread.
 		auto token = [](backend::TextureBackend* backend) {
 			auto* key = static_cast<cc::backend::Texture2DGFX*>(backend)->prepareVideoBinding();
 			return key ? static_cast<gfx::CCMTLTexture*>(const_cast<gfx::Texture*>(key->getRaw())) : nullptr;
 		};
 		auto* luma = token(y);
 		auto* chroma = token(uv);
-		if (!luma || !chroma) return false;
+		auto* mask = alpha ? token(alpha) : nullptr;
+		if (!luma || !chroma || (alpha && !mask)) return false;
 		if (auto* agent = gfx::DeviceAgent::getInstance())
 		{
-			ENQUEUE_MESSAGE_3(agent->getMessageQueue(), BindVideoPlanes,
-				first, luma, second, chroma, owner, picture, {
-					bindPlanes(first, second, owner);
+			ENQUEUE_MESSAGE_4(agent->getMessageQueue(), BindVideoPlanes,
+				first, luma, second, chroma, third, mask, owner, picture, {
+					bindPlanes(first, second, third, owner);
 				});
 		}
 		else
-			bindPlanes(luma, chroma, picture);
+			bindPlanes(luma, chroma, mask, picture);
 		return true;
 	}
 }

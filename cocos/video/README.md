@@ -161,7 +161,8 @@ and the normal RGBA queue budget. A subsequent decode or presentation
 failure requests software recovery. The bundled Windows build has no
 AV1 software decoder and can return an error in that case.
 For tagged VP9, SOFTWARE uses the bundled VP9 decoder for both pictures.
-Outside Windows, Linux and Android Vulkan, tagged VP9 uses software decoding even in AUTO.
+Outside Windows, Linux, Android Vulkan and Apple Metal, tagged VP9 uses
+software decoding even in AUTO.
 
 On Windows, `hardwareVideo` and synchronous `isVideoDecoderHardware()`
 refer to the current picture. The player validates its D3D11 format,
@@ -204,6 +205,18 @@ the two IOSurface planes as R8/RG8 or R16/RG16 for high-aligned 10-bit
 samples. Both views and the pixel buffer stay alive until the last Metal
 command buffer that sampled them completes. PQ and HLG are excluded.
 
+For 8-bit VP9 WebM with alpha, a second hardware-only VideoToolbox
+session uses the color decoder's device. Metal samples the mask's Y
+plane as R8Unorm in the same draw, without range expansion or CPU
+readback. Both pixel buffers and all three views share a lifetime.
+Frames without a mask use the two-plane shader. Synchronous reads and
+SOFTWARE decode both pictures on the CPU.
+
+With audio, Apple software playback of tagged VP9 uses the same timing
+tolerance as native playback. When only two RGBA slots fit, the decoder
+can prepare a pair while waiting for an upload slot. This does not
+increase the number of RGBA buffers. For sustained 4K60, prefer AUTO.
+
 An unsupported format can select software immediately. Decoder or import
 failure during playback requests software recovery subject to the RGBA
 budget and decoder availability. The bundled Apple build has no standalone
@@ -213,7 +226,8 @@ On Apple, `hardwareVideo` becomes true only for a current picture delivered
 by the same hardware-only VT device. The bundled ad500d5-avbuild decoder
 (libavcodec 63.1.101) sets RequireHardwareAcceleratedVideoDecoder for all
 four codecs when AV_HWACCEL_FLAG_ALLOW_SOFTWARE is clear. FFmpeg owns the
-session. The player verifies the build, policy and frame's device identity.
+session. The player verifies the build, policy and device identity of
+both pictures when a mask is present.
 A different build requires revalidation before it can report true.
 
 A positive `hardwareQueueCapacity` indicates native delivery. The flag stays

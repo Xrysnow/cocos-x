@@ -79,6 +79,10 @@ namespace
 #if CC_VIDEO_LINUX_READBACK
 		// Both Linux paths use the same RGBA presentation queue.
 		return true;
+#elif CC_VIDEO_VT
+		// A coarse audio clock can straddle two VP9 timestamps on one
+		// render tick. Keep the same tolerance when using software RGBA.
+		return frame.vp9Alpha || hardwarePicture(frame);
 #else
 		return hardwarePicture(frame);
 #endif
@@ -1207,6 +1211,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		}
 
 		bool clockValid = false;
+		bool prefetchPair = false;
 		double mediaSeconds = targetSeconds;
 		int freeSlot;
 		{
@@ -1276,9 +1281,12 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 					state.ready.pop_front();
 					++state.info.skippedFrames;
 				}
-			// A pending Linux surface still needs a blocking readback and color
-			// conversion. Never discard the only displayable frame for it.
-			if (canDrop && (!CC_VIDEO_LINUX_READBACK || state.ready.size() > 1) &&
+#if CC_VIDEO_VT
+			prefetchPair = !gpu && metadata.vp9Alpha && state.slots == 2;
+#endif
+			// A pending software pair or Linux surface still needs conversion.
+			// Never discard the only displayable frame for it.
+			if (canDrop && ((!CC_VIDEO_LINUX_READBACK && !prefetchPair) || state.ready.size() > 1) &&
 				state.freeSlot() < 0 && decoder.hasVideo() &&
 				!state.ready.empty() && superseded(state.frames[state.ready.front()], decoder.video().seconds, mediaSeconds))
 			{
@@ -1337,6 +1345,11 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			std::lock_guard lock(state.mutex);
 			bool catchUp = !gpu && state.info.softwareFallback &&
 				decoder.video().seconds + decoder.video().duration < mediaSeconds;
+			if (prefetchPair && state.presentedGeneration == generation)
+			{
+				const auto pending = decoder.video();
+				catchUp = pending.seconds + pending.duration + 0.5 * renderInterval(pending.duration) < mediaSeconds;
+			}
 #if CC_VIDEO_LINUX_READBACK
 			if (gpu && state.presentedGeneration == generation)
 			{
@@ -1401,6 +1414,9 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			frame.index = video.index;
 			frame.seconds = video.seconds;
 			frame.duration = video.duration;
+#if CC_VIDEO_VT
+			frame.vp9Alpha = metadata.vp9Alpha;
+#endif
 			decoder.consumeVideo();
 			{
 				std::lock_guard lock(state.mutex);
@@ -1437,9 +1453,10 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 		// One not-yet-submitted chunk shares the same 200 ms allowance as AL.
 		const bool wantAudio = realtime && active &&
 			(!output || audio.bufferedFrames <= VideoAudioSink::BudgetFrames - VideoAudioSink::ChunkFrames);
-		// While all display slots are occupied, the decoder can hold one
-		// pending Surface image. Keep the codec fed between render ticks.
-		const bool prefetch = gpu && realtime && active;
+		// Keep one decoder output pending while all presentation slots are
+		// occupied. At 4K the automatic RGBA pool has just two slots. Decode
+		// the VP9 pair ahead of the next upload without allocating a third.
+		const bool prefetch = (gpu || prefetchPair) && realtime && active;
 		const auto result = decoder.step(freeSlot >= 0 || prefetch, wantAudio);
 		if (result == VideoAVDecoder::Step::Error)
 		{

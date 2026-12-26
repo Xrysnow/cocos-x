@@ -89,8 +89,6 @@ namespace video
 		bool asyncTextureReady = false;
 #if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 		cc::IntrusivePtr<cc::backend::TextureBackend> chroma;
-#endif
-#if CC_VIDEO_DMABUF
 		cc::IntrusivePtr<cc::backend::TextureBackend> alphaPlane;
 #endif
 		bool nativeBinding = false;

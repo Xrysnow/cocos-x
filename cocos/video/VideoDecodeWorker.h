@@ -21,6 +21,8 @@ namespace video
 			std::shared_ptr<native::Image> nativeImage;
 #if CC_VIDEO_LINUX_READBACK
 			bool hardwareDecoded = false;
+#elif CC_VIDEO_VT
+			bool vp9Alpha = false;
 #endif
 			int64_t index = -1;
 			double seconds = -1.0;

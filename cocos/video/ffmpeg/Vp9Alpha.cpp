@@ -36,7 +36,7 @@ namespace ffmpeg
 
 	bool Vp9Alpha::allowHardware([[maybe_unused]] const AVStream& stream)
 	{
-#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK || (defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT)
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK || CC_VIDEO_VT || (defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT)
 		return true;
 #else
 		// Other native output paths only sample color planes.
@@ -110,9 +110,11 @@ namespace ffmpeg
 		// VP9 has no display reorder. Disable frame threading so the mask for
 		// one displayed WebM block is available before releasing its color.
 		decoder->thread_count = 1;
-#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK || CC_VIDEO_VT
 #if defined(_WIN32)
 		constexpr auto hardware = AV_PIX_FMT_D3D11;
+#elif CC_VIDEO_VT
+		constexpr auto hardware = AV_PIX_FMT_VIDEOTOOLBOX;
 #else
 		constexpr auto hardware = AV_PIX_FMT_VAAPI;
 #endif
@@ -122,6 +124,10 @@ namespace ffmpeg
 				return AVERROR_INVALIDDATA;
 			// The paired decoder slices stay alive for the same queue depth.
 			decoder->extra_hw_frames = color.extra_hw_frames;
+#if CC_VIDEO_VT
+			// Both sessions must follow the same hardware-only VT policy.
+			decoder->hwaccel_flags = color.hwaccel_flags;
+#endif
 			decoder->hw_device_ctx = av_buffer_ref(color.hw_device_ctx);
 			if (!decoder->hw_device_ctx)
 				return AVERROR(ENOMEM);
@@ -170,7 +176,7 @@ namespace ffmpeg
 			alpha->height != frame.height || alpha->decode_error_flags || (alpha->flags & AV_FRAME_FLAG_CORRUPT))
 			return AVERROR_INVALIDDATA;
 		const char* path = "software";
-#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK || CC_VIDEO_VT
 		if (decoder->hw_device_ctx)
 		{
 			// Keep both pictures on the device. Only CPU output needs a transfer.
@@ -183,6 +189,11 @@ namespace ffmpeg
 			if (!video::d3d::isDecoderFrame(*alpha, decoder->hw_device_ctx))
 				return AVERROR_INVALIDDATA;
 			path = "D3D11VA";
+#elif CC_VIDEO_VT
+			if (alpha->format != AV_PIX_FMT_VIDEOTOOLBOX || !alpha->data[3] ||
+				pool->device_ctx != reinterpret_cast<AVHWDeviceContext*>(decoder->hw_device_ctx->data))
+				return AVERROR_INVALIDDATA;
+			path = "VideoToolbox";
 #else
 			if (alpha->format != AV_PIX_FMT_VAAPI)
 				return AVERROR_INVALIDDATA;

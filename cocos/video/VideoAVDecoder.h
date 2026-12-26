@@ -19,6 +19,9 @@ namespace video
 			double duration = 0.0, frameRate = 0.0;
 			size_t audioTracks = 0;
 			int audioStream = -1;
+#if CC_VIDEO_VT
+			bool vp9Alpha = false;
+#endif
 		};
 		struct Video
 		{

@@ -333,7 +333,9 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 		}
 		nativeOutput.reset();
 #endif
-		if (!hardware || !allowHardware)
+		// A CPU destination cannot consume a VideoToolbox mask. Decode
+		// both pictures in software for synchronous reads and native fallback.
+		if (!hardware || !allowHardware || (CC_VIDEO_VT && Vp9Alpha::tagged(*stream)))
 		{
 			if (const auto* codec = softwareVideoCodec(codecID))
 				if (auto decoder = VideoDecoder::createByName(codec->name))

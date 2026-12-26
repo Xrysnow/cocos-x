@@ -252,6 +252,9 @@ struct VideoAVDecoder::Impl
 			audio.ended = true;
 		metadata.width = video.codec->width;
 		metadata.height = video.codec->height;
+#if CC_VIDEO_VT
+		metadata.vp9Alpha = ffmpeg::Vp9Alpha::tagged(*video.stream);
+#endif
 #if CC_VIDEO_DMABUF
 		if (native::canShare(*video.codec))
 			sharedSlots = nativeQueueDepth(metadata.width, metadata.height, options.hardwareQueueDepth);

@@ -349,17 +349,17 @@ bool Player::presentFrame(const uint8_t* pixels)
 		if (const auto image = playback->nativeImage())
 		{
 			auto* device = cc::backend::Device::getInstance();
-			std::string_view fragment = vt::fragment;
-			bool rebuild = !chroma;
-#if CC_VIDEO_DMABUF
 			// A tagged stream may omit the mask on individual pictures.
 			// The opaque shader leaves those pictures independent of earlier masks.
+#if CC_VIDEO_DMABUF
 			const bool masked = bool(image->alphaMapping);
-			if (masked) fragment = vt::alphaFragment();
-			rebuild = rebuild || masked != bool(alphaPlane);
+#else
+			const bool masked = image->hasAlpha();
 #endif
-			if (rebuild)
+			if (!chroma || masked != bool(alphaPlane))
 			{
+				std::string_view fragment = vt::fragment;
+				if (masked) fragment = vt::alphaFragment();
 				cc::IntrusivePtr program{device->newProgram(cc::positionTextureColor_vert, fragment), cc::adopt_ref};
 				if (!program) return false;
 				cc::backend::TextureDescriptor desc;
@@ -371,14 +371,10 @@ bool Player::presentFrame(const uint8_t* pixels)
 				desc.width = desc.height = 1;
 				cc::IntrusivePtr uv{device->newTexture(desc), cc::adopt_ref};
 				// Publish all planes together before replacing the Sprite's program.
-#if CC_VIDEO_DMABUF
 				cc::IntrusivePtr mask{masked ? device->newTexture(desc) : nullptr, cc::adopt_ref};
 				if (!uv || (masked && !mask) ||
 					!native::publish(next->getBackendTexture(), uv.get(), image, mask.get())) return false;
 				alphaPlane = std::move(mask);
-#else
-				if (!uv || !native::publish(next->getBackendTexture(), uv.get(), image)) return false;
-#endif
 				chroma = std::move(uv);
 				setTexture(next.get());
 				setTextureRect(cc::Rect(cc::Vec2::ZERO, next->getContentSize()));
@@ -387,16 +383,10 @@ bool Player::presentFrame(const uint8_t* pixels)
 				cc::IntrusivePtr state{new cc::backend::ProgramState(program.get())};
 				if (!setProgramState(std::move(state))) return false;
 				_programState->setTexture(_programState->getUniformLocation("u_texture1"), 1, chroma.get());
-#if CC_VIDEO_DMABUF
 				if (alphaPlane)
 					_programState->setTexture(_programState->getUniformLocation("u_mask"), 2, alphaPlane.get());
-#endif
 			}
-#if CC_VIDEO_DMABUF
 			else if (!native::publish(_texture->getBackendTexture(), chroma.get(), image, alphaPlane.get())) return false;
-#else
-			else if (!native::publish(_texture->getBackendTexture(), chroma.get(), image)) return false;
-#endif
 			const bool full = image->color.range == AVCOL_RANGE_JPEG;
 			// P010 stores ten significant bits in the high bits of a 16-bit UNorm.
 			const float unit = image->tenBit ? 65535.f / 64.f : 255.f;
@@ -418,9 +408,7 @@ bool Player::presentFrame(const uint8_t* pixels)
 			if (!initVideoTexture(size, true)) return false;
 			setProgramState(cc::backend::ProgramType::POSITION_TEXTURE_COLOR);
 			chroma.reset();
-#if CC_VIDEO_DMABUF
 			alphaPlane.reset();
-#endif
 		}
 	}
 #endif

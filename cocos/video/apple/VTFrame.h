@@ -25,6 +25,7 @@ namespace video::vt
 		uint32_t width = 0, height = 0;
 		bool tenBit = false;
 		bool hardwareDecoded = false;
+		bool hasAlpha() const;
 	};
 
 	const char* decoderName(const AVCodecParameters& params);
@@ -37,5 +38,5 @@ namespace video::vt
 	std::shared_ptr<Image> acquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,
 		AVRational timeBase, const std::atomic<bool>& stop);
 	bool publish(cc::backend::TextureBackend* y, cc::backend::TextureBackend* uv,
-		const std::shared_ptr<Image>& image);
+		const std::shared_ptr<Image>& image, cc::backend::TextureBackend* alpha);
 }

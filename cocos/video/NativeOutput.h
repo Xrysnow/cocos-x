@@ -17,6 +17,12 @@
 #endif
 
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#define CC_VIDEO_VT 1
+#else
+#define CC_VIDEO_VT 0
+#endif
+
+#if CC_VIDEO_VT
 #define CC_VIDEO_NATIVE_OUTPUT 1
 namespace video::vt { struct Reader; struct Image; }
 namespace video { namespace native = vt; }

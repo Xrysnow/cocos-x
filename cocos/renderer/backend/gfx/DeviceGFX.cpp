@@ -1,7 +1,4 @@
 #include "DeviceGFX.h"
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
-#include "video/apple/VTShader.h"
-#endif
 #include "RenderPipelineGFX.h"
 #include "BufferGFX.h"
 #include "ShaderModuleGFX.h"
@@ -16,7 +13,7 @@
 #include "renderer/backend/GraphicsInfo.h"
 #include "renderer/ccShaders.h"
 #include "video/NativeOutput.h"
-#if CC_VIDEO_DMABUF
+#if CC_VIDEO_DMABUF || CC_VIDEO_VT
 #include "video/apple/VTShader.h"
 #elif defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT
 #include "video/android/AhbShader.h"
@@ -545,7 +542,7 @@ void DeviceGFX::initBuiltinShaderInfo()
         .texture("u_texture", Type::SAMPLER2D, 2)
         .texture("u_mask", Type::SAMPLER2D, 3);
 #endif
-#if CC_VIDEO_DMABUF
+#if CC_VIDEO_DMABUF || CC_VIDEO_VT
     // A built-in sprite vertex shader supplies VSBlock. Register both stages
     // so that the explicit block list also includes the video color matrix.
     helper.set(video::vt::fragment)
@@ -635,14 +632,6 @@ void DeviceGFX::initBuiltinShaderInfo()
         .uniform("u_color", Type::FLOAT4)
         .uniform("u_MVPMatrix", Type::MAT4);
     // helper.set(positionUColor_frag).name("positionUColor_frag");
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
-    helper.set(video::vt::fragment)
-        .name("vt_biplanar")
-        .uniform("u_range", Type::FLOAT4)
-        .uniform("u_coeff", Type::FLOAT4)
-        .texture("u_texture", Type::SAMPLER2D, 2)
-        .texture("u_texture1", Type::SAMPLER2D, 3);
-#endif
     helper.set(dualSampler_frag)
         .name("dualSampler_frag")
         .texture("u_texture", Type::SAMPLER2D, 2)
