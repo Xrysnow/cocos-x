@@ -1,4 +1,5 @@
 #pragma once
+#include <cstdint>
 
 struct AVCodecContext;
 struct AVFrame;
@@ -17,6 +18,7 @@ namespace ffmpeg
 		Vp9Alpha& operator=(const Vp9Alpha&) = delete;
 
 		static bool tagged(const AVStream& stream);
+		static int payload(const AVPacket& packet, const uint8_t*& data);
 		static bool allowHardware(const AVStream& stream);
 		static const AVFrame* mask(const AVFrame& color);
 		void configure(AVCodecContext& color, const AVStream& stream);

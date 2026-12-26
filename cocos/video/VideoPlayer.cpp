@@ -1,6 +1,10 @@
 ﻿#include "VideoPlayer.h"
 #if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 #include "apple/VTShader.h"
+#elif defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT
+#include "android/AhbShader.h"
+#endif
+#if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF || (defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT)
 #include "renderer/ccShaders.h"
 #include "renderer/backend/ProgramState.h"
 #endif
@@ -322,7 +326,7 @@ cc::Size Player::getFrameSize() const
 void Player::setTextureCoords(const cc::Rect& rect, cc::V3F_C4B_T2F_Quad* quad)
 {
 	cc::Sprite::setTextureCoords(rect, quad);
-	if (!androidBinding)
+	if (!nativeBinding)
 		return;
 	// Keep Sprite coordinates relative to the visible image, including when
 	// a flip or a sub-rectangle causes Sprite to regenerate the quad.
@@ -444,6 +448,23 @@ bool Player::presentFrame(const uint8_t* pixels)
 	{
 		if (auto frame = playback->nativeImage())
 		{
+			if (androidAlpha != bool(frame->mask))
+			{
+				if (frame->mask)
+				{
+					auto* device = cc::backend::Device::getInstance();
+					cc::IntrusivePtr program{device->newProgram(cc::positionTextureColor_vert, ahb::alphaFragment), cc::adopt_ref};
+					if (!program) return false;
+					cc::IntrusivePtr state{new cc::backend::ProgramState(program.get())};
+					if (!setProgramState(std::move(state))) return false;
+					// Both bindings refer to one logical video texture. Vulkan
+					// supplies the two immutable samplers for this exact pair.
+					_programState->setTexture(_programState->getUniformLocation("u_mask"), 1, _texture->getBackendTexture());
+				}
+				else
+					setProgramState(cc::backend::ProgramType::POSITION_TEXTURE_COLOR);
+				androidAlpha = bool(frame->mask);
+			}
 			const cc::Rect uv(static_cast<float>(frame->left) / frame->width,
 				static_cast<float>(frame->top) / frame->height,
 				size.width / frame->width, size.height / frame->height);
@@ -462,6 +483,11 @@ bool Player::presentFrame(const uint8_t* pixels)
 		if (nativeBinding && pixels)
 		{
 			androidUV = {0, 0, 1, 1};
+			if (androidAlpha)
+			{
+				setProgramState(cc::backend::ProgramType::POSITION_TEXTURE_COLOR);
+				androidAlpha = false;
+			}
 			if (!initVideoTexture(size, true))
 				return false;
 			nativeBinding = false;

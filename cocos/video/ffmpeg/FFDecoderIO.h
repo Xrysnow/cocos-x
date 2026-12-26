@@ -10,6 +10,9 @@
 #endif
 #if defined(__ANDROID__)
 #include "video/android/AndroidAv1.h"
+#if CC_VIDEO_NATIVE_OUTPUT
+#include "video/android/Vp9Surfaces.h"
+#endif
 #include <cstring>
 #include <initializer_list>
 #endif
@@ -57,6 +60,14 @@ namespace ffmpeg
 	public:
 		void configure(AVCodecContext& context, const AVStream& stream)
 		{
+#if defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT
+			surfaces.reset();
+			if (Vp9Alpha::tagged(stream) && context.codec && std::strcmp(context.codec->name, "vp9_mediacodec") == 0)
+			{
+				surfaces = std::make_unique<video::ahb::Vp9Surfaces>(context, stream);
+				return;
+			}
+#endif
 			alpha.configure(context, stream);
 		}
 
@@ -94,6 +105,10 @@ namespace ffmpeg
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->send(packet);
+#if CC_VIDEO_NATIVE_OUTPUT
+			if (surfaces)
+				return surfaces->send(*context, packet);
+#endif
 #endif
 			if (packet && alpha.enabled())
 				return alpha.send(*context, *packet);
@@ -109,6 +124,10 @@ namespace ffmpeg
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->receive(frame);
+#if CC_VIDEO_NATIVE_OUTPUT
+			if (surfaces)
+				return surfaces->receive(*context, *frame);
+#endif
 #endif
 			const int result = avcodec_receive_frame(context, frame);
 			if (result >= 0 && alpha.enabled())
@@ -149,6 +168,10 @@ namespace ffmpeg
 #if defined(__ANDROID__)
 			if (av1)
 				return av1->flush();
+#if CC_VIDEO_NATIVE_OUTPUT
+			if (surfaces)
+				surfaces->flush();
+#endif
 #endif
 			alpha.flush();
 			avcodec_flush_buffers(context);
@@ -181,6 +204,9 @@ namespace ffmpeg
 		}
 
 		std::shared_ptr<video::AndroidAv1> av1;
+#if CC_VIDEO_NATIVE_OUTPUT
+		std::unique_ptr<video::ahb::Vp9Surfaces> surfaces;
+#endif
 #endif
 	};
 }

@@ -18,6 +18,8 @@
 #include "video/NativeOutput.h"
 #if CC_VIDEO_DMABUF
 #include "video/apple/VTShader.h"
+#elif defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT
+#include "video/android/AhbShader.h"
 #endif
 #include "gfx/backend/gfx-agent/DeviceAgent.h"
 #include "gfx/backend/gfx-base/GFXUtil.h"
@@ -537,6 +539,12 @@ void DeviceGFX::initBuiltinShaderInfo()
         .attr("a_texCoord", VertexFormat::FLOAT2)
         .uniform("u_MVPMatrix", Type::MAT4);
     helper.set(positionTextureColor_frag).name("positionTextureColor_frag").texture();
+#if defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT
+    helper.set(video::ahb::alphaFragment)
+        .name("video_ahb_alpha_frag")
+        .texture("u_texture", Type::SAMPLER2D, 2)
+        .texture("u_mask", Type::SAMPLER2D, 3);
+#endif
 #if CC_VIDEO_DMABUF
     // A built-in sprite vertex shader supplies VSBlock. Register both stages
     // so that the explicit block list also includes the video color matrix.

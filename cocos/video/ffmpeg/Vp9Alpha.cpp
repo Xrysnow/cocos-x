@@ -36,7 +36,7 @@ namespace ffmpeg
 
 	bool Vp9Alpha::allowHardware([[maybe_unused]] const AVStream& stream)
 	{
-#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK || (defined(__ANDROID__) && CC_VIDEO_NATIVE_OUTPUT)
 		return true;
 #else
 		// Other native output paths only sample color planes.
@@ -59,18 +59,29 @@ namespace ffmpeg
 			avcodec_flush_buffers(decoder);
 	}
 
-	int Vp9Alpha::send(AVCodecContext& color, const AVPacket& packet) const
+	int Vp9Alpha::payload(const AVPacket& packet, const uint8_t*& data)
 	{
 		size_t size = 0;
 		const auto* side = av_packet_get_side_data(&packet, AV_PKT_DATA_MATROSKA_BLOCKADDITIONAL, &size);
 		constexpr uint8_t id[] = {0, 0, 0, 0, 0, 0, 0, 1};
-		AVPacket input = packet;
-		input.opaque_ref = nullptr;
 		if (!side || size < sizeof(id) || std::memcmp(side, id, sizeof(id)) != 0)
-			return avcodec_send_packet(&color, &input); // No mask on this picture.
+			return 0;
 		size -= sizeof(id);
 		if (!size || size > INT_MAX - AV_INPUT_BUFFER_PADDING_SIZE)
 			return AVERROR_INVALIDDATA;
+		data = side + sizeof(id);
+		return static_cast<int>(size);
+	}
+
+	int Vp9Alpha::send(AVCodecContext& color, const AVPacket& packet) const
+	{
+		const uint8_t* data = nullptr;
+		const auto size = payload(packet, data);
+		if (size < 0) return size;
+		AVPacket input = packet;
+		input.opaque_ref = nullptr;
+		if (!size)
+			return avcodec_send_packet(&color, &input);
 
 		// Let libavcodec pair the compressed mask with the corresponding picture
 		// through frame threading, EAGAIN, preroll and drain. Never mutate a
@@ -78,7 +89,7 @@ namespace ffmpeg
 		input.opaque_ref = av_buffer_allocz(size + AV_INPUT_BUFFER_PADDING_SIZE);
 		if (!input.opaque_ref)
 			return AVERROR(ENOMEM);
-		std::memcpy(input.opaque_ref->data, side + sizeof(id), size);
+		std::memcpy(input.opaque_ref->data, data, size);
 		const int status = avcodec_send_packet(&color, &input);
 		av_buffer_unref(&input.opaque_ref);
 		return status;

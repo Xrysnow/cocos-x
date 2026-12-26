@@ -46,8 +46,11 @@ if(ANDROID)
     target_sources(${COCOS_CORE_LIB} PRIVATE
         video/android/AhbFrame.cpp
         video/android/AhbFrame.h
+        video/android/AhbShader.h
         video/android/AhbVulkan.cpp
         video/android/AhbVulkan.h
+        video/android/Vp9Surfaces.cpp
+        video/android/Vp9Surfaces.h
         video/android/AndroidAv1.cpp
         video/android/AndroidAv1.h
         video/android/VideoUpload.cpp
@@ -56,6 +59,7 @@ if(ANDROID)
     set_source_files_properties(
         video/android/AhbFrame.cpp
         video/android/AhbVulkan.cpp
+        video/android/Vp9Surfaces.cpp
         video/android/AndroidAv1.cpp
         video/android/VideoUpload.cpp
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)

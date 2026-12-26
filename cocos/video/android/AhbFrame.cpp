@@ -1,4 +1,5 @@
 #include "AhbFrame.h"
+#include "Vp9Surfaces.h"
 #include "video/VideoCommon.h"
 #include "platform/android/jni/JniHelper.h"
 #include <android/hardware_buffer.h>
@@ -144,7 +145,17 @@ namespace video::ahb
 		reader.capacity = queueDepth(params.width, params.height, reader.requestedDepth);
 		if (!reader.capacity)
 			return false;
-		if (make(params.width, params.height, AIMAGE_FORMAT_PRIVATE, AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE,
+		// The second VP9 Surface must support the same queue depth even
+		// when the player explicitly overrides the resolution-based default.
+		if (params.codec_id == AV_CODEC_ID_VP9)
+			context->extra_hw_frames = reader.capacity;
+		uint64_t usage = AHARDWAREBUFFER_USAGE_GPU_SAMPLED_IMAGE;
+		// Sample-only VP9 buffers on the K50 lose the bottom-right tile
+		// at 3840x2160, including on opaque streams. Request a layout
+		// compatible with video consumers. No encoder or CPU mapping is used.
+		if (params.codec_id == AV_CODEC_ID_VP9)
+			usage |= AHARDWAREBUFFER_USAGE_VIDEO_ENCODE;
+		if (make(params.width, params.height, AIMAGE_FORMAT_PRIVATE, usage,
 			reader.capacity + 6, &reader.handle) != AMEDIA_OK)
 			return false;
 
@@ -179,7 +190,7 @@ namespace video::ahb
 		return true;
 	}
 
-	Acquire tryAcquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,
+	static Acquire acquirePlane(const std::shared_ptr<Reader>& reader, AVFrame& frame,
 		AVRational timeBase, const std::atomic<bool>& stop, std::shared_ptr<Image>& result)
 	{
 		// One Surface release per frame. An AV worker can continue feeding PCM
@@ -268,8 +279,32 @@ namespace video::ahb
 		result->left = crop.left;
 		result->top = crop.top;
 		result->format = desc.format;
+		if (!reader->warmed)
+			VINFO("Surface %dx%d: AHB %ux%u, format=%u, stride=%u, usage=%llx",
+				frame.width, frame.height, desc.width, desc.height, desc.format, desc.stride,
+				(unsigned long long)desc.usage);
 		reader->warmed = true;
 		reader->outstanding = false;
+		return Acquire::Ready;
+	}
+
+	Acquire tryAcquire(const std::shared_ptr<Reader>& reader, AVFrame& frame,
+		AVRational timeBase, const std::atomic<bool>& stop, std::shared_ptr<Image>& result)
+	{
+		const auto* mask = Vp9Surfaces::mask(frame);
+		const auto color = result && result->buffer ? Acquire::Ready :
+			acquirePlane(reader, frame, timeBase, stop, result);
+		if (!mask || color == Acquire::Failed) return color;
+		const auto alpha = result->mask && result->mask->buffer ? Acquire::Ready :
+			acquirePlane(mask->reader, *mask->frame, timeBase, stop, result->mask);
+		if (alpha == Acquire::Failed) return alpha;
+		if (alpha == Acquire::Waiting || color == Acquire::Waiting) return Acquire::Waiting;
+		// One Sprite UV rectangle must address exactly the same visible grid.
+		auto& plane = *result->mask;
+		if (plane.timestamp != result->timestamp || plane.width != result->width ||
+			plane.height != result->height || plane.left != result->left || plane.top != result->top)
+			return Acquire::Failed;
+		plane.coverage = true;
 		return Acquire::Ready;
 	}
 

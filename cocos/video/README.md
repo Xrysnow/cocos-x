@@ -118,6 +118,17 @@ imports the physical extent. Sprite texture coordinates cover the visible
 rectangle. Freeing a queue slot releases its image reference immediately.
 The current texture and submitted draws retain their own references.
 
+For transparent VP9 on Android, AUTO feeds two MediaCodec decoders and
+matches each WebM block to its color and mask outputs by timestamp. The
+second Surface opens on the first mask. Both ImageReaders use PRIVATE
+buffers with GPU sampling and video encode usage. The latter selects a
+layout that preserves the bottom-right tile on the Redmi K50 at 4K.
+The player does not encode frames. The Vulkan Sprite uses two immutable
+samplers. The mask's identity conversion supplies full-range luma as
+straight alpha, with no CPU readback. Missing masks select the opaque
+shader. If the second decoder or the paired output fails, AUTO can
+recover through software. Synchronous reads use software for tagged VP9.
+
 On Windows, AUTO requests D3D11VA for both silent and audio-enabled
 asynchronous Sprites. The supported inputs are H.264 8-bit and HEVC, VP9
 or AV1 8/10-bit 4:2:0. The driver must accept the actual stream. On the
@@ -150,7 +161,7 @@ and the normal RGBA queue budget. A subsequent decode or presentation
 failure requests software recovery. The bundled Windows build has no
 AV1 software decoder and can return an error in that case.
 For tagged VP9, SOFTWARE uses the bundled VP9 decoder for both pictures.
-Outside Windows and Linux, tagged VP9 uses software decoding even in AUTO.
+Outside Windows, Linux and Android Vulkan, tagged VP9 uses software decoding even in AUTO.
 
 On Windows, `hardwareVideo` and synchronous `isVideoDecoderHardware()`
 refer to the current picture. The player validates its D3D11 format,

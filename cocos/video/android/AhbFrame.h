@@ -32,6 +32,8 @@ namespace video::ahb
 	struct Image final
 	{
 		std::shared_ptr<Reader> reader;
+		std::shared_ptr<Image> mask;
+		bool coverage = false;
 		AImage* image = nullptr;
 		AHardwareBuffer* buffer = nullptr; // borrowed until AImage_delete
 		std::shared_ptr<PoolState> pool;

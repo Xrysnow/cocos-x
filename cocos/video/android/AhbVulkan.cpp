@@ -97,7 +97,9 @@ struct Allocation
 			return false;
 		// The external format supplies component mapping and chroma locations.
 		// Use the same matrix and range as CPU conversion, including defaults.
-		switch (source->color.matrix)
+		if (source->coverage)
+			f.suggestedYcbcrModel = VK_SAMPLER_YCBCR_MODEL_CONVERSION_RGB_IDENTITY;
+		else switch (source->color.matrix)
 		{
 		case AVCOL_SPC_BT470BG:
 		case AVCOL_SPC_SMPTE170M:
@@ -112,7 +114,7 @@ struct Allocation
 		default:
 			return false;
 		}
-		f.suggestedYcbcrRange = source->color.range == AVCOL_RANGE_JPEG ?
+		f.suggestedYcbcrRange = source->coverage || source->color.range == AVCOL_RANGE_JPEG ?
 			VK_SAMPLER_YCBCR_RANGE_ITU_FULL : VK_SAMPLER_YCBCR_RANGE_ITU_NARROW;
 		for (const auto& entry : formats)
 			if (entry->matches(f)) conversion = entry;
@@ -162,6 +164,7 @@ struct Imported
 {
 	Picture source;
 	std::shared_ptr<Allocation> allocation;
+	std::shared_ptr<Allocation> mask;
 };
 using Frame = std::shared_ptr<Imported>;
 
@@ -209,27 +212,30 @@ struct Prepared
 {
 	std::weak_ptr<video::ahb::Image> source;
 	std::shared_ptr<Allocation> allocation;
+	std::shared_ptr<Allocation> mask;
 };
 std::vector<Prepared> prepared;
 
 void stage(const Picture& picture)
 {
 	auto allocation = importBuffer(picture);
-	if (!allocation)
+	auto mask = picture->mask ? importBuffer(picture->mask) : nullptr;
+	if (!allocation || (picture->mask && !mask))
 	{
+		CC_LOG_ERROR("Failed to import Android video %s", allocation ? "mask" : "color");
 		picture->importFailed = true;
 		return;
 	}
-	prepared.push_back({picture, std::move(allocation)});
+	prepared.push_back({picture, std::move(allocation), std::move(mask)});
 }
 
-std::shared_ptr<Allocation> takePrepared(const Picture& picture)
+Prepared takePrepared(const Picture& picture)
 {
 	const auto it = std::find_if(prepared.begin(), prepared.end(), [&](const Prepared& item) {
 		return item.source.lock() == picture;
 	});
 	if (it == prepared.end()) return {};
-	auto allocation = std::move(it->allocation);
+	auto allocation = std::move(*it);
 	prepared.erase(it);
 	return allocation;
 }
@@ -242,6 +248,8 @@ struct Variant
 {
 	ConstPtr<CCVKGPUPipelineState> original;
 	std::shared_ptr<Conversion> conversion;
+	std::shared_ptr<Conversion> alpha;
+	uint32_t maskSlot = UINT32_MAX;
 	uint32_t setIndex = 0, slot = 0;
 	VkDescriptorSetLayout setLayout{};
 	VkPipelineLayout layout{};
@@ -252,10 +260,11 @@ struct Variant
 		if (layout) vkDestroyPipelineLayout(device, layout, nullptr);
 		if (setLayout) vkDestroyDescriptorSetLayout(device, setLayout, nullptr);
 	}
-	bool init(const CCVKGPUPipelineState* pso, std::shared_ptr<Conversion> format, uint32_t index, uint32_t element)
+	bool init(const CCVKGPUPipelineState* pso, const Frame& frame, uint32_t index, uint32_t element)
 	{
 		original = pso;
-		conversion = std::move(format);
+		conversion = frame->allocation->conversion;
+		if (frame->mask) alpha = frame->mask->conversion;
 		setIndex = index;
 		slot = element;
 		const auto& sets = pso->gpuPipelineLayout->setLayouts;
@@ -264,7 +273,13 @@ struct Variant
 		bool found = false;
 		for (auto& binding : bindings)
 		{
-			if (position == slot && binding.descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
+			if (alpha && binding.binding == 3 && binding.descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
+				binding.descriptorCount == 1)
+			{
+				binding.pImmutableSamplers = &alpha->sampler;
+				maskSlot = position;
+			}
+			else if (position == slot && binding.descriptorType == VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER &&
 				binding.descriptorCount == 1)
 			{
 				binding.pImmutableSamplers = &conversion->sampler;
@@ -272,7 +287,7 @@ struct Variant
 			}
 			position += binding.descriptorCount;
 		}
-		if (!found) return false;
+		if (!found || (alpha && maskSlot == UINT32_MAX)) return false;
 		VkDescriptorSetLayoutCreateInfo desc{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
 		desc.bindingCount = bindings.size();
 		desc.pBindings = bindings.data();
@@ -332,6 +347,9 @@ struct Draw
 		const auto& bindings = original->gpuLayout->vkBindings;
 		const auto& infos = original->instances[backBuffer].descriptorInfos;
 		VkDescriptorImageInfo video{variant->conversion->sampler, frame->allocation->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
+		VkDescriptorImageInfo mask{};
+		if (variant->alpha)
+			mask = {variant->alpha->sampler, frame->mask->view, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL};
 		std::vector<VkWriteDescriptorSet> writes;
 		uint32_t pos = 0;
 		for (const auto& binding : bindings)
@@ -346,6 +364,8 @@ struct Draw
 				dst.descriptorCount = 1;
 				if (pos == variant->slot)
 					dst.pImageInfo = &video;
+				else if (pos == variant->maskSlot)
+					dst.pImageInfo = &mask;
 				else if (binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER ||
 					binding.descriptorType == VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC)
 					dst.pBufferInfo = &infos[pos].buffer;
@@ -428,7 +448,7 @@ void prepareBindings(const Frame& currentFrame, const std::shared_ptr<Variant>& 
 				if (bindings->find(layout, original, i)) continue;
 				auto draw = std::make_shared<Draw>();
 				draw->variant = layout;
-				draw->frame = std::make_shared<Imported>(Imported{source, item.allocation});
+				draw->frame = std::make_shared<Imported>(Imported{source, item.allocation, {}});
 				if (!draw->allocate(&original) || !draw->write(&original, i)) return;
 				draw->frame.reset();
 				bindings->entries.push_back({original.instances[i].descriptorInfos[1 - slot].buffer, draw});
@@ -502,12 +522,14 @@ void update(const CCVKTexture* token, Picture frame)
 	// The normal cache can miss after eviction or an epoch change.
 	// A staged import is valid for this exact, still-acquired image.
 	auto staged = takePrepared(frame);
-	value->allocation = staged ? cachedBuffer(frame) : importBuffer(frame);
-	if (staged && frame->pool->draining)
-		value->allocation = staged;
+	value->allocation = staged.allocation ? cachedBuffer(frame) : importBuffer(frame);
+	if (staged.allocation && frame->pool->draining)
+		value->allocation = staged.allocation;
 	if (!value->allocation)
-		value->allocation = std::move(staged);
-	if (!value->allocation)
+		value->allocation = std::move(staged.allocation);
+	if (frame->mask)
+		value->mask = staged.mask ? std::move(staged.mask) : importBuffer(frame->mask);
+	if (!value->allocation || (frame->mask && !value->mask))
 	{
 		frame->pool->failed = true;
 		CC_LOG_ERROR("Could not import Android video image");
@@ -537,6 +559,7 @@ Binding bind(VkCommandBuffer cmd, const CCVKGPUPipelineState* pipeline,
 			for (const auto& variant : variants)
 			{
 				if (variant->original.get() == pipeline && variant->conversion == frame->allocation->conversion &&
+					variant->alpha == (frame->mask ? frame->mask->conversion : nullptr) &&
 					variant->setIndex == i && variant->slot == j)
 				{
 					layout = variant;
@@ -546,7 +569,7 @@ Binding bind(VkCommandBuffer cmd, const CCVKGPUPipelineState* pipeline,
 			if (!layout)
 			{
 				layout = std::make_shared<Variant>();
-				if (!layout->init(pipeline, frame->allocation->conversion, i, j))
+				if (!layout->init(pipeline, frame, i, j))
 				{
 					if (!frame->source->pool->failed.exchange(true))
 						CC_LOG_ERROR("Could not create video Sprite pipeline");
@@ -645,12 +668,11 @@ void prepareSubmit(CCVKDevice* owner, uint32_t family)
 	}
 	if (recording.draws.empty()) return;
 	std::vector<VkImageMemoryBarrier> barriers;
-	for (const auto& draw : recording.draws)
-	{
-		if (std::any_of(barriers.begin(), barriers.end(), [&](const auto& b) { return b.image == draw->frame->allocation->image; }))
-			continue;
+	const auto acquire = [&](VkImage image) {
+		if (std::any_of(barriers.begin(), barriers.end(), [&](const auto& b) { return b.image == image; }))
+			return;
 		VkImageMemoryBarrier b{VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER};
-		b.image = draw->frame->allocation->image;
+		b.image = image;
 		b.subresourceRange = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
 		b.srcQueueFamilyIndex = VK_QUEUE_FAMILY_FOREIGN_EXT;
 		b.dstQueueFamilyIndex = family;
@@ -658,6 +680,11 @@ void prepareSubmit(CCVKDevice* owner, uint32_t family)
 		b.newLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
 		b.dstAccessMask = VK_ACCESS_SHADER_READ_BIT;
 		barriers.push_back(b);
+	};
+	for (const auto& draw : recording.draws)
+	{
+		acquire(draw->frame->allocation->image);
+		if (draw->frame->mask) acquire(draw->frame->mask->image);
 	}
 	// Record outside the render pass in the engine's existing early/late
 	// command buffers. No new submit, queue idle or per-frame fence wait.

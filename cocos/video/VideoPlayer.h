@@ -96,6 +96,7 @@ namespace video
 		bool nativeBinding = false;
 #if defined(__ANDROID__)
 		cc::Rect androidUV{0, 0, 1, 1};
+		bool androidAlpha = false;
 #endif
 		std::function<void()> videoEndCallback;
 	};
