@@ -58,7 +58,7 @@ int Application::run()
         return 0;
     }
 
-    std::chrono::steady_clock::time_point lastTime{};
+    using Clock = std::chrono::steady_clock;
 
     auto director = Director::getInstance();
     auto renderView   = director->getRenderView();
@@ -66,21 +66,24 @@ int Application::run()
     // Retain renderView to avoid renderView being released in the while loop
     renderView->retain();
 
+    auto deadline = Clock::now();
     while (!renderView->windowShouldClose())
     {
-        lastTime = std::chrono::steady_clock::now();
-
         director->mainLoop();
         renderView->pollEvents();
 
-        auto interval = std::chrono::steady_clock::now() - lastTime;
-        if (interval < _animationInterval)
+        // Anchor to the schedule so normal wake-up latency does not accumulate
+        // against an independent clock (for example, the audio device).
+        const auto now = Clock::now();
+        deadline += _animationInterval;
+        if (deadline > now)
         {
-            auto waitDuration = _animationInterval - interval;
-            std::this_thread::sleep_for(waitDuration);
+            std::this_thread::sleep_until(deadline);
         }
         else
         {
+            // Do not replay missed ticks after a stall or an uncapped interval.
+            deadline = now;
             std::this_thread::yield();
         }
     }
