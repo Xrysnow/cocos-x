@@ -130,6 +130,10 @@ struct VideoAVDecoder::Impl
 		if (!candidate)
 			return false;
 		candidate->pkt_timebase = video.stream->time_base;
+		video.io.configure(*candidate, *video.stream);
+#if defined(_WIN32)
+		reader->vp9Alpha = ffmpeg::Vp9Alpha::tagged(*video.stream);
+#endif
 		if (avcodec_parameters_to_context(candidate, parameters) < 0 ||
 			!native::configure(*reader, candidate, *parameters) || avcodec_open2(candidate, codec, nullptr) < 0)
 		{
@@ -176,12 +180,14 @@ struct VideoAVDecoder::Impl
 			return fail(failure, "codec", "Invalid stream time base");
 #if CC_VIDEO_NATIVE_OUTPUT
 		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video &&
+			ffmpeg::Vp9Alpha::allowHardware(*track.stream) &&
 			openNativeVideo(options->hardwareQueueDepth))
 			return true;
 #elif CC_VIDEO_LINUX_READBACK
-		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video && track.frame)
+		if (options && options->decodePolicy == DecodePolicy::Auto && &track == &video && track.frame &&
+			ffmpeg::Vp9Alpha::allowHardware(*track.stream))
 		{
-			track.codec = ffmpeg::VideoDecoder::openHardwareContext(*track.stream);
+			track.codec = ffmpeg::VideoDecoder::openHardwareContext(*track.stream, track.io);
 			if (track.codec)
 				return true;
 		}
@@ -194,6 +200,7 @@ struct VideoAVDecoder::Impl
 		if (result >= 0)
 		{
 			track.codec->pkt_timebase = track.stream->time_base;
+			track.io.configure(*track.codec, *track.stream);
 			result = track.io.open(track.codec, codec, *track.stream);
 		}
 		if (result < 0)
@@ -362,6 +369,7 @@ struct VideoAVDecoder::Impl
 		int status = avcodec_parameters_to_context(software, parameters);
 		software->pkt_timebase = video.stream->time_base;
 		software->thread_count = 6;
+		video.io.configure(*software, *video.stream);
 		if (status >= 0)
 			status = video.io.open(software, codec, *video.stream);
 		if (status < 0)
@@ -581,6 +589,10 @@ struct VideoAVDecoder::Impl
 			resident += buffer->size;
 			return true;
 		};
+		if (const auto* mask = ffmpeg::Vp9Alpha::mask(*frame))
+			for (const auto* buffer : mask->buf)
+				if (!account(buffer))
+					return fail(AsyncVideoError::FrameBudget, "video", "Pending alpha buffers exceed 64 MiB");
 		for (const auto* buffer : frame->buf)
 			if (!account(buffer))
 				return fail(AsyncVideoError::FrameBudget, "video", "Pending raw video buffers exceed 64 MiB");
@@ -1031,16 +1043,17 @@ struct VideoAVDecoder::Impl
 		int64_t position;
 		if (!checkedSubtract(absolute, requiredPreroll, position))
 			position = std::numeric_limits<int64_t>::min() + 1;
-		if (origin < 0 && position <= origin)
+		const bool vp9Alpha = ffmpeg::Vp9Alpha::tagged(*video.stream);
+		if ((origin < 0 || vp9Alpha) && position <= origin)
 			return rewindInput();
 		// Do not clamp this to the common origin: MOV/AAC may carry a negative
 		// priming packet even when both stream start_time values are zero.
 		// At the origin seek on audio to retain the priming packet. Further in,
-		// an audio seek can leave a flushed AV1 Surface decoder with dependent
-		// packets. Seek to a video keyframe at or before the preroll instead.
+		// an audio seek can leave a flushed AV1 Surface decoder or the two
+		// VP9 decoders without references. Anchor preroll on the video track.
 		const auto* seekStream = enableAudio ? audio.stream : nullptr;
-		const bool videoAnchor = seekStream && position > origin && nativeOutput &&
-			video.stream->codecpar->codec_id == AV_CODEC_ID_AV1;
+		const bool videoAnchor = position > origin && (vp9Alpha ||
+			(seekStream && nativeOutput && video.stream->codecpar->codec_id == AV_CODEC_ID_AV1));
 		if (videoAnchor)
 			seekStream = video.stream;
 		const auto seekBase = seekStream ? seekStream->time_base : microBase;

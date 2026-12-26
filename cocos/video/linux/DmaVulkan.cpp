@@ -2,6 +2,7 @@
 #if CC_VIDEO_DMABUF
 #include "DmaFrame.h"
 #include "video/VideoCommon.h"
+#include "video/ffmpeg/Vp9Alpha.h"
 #include "gfx-vulkan/VKDevice.h"
 #include "gfx-vulkan/VKTexture.h"
 #include "gfx-agent/DeviceAgent.h"
@@ -135,7 +136,7 @@ namespace video::native
 			}
 		};
 
-		Plane planes[2];
+		Plane planes[3]; // Y, UV and the optional VP9 mask's Y
 		VkDevice device = active;
 
 		void release()
@@ -192,8 +193,10 @@ namespace video::native
 		return active && hw && hw->type == AV_HWDEVICE_TYPE_VAAPI;
 	}
 
-	std::shared_ptr<Image> importFrame(const AVCodecContext& codec, const AVFrame& frame,
-		const AVCodecParameters& stream)
+	// A direct DRM mapping synchronizes the VA surface without mapping its
+	// pixels to the CPU. Retain both mappings until the last draw retires.
+	static const AVDRMFrameDescriptor* exportFrame(const AVCodecContext& codec, const AVFrame& frame,
+		bool tenBit, std::shared_ptr<AVFrame>& mapping)
 	{
 		if (frame.format != AV_PIX_FMT_VAAPI || !frame.hw_frames_ctx || !codec.hw_device_ctx ||
 			frame.width <= 0 || frame.height <= 0 || (frame.flags & AV_FRAME_FLAG_CORRUPT) ||
@@ -201,44 +204,62 @@ namespace video::native
 			return {};
 		const auto* pool = reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data);
 		if (!pool || !pool->device_ref || pool->device_ref->data != codec.hw_device_ctx->data ||
-			pool->format != frame.format || (pool->sw_format != AV_PIX_FMT_NV12 && pool->sw_format != AV_PIX_FMT_P010LE))
+			pool->format != frame.format || pool->sw_format != (tenBit ? AV_PIX_FMT_P010LE : AV_PIX_FMT_NV12))
 			return {};
-		const auto color = VideoColor::fromStream(stream).resolve(frame);
-		if (color.matrix != AVCOL_SPC_BT709 && color.matrix != AVCOL_SPC_BT470BG &&
-			color.matrix != AVCOL_SPC_SMPTE170M) return {};
-
-		// A read mapping synchronizes the VA surface before export. FFmpeg
-		// keeps the surface and original descriptors alive until unmap.
-		auto picture = std::make_shared<Image>();
-		picture->color = color;
-		picture->tenBit = pool->sw_format == AV_PIX_FMT_P010LE;
-		picture->mapping.reset(av_frame_alloc(), [](AVFrame* p) { av_frame_free(&p); });
-		auto* mapped = picture->mapping.get();
+		mapping.reset(av_frame_alloc(), [](AVFrame* p) { av_frame_free(&p); });
+		auto* mapped = mapping.get();
 		if (!mapped) return {};
 		mapped->format = AV_PIX_FMT_DRM_PRIME;
 		if (av_hwframe_map(mapped, &frame, AV_HWFRAME_MAP_READ | AV_HWFRAME_MAP_DIRECT) < 0 ||
 			mapped->format != AV_PIX_FMT_DRM_PRIME || !mapped->data[0]) return {};
 		const auto& desc = *reinterpret_cast<const AVDRMFrameDescriptor*>(mapped->data[0]);
 		if (desc.nb_layers != 2 || desc.nb_objects < 1 || desc.nb_objects > AV_DRM_MAX_PLANES ||
-			desc.layers[0].format != (picture->tenBit ? MKTAG('R','1','6',' ') : MKTAG('R','8',' ',' ')) ||
-			desc.layers[1].format != (picture->tenBit ? MKTAG('G','R','3','2') : MKTAG('G','R','8','8')))
+			desc.layers[0].format != (tenBit ? MKTAG('R','1','6',' ') : MKTAG('R','8',' ',' ')) ||
+			desc.layers[1].format != (tenBit ? MKTAG('G','R','3','2') : MKTAG('G','R','8','8')))
 			return {};
+		return &desc;
+	}
+
+	std::shared_ptr<Image> importFrame(const AVCodecContext& codec, const AVFrame& frame,
+		const AVCodecParameters& stream)
+	{
+		const auto color = VideoColor::fromStream(stream).resolve(frame);
+		if (color.matrix != AVCOL_SPC_BT709 && color.matrix != AVCOL_SPC_BT470BG &&
+			color.matrix != AVCOL_SPC_SMPTE170M) return {};
+		const auto* pool = frame.hw_frames_ctx ?
+			reinterpret_cast<const AVHWFramesContext*>(frame.hw_frames_ctx->data) : nullptr;
+		if (!pool) return {};
+		auto picture = std::make_shared<Image>();
+		picture->color = color;
+		picture->tenBit = pool->sw_format == AV_PIX_FMT_P010LE;
+		const auto* main = exportFrame(codec, frame, picture->tenBit, picture->mapping);
+		if (!main) return {};
+		const AVDRMFrameDescriptor* alpha = nullptr;
+		if (const auto* mask = ffmpeg::Vp9Alpha::mask(frame))
+		{
+			if (mask->width != frame.width || mask->height != frame.height) return {};
+			alpha = exportFrame(codec, *mask, false, picture->alphaMapping);
+			if (!alpha) return {}; // retry the complete picture through readback
+		}
 
 		std::lock_guard lock(registry);
 		if (!active) return {};
 		retire();
 		auto surface = std::make_shared<Surface>();
-		for (int i = 0; i < 2; ++i)
+		for (int i = 0; i < (alpha ? 3 : 2); ++i)
 		{
-			const auto& layer = desc.layers[i];
+			const auto& desc = i == 2 ? *alpha : *main;
+			const int chroma = i == 1;
+			const bool wide = i != 2 && picture->tenBit;
+			const auto& layer = desc.layers[chroma];
 			const auto& plane = layer.planes[0];
 			if (layer.nb_planes != 1 || plane.object_index < 0 || plane.object_index >= desc.nb_objects)
 				return {};
-			const auto format = i ? (picture->tenBit ? VK_FORMAT_R16G16_UNORM : VK_FORMAT_R8G8_UNORM)
-				: (picture->tenBit ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM);
-			const uint32_t width = (static_cast<uint32_t>(frame.width) + i) >> i;
-			const uint32_t height = (static_cast<uint32_t>(frame.height) + i) >> i;
-			if (plane.pitch < static_cast<ptrdiff_t>(width) * (1 + i) * (picture->tenBit ? 2 : 1) ||
+			const auto format = chroma ? (wide ? VK_FORMAT_R16G16_UNORM : VK_FORMAT_R8G8_UNORM)
+				: (wide ? VK_FORMAT_R16_UNORM : VK_FORMAT_R8_UNORM);
+			const uint32_t width = (static_cast<uint32_t>(frame.width) + chroma) >> chroma;
+			const uint32_t height = (static_cast<uint32_t>(frame.height) + chroma) >> chroma;
+			if (plane.pitch < static_cast<ptrdiff_t>(width) * (1 + chroma) * (wide ? 2 : 1) ||
 				!surface->planes[i].create(format, width, height, desc.objects[plane.object_index], plane))
 				return {};
 		}
@@ -255,39 +276,43 @@ namespace video::native
 		bindings.erase(it);
 	}
 
-	static void render(gfx::CCVKTexture* y, gfx::CCVKTexture* uv, const std::shared_ptr<Image>& image)
+	static void render(gfx::CCVKTexture* y, gfx::CCVKTexture* uv, gfx::CCVKTexture* alpha,
+		const std::shared_ptr<Image>& image)
 	{
 		auto& surface = *image->surface;
-		if (!surface.planes[0].view || !surface.planes[1].view) return;
-		for (int i = 0; i < 2; ++i)
+		if (!surface.planes[0].view || !surface.planes[1].view || (alpha && !surface.planes[2].view)) return;
+		gfx::CCVKTexture* targets[] = {y, uv, alpha};
+		for (int i = 0; i < (alpha ? 3 : 2); ++i)
 		{
 			auto& p = surface.planes[i];
-			auto* target = i ? uv : y;
+			auto* target = targets[i];
 			target->adoptVideoImage(p.image, p.view);
 			p.view = {}; // the view now belongs to the GFX recycler
 			bindings.emplace(target->gpuTexture(), Binding{image, p.image});
 		}
 	}
 
-	bool publish(backend::TextureBackend* y, backend::TextureBackend* uv, const std::shared_ptr<Image>& picture)
+	bool publish(backend::TextureBackend* y, backend::TextureBackend* uv,
+		const std::shared_ptr<Image>& picture, backend::TextureBackend* alpha)
 	{
-		if (!y || !uv || !picture || !picture->surface) return false;
+		if (!y || !uv || !picture || !picture->surface || bool(picture->alphaMapping) != bool(alpha)) return false;
 		const auto token = [](backend::TextureBackend* texture) -> gfx::CCVKTexture* {
 			const auto* key = static_cast<backend::Texture2DGFX*>(texture)->prepareForUpload();
 			return key ? static_cast<gfx::CCVKTexture*>(const_cast<gfx::Texture*>(key->getRaw())) : nullptr;
 		};
 		auto* luma = token(y);
 		auto* chroma = token(uv);
-		if (!luma || !chroma) return false;
+		auto* mask = alpha ? token(alpha) : nullptr;
+		if (!luma || !chroma || (alpha && !mask)) return false;
 		if (auto* agent = gfx::DeviceAgent::getInstance())
 		{
-			ENQUEUE_MESSAGE_3(agent->getMessageQueue(), PublishDmaFrame,
-				first, luma, second, chroma, source, picture, {
-					render(first, second, source);
+			ENQUEUE_MESSAGE_4(agent->getMessageQueue(), PublishDmaFrame,
+				first, luma, second, chroma, third, mask, source, picture, {
+					render(first, second, third, source);
 				});
 		}
 		else
-			render(luma, chroma, picture);
+			render(luma, chroma, mask, picture);
 		return true;
 	}
 

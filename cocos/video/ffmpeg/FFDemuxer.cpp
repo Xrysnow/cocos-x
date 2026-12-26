@@ -314,9 +314,14 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 	switch (stream->codecpar->codec_type)
 	{
 	case AVMEDIA_TYPE_VIDEO:
+	{
+		const bool hardware = Vp9Alpha::allowHardware(*stream);
 #if CC_VIDEO_NATIVE_OUTPUT
-		if (const auto* name = nativeOutput ? video::native::decoderName(*stream->codecpar) : nullptr)
+		if (const auto* name = hardware && nativeOutput ? video::native::decoderName(*stream->codecpar) : nullptr)
 		{
+#if defined(_WIN32)
+			nativeOutput->vp9Alpha = Vp9Alpha::tagged(*stream);
+#endif
 			auto decoder = VideoDecoder::createByName(name);
 			if (decoder && video::native::configure(*nativeOutput, decoder->getCodecContext(), *stream->codecpar))
 			{
@@ -328,7 +333,7 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 		}
 		nativeOutput.reset();
 #endif
-		if (!allowHardware)
+		if (!hardware || !allowHardware)
 		{
 			if (const auto* codec = softwareVideoCodec(codecID))
 				if (auto decoder = VideoDecoder::createByName(codec->name))
@@ -353,6 +358,7 @@ InputStream* Demuxer::getOrCreateInputStream(int streamIndex)
 			}
 		}
 		break;
+	}
 	case AVMEDIA_TYPE_AUDIO:
 		if (auto decoder = AudioDecoder::createById(codecID))
 		{

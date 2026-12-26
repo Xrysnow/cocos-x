@@ -38,6 +38,7 @@ bool InputStream::init(Decoder* decoder, AVFormatContext* format, AVStream* stre
 
 	codecContext->pkt_timebase = stream->time_base;
 	configureCodecContext();
+	io.configure(*codecContext, *stream);
 
 	if (!(useHardware ? decoder->open() : io.open(*decoder, *stream)))
 	{

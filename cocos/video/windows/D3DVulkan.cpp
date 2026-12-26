@@ -2,6 +2,8 @@
 #include "D3DVulkan.h"
 
 #if defined(CC_USE_VULKAN)
+#include "D3DAlpha.h"
+#include "video/ffmpeg/Vp9Alpha.h"
 #include "gfx-vulkan/VKDevice.h"
 #include "gfx-vulkan/VKTexture.h"
 #include "gfx-agent/DeviceAgent.h"
@@ -33,6 +35,7 @@ namespace video::d3d
 		ComPtr<ID3D11VideoProcessor> processor;
 		ComPtr<ID3D11Texture2D> output;
 		ComPtr<ID3D11VideoProcessorOutputView> target;
+		std::unique_ptr<AlphaPass> alpha;
 		ComPtr<IDXGIKeyedMutex> mutex;
 		uint64_t key = 0;
 		VkDevice device{};
@@ -52,7 +55,7 @@ namespace video::d3d
 
 		~Surface() { release(); }
 
-		bool create(const AVD3D11VADeviceContext& ctx, UINT w, UINT h, DXGI_FORMAT source)
+		bool create(const AVD3D11VADeviceContext& ctx, UINT w, UINT h, DXGI_FORMAT source, bool hasAlpha)
 		{
 			D3D11_VIDEO_PROCESSOR_CONTENT_DESC content{};
 			content.InputFrameFormat = D3D11_VIDEO_FRAME_FORMAT_PROGRESSIVE;
@@ -83,8 +86,13 @@ namespace video::d3d
 			ComPtr<IDXGIResource1> resource;
 			HANDLE handle{};
 			if (FAILED(ctx.device->CreateTexture2D(&desc, nullptr, &output)) ||
-				FAILED(video->CreateVideoProcessorOutputView(output.Get(), formats.Get(), &out, &target)) ||
-				FAILED(output.As(&mutex)) || FAILED(output.As(&resource)) ||
+				FAILED(video->CreateVideoProcessorOutputView(output.Get(), formats.Get(), &out, &target))) return false;
+			if (hasAlpha)
+			{
+				alpha = std::make_unique<AlphaPass>();
+				if (!alpha->create(ctx.device, output.Get(), w, h)) return false;
+			}
+			if (FAILED(output.As(&mutex)) || FAILED(output.As(&resource)) ||
 				FAILED(resource->CreateSharedHandle(nullptr, DXGI_SHARED_RESOURCE_READ | DXGI_SHARED_RESOURCE_WRITE,
 					nullptr, &handle))) return false;
 			const bool result = importTexture(handle, w, h);
@@ -166,12 +174,15 @@ namespace video::d3d
 			D3D11_VIDEO_PROCESSOR_STREAM stream{};
 			stream.Enable = TRUE;
 			stream.pInputSurface = input.Get();
-			const auto result = video->VideoProcessorBlt(vp, target.Get(), 0, 1, &stream);
+			bool ok = SUCCEEDED(video->VideoProcessorBlt(vp, target.Get(), 0, 1, &stream));
+			// Missing WebM masks keep the opaque fill from this frame's blit.
+			if (const auto* mask = ffmpeg::Vp9Alpha::mask(frame); ok && mask)
+				ok = alpha && alpha->draw(ctx.device_context, *mask);
 			ctx.device_context->Flush();
 			ctx.unlock(ctx.lock_ctx);
 			if (mutex->ReleaseSync(key + 1) != S_OK) return false;
 			++key;
-			return SUCCEEDED(result);
+			return ok;
 		}
 	};
 
@@ -228,7 +239,7 @@ namespace video::d3d
 		surfaces.clear();
 	}
 
-	std::shared_ptr<Surface> createSurface(const AVBufferRef* device, int width, int height, bool tenBit)
+	std::shared_ptr<Surface> createSurface(const AVBufferRef* device, int width, int height, bool tenBit, bool alpha)
 	{
 		const auto* hw = reinterpret_cast<const AVHWDeviceContext*>(device->data);
 		const auto& ctx = *static_cast<AVD3D11VADeviceContext*>(hw->hwctx);
@@ -242,7 +253,7 @@ namespace video::d3d
 		retire();
 		auto surface = std::make_shared<Surface>();
 		surface->device = active;
-		if (!surface->create(ctx, width, height, tenBit ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12)) return {};
+		if (!surface->create(ctx, width, height, tenBit ? DXGI_FORMAT_P010 : DXGI_FORMAT_NV12, alpha)) return {};
 		return surfaces.emplace_back(std::move(surface));
 	}
 
@@ -351,7 +362,7 @@ namespace video::d3d
 #else
 namespace video::d3d
 {
-	std::shared_ptr<Surface> createSurface(const AVBufferRef*, int, int, bool) { return {}; }
+	std::shared_ptr<Surface> createSurface(const AVBufferRef*, int, int, bool, bool) { return {}; }
 	bool publish(cc::backend::TextureBackend*, const std::shared_ptr<Image>&) { return false; }
 }
 #endif

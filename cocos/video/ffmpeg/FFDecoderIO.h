@@ -1,6 +1,7 @@
 #pragma once
 #include "FFCodec.h"
 #include "FFHardware.h"
+#include "Vp9Alpha.h"
 #if CC_VIDEO_LINUX_READBACK
 #include "FFPointer.h"
 #endif
@@ -54,6 +55,11 @@ namespace ffmpeg
 	class DecoderIO final
 	{
 	public:
+		void configure(AVCodecContext& context, const AVStream& stream)
+		{
+			alpha.configure(context, stream);
+		}
+
 		bool open(Decoder& decoder, [[maybe_unused]] const AVStream& stream)
 		{
 #if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
@@ -89,6 +95,8 @@ namespace ffmpeg
 			if (av1)
 				return av1->send(packet);
 #endif
+			if (packet && alpha.enabled())
+				return alpha.send(*context, *packet);
 			return avcodec_send_packet(context, packet);
 		}
 
@@ -102,7 +110,10 @@ namespace ffmpeg
 			if (av1)
 				return av1->receive(frame);
 #endif
-			return avcodec_receive_frame(context, frame);
+			const int result = avcodec_receive_frame(context, frame);
+			if (result >= 0 && alpha.enabled())
+				return alpha.attach(*context, *frame);
+			return result;
 		}
 
 #if CC_VIDEO_LINUX_READBACK
@@ -139,10 +150,12 @@ namespace ffmpeg
 			if (av1)
 				return av1->flush();
 #endif
+			alpha.flush();
 			avcodec_flush_buffers(context);
 		}
 
 	private:
+		Vp9Alpha alpha;
 #if CC_VIDEO_LINUX_READBACK && defined(CC_VIDEO_DAV1D)
 		static bool useDav1d(const AVCodec* codec)
 		{

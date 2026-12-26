@@ -48,5 +48,7 @@ namespace video
 		};
 		Settings settings{};
 		SwsContext* context = nullptr;
+		SwsContext* alphaScale = nullptr;
+		AVFrame* scaledAlpha = nullptr;
 	};
 }

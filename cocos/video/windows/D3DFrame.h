@@ -27,6 +27,7 @@ namespace video::d3d
 		~Reader();
 		AVBufferRef* device = nullptr;
 		std::shared_ptr<Surface> surface;
+		bool vp9Alpha = false;
 		VideoConverter converter;
 		VideoColor color;
 		std::atomic<bool> failed{false};

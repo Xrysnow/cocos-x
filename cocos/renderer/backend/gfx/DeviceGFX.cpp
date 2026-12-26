@@ -546,6 +546,13 @@ void DeviceGFX::initBuiltinShaderInfo()
         .uniform("u_coeff", Type::FLOAT4)
         .texture()
         .texture("u_texture1", Type::SAMPLER2D, 3);
+    helper.set(video::vt::alphaFragment())
+        .name("video420_alpha_frag")
+        .uniform("u_range", Type::FLOAT4)
+        .uniform("u_coeff", Type::FLOAT4)
+        .texture()
+        .texture("u_texture1", Type::SAMPLER2D, 3)
+        .texture("u_mask", Type::SAMPLER2D, 4);
 #endif
     helper.set(positionTextureColorAlphaTest_frag)
         .name("positionTextureColorAlphaTest_frag")

@@ -12,6 +12,7 @@ namespace video::native
 	{
 		std::shared_ptr<Surface> surface;
 		std::shared_ptr<AVFrame> mapping;
+		std::shared_ptr<AVFrame> alphaMapping;
 		VideoColor color;
 		bool tenBit = false;
 	};
@@ -20,5 +21,5 @@ namespace video::native
 	std::shared_ptr<Image> importFrame(const AVCodecContext& codec, const AVFrame& frame,
 		const AVCodecParameters& stream);
 	bool publish(cc::backend::TextureBackend* y, cc::backend::TextureBackend* uv,
-		const std::shared_ptr<Image>& image);
+		const std::shared_ptr<Image>& image, cc::backend::TextureBackend* alpha = nullptr);
 }

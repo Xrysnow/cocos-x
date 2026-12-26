@@ -2,14 +2,16 @@
 # FFmpeg uses the C runtime errno value in these translation units.
 if(WIN32)
     target_sources(${COCOS_CORE_LIB} PRIVATE
+        video/windows/D3DAlpha.cpp
+        video/windows/D3DAlpha.h
         video/windows/D3DFrame.cpp
         video/windows/D3DFrame.h
         video/windows/D3DVulkan.cpp
         video/windows/D3DVulkan.h
     )
     target_link_libraries(${COCOS_CORE_LIB} PRIVATE d3d11 dxgi dxguid)
-    set_source_files_properties(video/ffmpeg/FFDemuxer.cpp video/ffmpeg/FFInputStream.cpp
-        video/VideoAVDecoder.cpp video/windows/D3DFrame.cpp video/windows/D3DVulkan.cpp
+    set_source_files_properties(video/ffmpeg/FFDemuxer.cpp video/ffmpeg/FFInputStream.cpp video/ffmpeg/Vp9Alpha.cpp
+        video/VideoAVDecoder.cpp video/windows/D3DAlpha.cpp video/windows/D3DFrame.cpp video/windows/D3DVulkan.cpp
         PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
 endif()
 
@@ -77,6 +79,8 @@ target_sources(${COCOS_CORE_LIB} PRIVATE
     video/ffmpeg/FFInputStream.cpp
     video/ffmpeg/FFInputStream.h
     video/ffmpeg/FFPointer.h
+    video/ffmpeg/Vp9Alpha.cpp
+    video/ffmpeg/Vp9Alpha.h
     video/VideoColor.cpp
     video/VideoColor.h
     video/VideoCommon.cpp

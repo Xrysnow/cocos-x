@@ -5,7 +5,7 @@ struct AVBufferRef;
 namespace video::d3d
 {
 	struct Surface;
-	std::shared_ptr<Surface> createSurface(const AVBufferRef* device, int width, int height, bool tenBit);
+	std::shared_ptr<Surface> createSurface(const AVBufferRef* device, int width, int height, bool tenBit, bool alpha);
 }
 
 #if defined(CC_USE_VULKAN)

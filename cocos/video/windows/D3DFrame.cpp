@@ -120,7 +120,7 @@ namespace video::d3d
 			params.color_trc != AVCOL_TRC_SMPTE2084 && params.color_trc != AVCOL_TRC_ARIB_STD_B67 &&
 			(params.field_order == AV_FIELD_UNKNOWN || params.field_order == AV_FIELD_PROGRESSIVE))
 			reader.surface = createSurface(reader.device, params.width, params.height,
-				params.format == AV_PIX_FMT_YUV420P10LE || params.format == AV_PIX_FMT_P010LE);
+				params.format == AV_PIX_FMT_YUV420P10LE || params.format == AV_PIX_FMT_P010LE, reader.vp9Alpha);
 		// FFmpeg already reserves working pictures. At 8192 square, adding five
 		// P010 slices to HEVC's default pool exceeds a 4 GiB array.
 		if (reader.surface && reader.depth > 2) codec->extra_hw_frames = reader.depth - 2;

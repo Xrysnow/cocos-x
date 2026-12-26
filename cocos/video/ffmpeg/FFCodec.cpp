@@ -2,7 +2,7 @@
 #if defined(_WIN32)
 #include "video/windows/D3DFrame.h"
 #endif
-#include "FFHardware.h"
+#include "FFDecoderIO.h"
 #include <unordered_set>
 
 using namespace std;
@@ -250,12 +250,13 @@ bool VideoDecoder::open()
 	return Decoder::open();
 }
 
-AVCodecContext* VideoDecoder::openHardwareContext(const AVStream& stream)
+AVCodecContext* VideoDecoder::openHardwareContext(const AVStream& stream, DecoderIO& io)
 {
 	auto decoder = createById(stream.codecpar->codec_id);
 	if (!decoder || avcodec_parameters_to_context(decoder->codecContext, stream.codecpar) < 0)
 		return nullptr;
 	decoder->codecContext->pkt_timebase = stream.time_base;
+	io.configure(*decoder->codecContext, stream);
 	if (!decoder->openHardware())
 		return nullptr;
 	auto* context = decoder->codecContext;

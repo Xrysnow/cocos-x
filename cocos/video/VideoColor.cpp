@@ -1,6 +1,10 @@
 #include "VideoColor.h"
 #include "VideoCommon.h"
 #include "NativeOutput.h"
+#include "ffmpeg/Vp9Alpha.h"
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
+#include "ffmpeg/FFPointer.h"
+#endif
 extern "C"
 {
 #if CC_VIDEO_LINUX_READBACK
@@ -118,6 +122,9 @@ namespace video
 	{
 		sws_freeContext(context);
 		context = nullptr;
+		sws_freeContext(alphaScale);
+		alphaScale = nullptr;
+		av_frame_free(&scaledAlpha);
 	}
 
 	bool VideoConverter::convert(const AVFrame& frame, const AVCodecParameters& stream,
@@ -159,10 +166,57 @@ namespace video
 			settings = next;
 		}
 #if CC_VIDEO_LINUX_READBACK && LIBSWSCALE_VERSION_MAJOR >= 10
-		if (readback && context->threads > 1 && frame.buf[0] && strides[0] / 4 >= width &&
+		if (readback && !frame.opaque_ref && context->threads > 1 && frame.buf[0] && strides[0] / 4 >= width &&
 			convertReadback(context, frame, data[0], strides[0]))
 			return true;
 #endif
-		return sws_scale(context, frame.data, frame.linesize, 0, frame.height, data, strides) == height;
+		if (sws_scale(context, frame.data, frame.linesize, 0, frame.height, data, strides) != height)
+			return false;
+		const auto* mask = ffmpeg::Vp9Alpha::mask(frame);
+		if (!mask || format != AV_PIX_FMT_RGBA)
+			return true;
+#if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
+		// Synchronous reads and non-shared hardware paths still require CPU pixels.
+		ffmpeg::frame_ptr cpuMask;
+		if (mask->format == AV_PIX_FMT_D3D11 || mask->format == AV_PIX_FMT_VAAPI)
+		{
+			cpuMask = ffmpeg::newFramePtr();
+			if (!cpuMask || av_hwframe_transfer_data(cpuMask.get(), mask, 0) < 0 ||
+				cpuMask->format != AV_PIX_FMT_NV12 || cpuMask->width != frame.width ||
+				cpuMask->height != frame.height || !cpuMask->data[0] || cpuMask->linesize[0] < frame.width)
+				return false;
+			mask = cpuMask.get();
+		}
+#endif
+		// Alpha is full-range coverage, independent of the color matrix and range.
+		// Only a synchronous decoder with an explicit target size needs resampling.
+		if (width != mask->width || height != mask->height)
+		{
+			if (!alphaScale)
+				alphaScale = sws_getContext(mask->width, mask->height, AV_PIX_FMT_GRAY8,
+					width, height, AV_PIX_FMT_GRAY8, flags, nullptr, nullptr, nullptr);
+			if (!alphaScale || (!scaledAlpha && !(scaledAlpha = av_frame_alloc())))
+				return false;
+			if (!scaledAlpha->buf[0])
+			{
+				scaledAlpha->format = AV_PIX_FMT_GRAY8;
+				scaledAlpha->width = width;
+				scaledAlpha->height = height;
+				if (av_frame_get_buffer(scaledAlpha, 0) < 0)
+					return false;
+			}
+			if (sws_scale(alphaScale, mask->data, mask->linesize, 0, mask->height,
+				scaledAlpha->data, scaledAlpha->linesize) != height)
+				return false;
+			mask = scaledAlpha;
+		}
+		for (int y = 0; y < height; ++y)
+		{
+			const auto* src = mask->data[0] + static_cast<ptrdiff_t>(y) * mask->linesize[0];
+			auto* dst = data[0] + static_cast<ptrdiff_t>(y) * strides[0];
+			for (int x = 0; x < width; ++x)
+				dst[4 * x + 3] = src[x];
+		}
+		return true;
 	}
 }

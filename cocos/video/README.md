@@ -124,16 +124,33 @@ or AV1 8/10-bit 4:2:0. The driver must accept the actual stream. On the
 Radeon 1002:13c0, H.264 with both dimensions above 4080 bypasses D3D11VA
 because the decoder can return corrupt output without reporting an error.
 
-For progressive SDR BT.601/709 on Vulkan, the D3D11 video processor reads
-the decoder array slice and writes one shared RGBA texture per player.
-The Sprite samples that allocation directly. This avoids CPU readback,
+For VP9 WebM with `alpha_mode=1`, the player decodes the VP9 mask in
+`BlockAdditional` (ID 1) alongside its color picture. It copies the 8-bit
+mask luma directly to straight RGBA alpha. Missing masks leave the picture
+opaque. A malformed ID 1 payload or a size mismatch is a decode error.
+Seeking flushes both decoders. With audio, the worker seeks to a video
+keyframe for preroll or reopens the stream at the beginning.
+`saveCurrentFrame` preserves alpha in PNG files.
+
+On Windows, asynchronous AUTO decodes both pictures on the same D3D11VA
+device when supported. For progressive SDR BT.601/709 on Vulkan, the D3D11
+video processor reads the decoder array slice and writes one shared RGBA
+texture per player.
+For transparent VP9 the renderer also copies the mask slice into a reusable
+NV12 texture on the GPU. A pixel shader loads its R8 luma view at integer
+coordinates and writes only alpha, under the same keyed mutex as the color
+blit. The FFmpeg frame retains both slices until those commands are issued.
+The Sprite samples the shared RGBA texture directly. This avoids CPU readback,
 swscale and a texture upload. The GPU still converts YUV to RGBA.
 Both devices must have the same LUID and the Vulkan driver must support
-Win32 external memory and keyed mutexes. If sharing is unavailable at
-open, including on GLES3, the worker uses D3D11VA with CPU readback
+Win32 external memory and keyed mutexes. If sharing or the required alpha
+pass is unavailable at open (including GLES3, missing system D3DCompiler
+or unsupported NV12 views), the worker uses D3D11VA with CPU readback
 and the normal RGBA queue budget. A subsequent decode or presentation
 failure requests software recovery. The bundled Windows build has no
 AV1 software decoder and can return an error in that case.
+For tagged VP9, SOFTWARE uses the bundled VP9 decoder for both pictures.
+Outside Windows and Linux, tagged VP9 uses software decoding even in AUTO.
 
 On Windows, `hardwareVideo` and synchronous `isVideoDecoderHardware()`
 refer to the current picture. The player validates its D3D11 format,
@@ -142,7 +159,7 @@ synchronous path always returns CPU pixels and preserves this information
 across readback. The flag is false before delivery, while seeking, after
 close and on failure. For direct output also check that
 `hardwareQueueCapacity > 0`. Use SOFTWARE if you need CPU pixels for
-`saveCurrentFrame` or a custom material.
+`saveCurrentFrame` or a custom material, including for transparent VP9.
 
 On Linux, AUTO can use VA-API for silent and audio-enabled Sprites. With
 Vulkan 1.1 or newer and support for DMA-BUF, external memory file
@@ -151,6 +168,14 @@ player tries to import the two planes of an uncropped NV12 or P010 frame.
 The Sprite samples the planes directly and applies the BT.601 or BT.709
 matrix and frame range. The decoder surface stays alive until the GPU
 finishes using it. This path does not provide HDR tone mapping.
+
+For transparent VP9, the second decoder shares the color decoder's VA-API
+device. The player exports both surfaces as DRM PRIME frames and imports
+the mask's NV12 luma as a third R8 texture. The fragment shader samples it
+at the same integer coordinates as color luma, without a range conversion.
+Both surfaces stay on the GPU. Pictures without a mask use the two-plane
+shader. If either export or import fails, the readback path converts the
+color and copies the matching mask into the same RGBA frame.
 
 If a plane cannot be imported, the worker keeps queued pictures, retries
 the pending frame through CPU readback and uses the RGBA queue for the
