@@ -3,11 +3,17 @@
 #include "platform/PlatformConfig.h"
 #include <algorithm>
 
-// Linux delivers ordinary CPU pictures, even when decoding on a device.
+// Linux always keeps a CPU readback path for unsupported devices and layouts.
 #if CC_TARGET_PLATFORM == CC_PLATFORM_LINUX && CC_ENABLE_VIDEO_TEXTURE && !defined(__OHOS__)
 #define CC_VIDEO_LINUX_READBACK 1
 #else
 #define CC_VIDEO_LINUX_READBACK 0
+#endif
+
+#if CC_VIDEO_LINUX_READBACK && defined(CC_USE_VULKAN)
+#define CC_VIDEO_DMABUF 1
+#else
+#define CC_VIDEO_DMABUF 0
 #endif
 
 #if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE

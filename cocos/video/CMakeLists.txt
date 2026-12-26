@@ -24,6 +24,12 @@ if(APPLE)
 endif()
 
 if(LINUX)
+    target_sources(${COCOS_CORE_LIB} PRIVATE
+        video/linux/DmaFrame.h
+        video/linux/DmaVulkan.h
+        video/linux/DmaVulkan.cpp
+    )
+    set_source_files_properties(video/linux/DmaVulkan.cpp PROPERTIES SKIP_PRECOMPILE_HEADERS ON)
     option(CC_VIDEO_DAV1D "Linux software AV1 fallback for FFmpeg lite" OFF)
     if(CC_VIDEO_DAV1D)
         find_package(PkgConfig REQUIRED)

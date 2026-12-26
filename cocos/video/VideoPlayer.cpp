@@ -1,5 +1,5 @@
 ﻿#include "VideoPlayer.h"
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 #include "apple/VTShader.h"
 #include "renderer/ccShaders.h"
 #include "renderer/backend/ProgramState.h"
@@ -339,7 +339,7 @@ bool Player::presentFrame(const uint8_t* pixels)
 {
 	const auto decoder = getDecoder();
 	const auto size = getFrameSize();
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 	if (!decoder)
 	{
 		if (const auto image = playback->nativeImage())
@@ -358,7 +358,7 @@ bool Player::presentFrame(const uint8_t* pixels)
 				desc.width = desc.height = 1;
 				cc::IntrusivePtr uv{device->newTexture(desc), cc::adopt_ref};
 				// Until both views exist leave the current Sprite and program intact.
-				if (!uv || !vt::publish(next->getBackendTexture(), uv.get(), image)) return false;
+				if (!uv || !native::publish(next->getBackendTexture(), uv.get(), image)) return false;
 				chroma = std::move(uv);
 				setTexture(next.get());
 				setTextureRect(cc::Rect(cc::Vec2::ZERO, next->getContentSize()));
@@ -368,7 +368,7 @@ bool Player::presentFrame(const uint8_t* pixels)
 				if (!setProgramState(std::move(state))) return false;
 				_programState->setTexture(_programState->getUniformLocation("u_texture1"), 1, chroma.get());
 			}
-			else if (!vt::publish(_texture->getBackendTexture(), chroma.get(), image)) return false;
+			else if (!native::publish(_texture->getBackendTexture(), chroma.get(), image)) return false;
 			const bool full = image->color.range == AVCOL_RANGE_JPEG;
 			// P010 stores ten significant bits in the high bits of a 16-bit UNorm.
 			const float unit = image->tenBit ? 65535.f / 64.f : 255.f;

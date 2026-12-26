@@ -138,7 +138,11 @@ int InputStream::receiveFrames(bool& received, bool oneFrame)
 {
 	while (true)
 	{
+#if CC_VIDEO_DMABUF
+		const auto result = deferReadback ? io.receiveRaw(codecContext, frame) : io.receive(codecContext, frame);
+#else
 		const auto result = io.receive(codecContext, frame);
+#endif
 		if (result < 0)
 		{
 			if (result != AVERROR(EAGAIN) && result != AVERROR_EOF)
@@ -149,7 +153,11 @@ int InputStream::receiveFrames(bool& received, bool oneFrame)
 		received = true;
 		if (!receiver)
 			continue;
+#if CC_VIDEO_DMABUF
+		auto output = deferReadback ? frame : prepareFrame();
+#else
 		auto output = prepareFrame();
+#endif
 		if (!output)
 			return AVERROR_EXTERNAL;
 		if (!output->sample_aspect_ratio.num)

@@ -30,8 +30,8 @@ codecs, hardware helpers and frame queues live in `video/ffmpeg/`.
 `video/android/` contains the AHardwareBuffer, Vulkan upload and Android AV1
 paths. `video/apple/` contains VideoToolbox frame handling and the Metal
 sprite shader. `video/windows/` contains D3D11VA frame validation, CPU
-readback and Vulkan sharing. `VideoCommon.h` provides logging and FFmpeg
-compatibility.
+readback and Vulkan sharing. `video/linux/` imports VA-API surfaces into
+Vulkan through DMA-BUF. `VideoCommon.h` provides logging and FFmpeg compatibility.
 
 `VideoPlayback` owns the decoder, playback state, and media time. It
 accepts caller-provided ticks and reports frames, end of stream, and
@@ -144,6 +144,22 @@ close and on failure. For direct output also check that
 `hardwareQueueCapacity > 0`. Use SOFTWARE if you need CPU pixels for
 `saveCurrentFrame` or a custom material.
 
+On Linux, AUTO can use VA-API for silent and audio-enabled Sprites. With
+Vulkan 1.1 or newer and support for DMA-BUF, external memory file
+descriptors, DRM format modifiers and foreign queues, the asynchronous
+player tries to import the two planes of an uncropped NV12 or P010 frame.
+The Sprite samples the planes directly and applies the BT.601 or BT.709
+matrix and frame range. The decoder surface stays alive until the GPU
+finishes using it. This path does not provide HDR tone mapping.
+
+If a plane cannot be imported, the worker keeps queued pictures, retries
+the pending frame through CPU readback and uses the RGBA queue for the
+rest of the session. The synchronous decoder always returns CPU pixels.
+`hardwareVideo` describes the displayed frame, including hardware frames
+read back to the CPU. Check `hardwareQueueCapacity` for the active delivery
+path. Select SOFTWARE for frame export or a custom material. Linux builds
+can enable `CC_VIDEO_DAV1D` for AV1 software fallback with libdav1d.
+
 On Apple Metal, AUTO requests VideoToolbox for H.264, HEVC, VP9 and AV1
 through the bundled FFmpeg decoder. Both silent and audio-enabled async
 Sprites accept fixed, even dimensions with no crop, SDR BT.601 or BT.709
@@ -196,14 +212,15 @@ picture area, rounds up and clamps to 2–18 slots. For 3840×2160 this gives
 five slots. For macOS VP9 up to 8192 × 4608 pixels in area, automatic
 sizing reserves at least three slots so the worker can prepare a second
 picture while the current one is visible. Explicit depths override the
-automatic resolution budget on all three platforms. A depth of
+automatic resolution budget on all supported platforms. A depth of
 18 gives one current picture and up to 17 ready pictures even at 4K.
 The caller must allow for the native images, decoder and in-flight draws.
 Device allocation or decoder setup can still fail.
 
-`hardwareQueueCapacity` reports the effective slot count on Android and Windows
-Vulkan and on Apple Metal direct output. It is zero before the queue opens, on software playback
-or fallback, after closing, and on other platforms. `bufferedFrames`
+`hardwareQueueCapacity` reports the effective slot count for direct output
+on Android, Linux and Windows Vulkan and on Apple Metal. It is zero before
+the queue opens, during CPU readback or software playback, after closing,
+and on other platforms. `bufferedFrames`
 counts ready pictures. The software frame budget remains independent.
 
 During REALTIME playback direct output can select the next picture up to

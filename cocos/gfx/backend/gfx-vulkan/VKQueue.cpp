@@ -31,6 +31,7 @@
 #include "VKCommands.h"
 #include "VKDevice.h"
 #include "VKQueue.h"
+#include "video/linux/DmaVulkan.h"
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
 #include "video/windows/D3DVulkan.h"
 #endif
@@ -69,6 +70,9 @@ void CCVKQueue::submit(CommandBuffer *const *cmdBuffs, uint32_t count) {
     device->gpuBarrierManager()->update(device->gpuTransportHub());
 #endif
     device->gpuBufferHub()->flush(device->gpuTransportHub());
+#if CC_VIDEO_DMABUF
+    video::native::prepareSubmit(device, _gpuQueue->queueFamilyIndex);
+#endif
 
 #if defined(__ANDROID__) && defined(CC_USE_VULKAN) && CC_ENABLE_VIDEO_TEXTURE
     videoSprite::prepareSubmit(device, _gpuQueue->queueFamilyIndex);

@@ -41,6 +41,9 @@ namespace video
 		bool hasHardwareDecoder() const;
 #if CC_VIDEO_LINUX_READBACK
 		bool deliveredHardware() const;
+#if CC_VIDEO_DMABUF
+		std::shared_ptr<native::Image> shareVideo();
+#endif
 #endif
 #if defined(_WIN32)
 		bool usesHardwareReadback() const;

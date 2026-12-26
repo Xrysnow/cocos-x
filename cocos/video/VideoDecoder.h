@@ -132,6 +132,9 @@ namespace video
 			const PlaybackOptions* asyncOptions = nullptr);
 		int hardwareQueueCapacity() const;
 		bool hasHardwareDecoder() const;
+#if CC_VIDEO_DMABUF
+		std::shared_ptr<native::Image> shareVideo();
+#endif
 #if defined(_WIN32)
 		bool usesHardwareReadback() const;
 #endif

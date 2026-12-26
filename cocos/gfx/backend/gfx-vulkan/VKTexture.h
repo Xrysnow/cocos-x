@@ -25,6 +25,7 @@
 #pragma once
 
 #include "VKStd.h"
+#include "video/NativeOutput.h"
 #include "gfx-base/GFXTexture.h"
 #include "gfx-vulkan/VKGPUObjects.h"
 
@@ -35,7 +36,7 @@ class CC_VULKAN_API CCVKTexture final : public Texture {
 public:
     CCVKTexture();
     ~CCVKTexture() override;
-#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
     void adoptVideoImage(VkImage image, VkImageView view);
 #endif
 

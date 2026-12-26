@@ -30,6 +30,10 @@ struct Decoder::FFmpegState
 	uint8_t* sws_pointers[4] = { nullptr };
 	int sws_linesizes[4] = { 0 };
 	ffmpeg::frame_ptr pendingFrame;
+#if CC_VIDEO_DMABUF
+	int sharedSlots = 0;
+	ffmpeg::DecoderIO readback;
+#endif
 #if defined(_WIN32) || CC_VIDEO_LINUX_READBACK
 	bool deliveredHardware = false;
 #endif
@@ -127,6 +131,11 @@ bool Decoder::openInput(io::StreamPtr source, const char* name, bool decodeAudio
 	ffmpegState->pCodecV = videoDecoder->getCodec();
 	rawWidth = codec->width;
 	rawHeight = codec->height;
+#if CC_VIDEO_DMABUF
+	ffmpegState->sharedSlots = asyncOptions && native::canShare(*codec) ?
+		nativeQueueDepth(rawWidth, rawHeight, asyncOptions->hardwareQueueDepth) : 0;
+	ffmpegState->demuxer->getInputStream(idxVideo)->deferReadback = ffmpegState->sharedSlots != 0;
+#endif
 	timeBaseV = videoStream->time_base;
 	if (timeBaseV.num <= 0 || timeBaseV.den <= 0)
 	{
@@ -287,6 +296,14 @@ Decoder::ReadResult Decoder::convertPendingFrame(uint8_t* const* data, const int
 {
 	const auto frame = ffmpegState->pendingFrame.get();
 	const auto* stream = ffmpegState->demuxer->getAVFormatContext()->streams[idxVideo];
+#if CC_VIDEO_DMABUF
+	if (frame->format == AV_PIX_FMT_VAAPI && ffmpegState->readback.mapForConversion(
+		ffmpegState->demuxer->getDecoder(idxVideo)->getCodecContext(), frame) < 0)
+	{
+		readError = true;
+		return ReadResult::Error;
+	}
+#endif
 	if (!ffmpegState->converter.convert(*frame, *stream->codecpar,
 		static_cast<int>(targetSize.width), static_cast<int>(targetSize.height),
 		swsFormat, SWS_FAST_BILINEAR, data, stride))
@@ -307,8 +324,23 @@ bool Decoder::hasHardwareDecoder() const
 #endif
 }
 
+#if CC_VIDEO_DMABUF
+std::shared_ptr<native::Image> Decoder::shareVideo()
+{
+	auto* input = ffmpegState->demuxer->getInputStream(idxVideo);
+	auto image = native::importFrame(*input->getDecoder()->getCodecContext(), *ffmpegState->pendingFrame,
+		*input->getStream()->codecpar);
+	if (image)
+		consumePendingFrame();
+	return image;
+}
+#endif
+
 int Decoder::hardwareQueueCapacity() const
 {
+#if CC_VIDEO_DMABUF
+	if (hasHardwareDecoder()) return ffmpegState->sharedSlots;
+#endif
 	return ffmpegState->demuxer ? native::queueCapacity(ffmpegState->demuxer->nativeOutput) : 0;
 }
 

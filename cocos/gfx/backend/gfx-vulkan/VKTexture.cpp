@@ -26,6 +26,7 @@
 #include "video/android/AhbVulkan.h"
 #endif
 #include "VKTexture.h"
+#include "video/linux/DmaVulkan.h"
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
 #include "video/windows/D3DVulkan.h"
 #endif
@@ -117,7 +118,7 @@ void CCVKTexture::doDestroy() {
     _gpuTextureView = nullptr;
 }
 
-#if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 void CCVKTexture::adoptVideoImage(VkImage image, VkImageView view) {
     IntrusivePtr<CCVKGPUTextureView> previous = _gpuTextureView;
     createTexture(_info.width, _info.height, _size, false);
@@ -168,6 +169,9 @@ void CCVKGPUTexture::shutdown() {
     device->gpuBarrierManager()->cancel(this);
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
     if (hasFlag(flags, TextureFlagBit::EXTERNAL_NORMAL)) video::d3d::forget(this);
+#endif
+#if CC_VIDEO_DMABUF
+    if (hasFlag(flags, TextureFlagBit::EXTERNAL_NORMAL)) video::native::forget(this);
 #endif
     if (retirementSignal) {
         // All uses of this texture already passed their submission fence. A

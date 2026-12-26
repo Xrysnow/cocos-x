@@ -28,6 +28,9 @@ namespace ffmpeg
 		AVStream* getStream() const { return stream; }
 
 		bool decodePacket(AVPacket* pkt);
+#if CC_VIDEO_DMABUF
+		bool deferReadback = false;
+#endif
 	protected:
 		int receiveFrames(bool& received, bool oneFrame = false);
 		virtual AVFrame* prepareFrame();

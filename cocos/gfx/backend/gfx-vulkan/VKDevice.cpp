@@ -27,6 +27,7 @@
 #include "video/android/VideoUpload.h"
 #endif
 #include "VKDevice.h"
+#include "video/linux/DmaVulkan.h"
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
 #include "video/windows/D3DVulkan.h"
 #endif
@@ -232,6 +233,21 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
         requestedExtensions.push_back(VK_KHR_WIN32_KEYED_MUTEX_EXTENSION_NAME);
     }
 #endif
+#if CC_VIDEO_DMABUF
+    const char *dmaExtensions[] = {
+        VK_KHR_EXTERNAL_MEMORY_FD_EXTENSION_NAME,
+        VK_EXT_EXTERNAL_MEMORY_DMA_BUF_EXTENSION_NAME,
+        VK_EXT_IMAGE_DRM_FORMAT_MODIFIER_EXTENSION_NAME,
+        VK_EXT_QUEUE_FAMILY_FOREIGN_EXTENSION_NAME
+    };
+    const bool dmaSharing = _gpuDevice->minorVersion >= 1 &&
+        std::all_of(std::begin(dmaExtensions), std::end(dmaExtensions), [&](const auto *name) {
+            return isExtensionSupported(name, _gpuDevice->extensions);
+        });
+    if (dmaSharing) {
+        for (const char *name : dmaExtensions) requestedExtensions.push_back(name);
+    }
+#endif
     // just filter out the unsupported layers & extensions
     for (const char *layer : requestedLayers) {
         if (isLayerSupported(layer, _gpuDevice->layers)) {
@@ -289,6 +305,11 @@ bool CCVKDevice::doInit(const DeviceInfo & /*info*/) {
     }
 
     volkLoadDevice(_gpuDevice->vkDevice);
+#if CC_VIDEO_DMABUF
+    if (dmaSharing && vkGetMemoryFdPropertiesKHR && vkGetPhysicalDeviceImageFormatProperties2 &&
+        vkGetPhysicalDeviceFormatProperties2)
+        video::native::initialize(_gpuContext->physicalDevice, _gpuDevice->vkDevice);
+#endif
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
     if (videoSharing && vkGetMemoryWin32HandlePropertiesKHR)
         video::d3d::initialize(_gpuContext->physicalDevice, _gpuDevice->vkDevice);
@@ -592,6 +613,9 @@ void CCVKDevice::doDestroy() {
 #endif
 #if defined(_WIN32) && CC_ENABLE_VIDEO_TEXTURE
     video::d3d::shutdown();
+#endif
+#if CC_VIDEO_DMABUF
+    video::native::shutdown();
 #endif
     // Join the reader while its device and VMA allocations are still valid.
     _screenCapture.reset();

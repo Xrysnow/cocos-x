@@ -19,7 +19,7 @@ namespace video
 	{
 		PlayMode mode = PlayMode::STEP;
 		bool audioEnabled = false;
-		// Auto can use native images on Android, Apple and Windows for the standard Sprite.
+		// Auto can use native images on Android, Apple, Linux and Windows for the standard Sprite.
 		// Select Software for screenshots, custom materials or reusable RGBA.
 		DecodePolicy decodePolicy = DecodePolicy::Auto;
 		// Creation-only slots including the current picture. Zero selects each

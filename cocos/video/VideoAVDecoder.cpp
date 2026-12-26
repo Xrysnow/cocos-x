@@ -245,6 +245,10 @@ struct VideoAVDecoder::Impl
 			audio.ended = true;
 		metadata.width = video.codec->width;
 		metadata.height = video.codec->height;
+#if CC_VIDEO_DMABUF
+		if (native::canShare(*video.codec))
+			sharedSlots = nativeQueueDepth(metadata.width, metadata.height, options.hardwareQueueDepth);
+#endif
 		const auto rate = av_guess_frame_rate(format, video.stream, nullptr);
 		metadata.frameRate = validTimeBase(rate) ? av_q2d(rate) : 0.0;
 		if (format->duration > 0 && format->duration != AV_NOPTS_VALUE)
@@ -1166,6 +1170,9 @@ struct VideoAVDecoder::Impl
 	std::unique_ptr<ffmpeg::AvioInput> input;
 	AVFormatContext* format = nullptr;
 	const std::atomic<bool>* stop = nullptr;
+#if CC_VIDEO_DMABUF
+	int sharedSlots = 0;
+#endif
 	std::shared_ptr<native::Reader> nativeOutput;
 	std::future<void> retiring;
 	std::shared_ptr<native::Image> image;
@@ -1217,7 +1224,16 @@ bool VideoAVDecoder::deliveredHardware() const
 	return impl->video.ready && impl->video.frame->opaque == &ffmpeg::Hardware::transferred;
 }
 #endif
+#if CC_VIDEO_DMABUF
+std::shared_ptr<native::Image> VideoAVDecoder::shareVideo()
+{
+	auto& track = impl->video;
+	return native::importFrame(*track.codec, *track.frame, *track.stream->codecpar);
+}
+int VideoAVDecoder::hardwareQueueCapacity() const { return impl->sharedSlots; }
+#else
 int VideoAVDecoder::hardwareQueueCapacity() const { return native::queueCapacity(impl->nativeOutput); }
+#endif
 #if defined(_WIN32)
 bool VideoAVDecoder::usesHardwareReadback() const { return d3d::usesReadback(impl->nativeOutput); }
 #endif

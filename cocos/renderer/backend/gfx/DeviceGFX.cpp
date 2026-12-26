@@ -15,6 +15,10 @@
 #include "base/Configuration.h"
 #include "renderer/backend/GraphicsInfo.h"
 #include "renderer/ccShaders.h"
+#include "video/NativeOutput.h"
+#if CC_VIDEO_DMABUF
+#include "video/apple/VTShader.h"
+#endif
 #include "gfx/backend/gfx-agent/DeviceAgent.h"
 #include "gfx/backend/gfx-base/GFXUtil.h"
 #include <algorithm>
@@ -533,6 +537,16 @@ void DeviceGFX::initBuiltinShaderInfo()
         .attr("a_texCoord", VertexFormat::FLOAT2)
         .uniform("u_MVPMatrix", Type::MAT4);
     helper.set(positionTextureColor_frag).name("positionTextureColor_frag").texture();
+#if CC_VIDEO_DMABUF
+    // A built-in sprite vertex shader supplies VSBlock. Register both stages
+    // so that the explicit block list also includes the video color matrix.
+    helper.set(video::vt::fragment)
+        .name("video420_frag")
+        .uniform("u_range", Type::FLOAT4)
+        .uniform("u_coeff", Type::FLOAT4)
+        .texture()
+        .texture("u_texture1", Type::SAMPLER2D, 3);
+#endif
     helper.set(positionTextureColorAlphaTest_frag)
         .name("positionTextureColorAlphaTest_frag")
         .uniform("u_alpha_value", Type::FLOAT)

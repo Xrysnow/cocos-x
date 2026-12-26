@@ -1,6 +1,6 @@
 ﻿#pragma once
 #include "VideoPlayMode.h"
-#include "VideoAsync.h"
+#include "NativeOutput.h"
 #include "2d/Sprite.h"
 #include "io/core/Stream.h"
 #include <cstdint>
@@ -87,7 +87,7 @@ namespace video
 		std::unique_ptr<VideoPlayback> playback;
 		bool autoRemove = false;
 		bool asyncTextureReady = false;
-#if defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE
+#if (defined(__APPLE__) && defined(CC_USE_METAL) && CC_ENABLE_VIDEO_TEXTURE) || CC_VIDEO_DMABUF
 		cc::IntrusivePtr<cc::backend::TextureBackend> chroma;
 #endif
 		bool nativeBinding = false;

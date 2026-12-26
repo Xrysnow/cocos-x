@@ -195,6 +195,23 @@ struct VideoDecodeWorker::State
 		slots = hardwareSlots ? hardwareSlots : software.slots;
 	}
 
+#if CC_VIDEO_DMABUF
+	// Keep already queued surfaces visible. Retry the same pending frame in
+	// the RGBA queue, preserving the VA decoder and the audio timeline.
+	void beginReadback(int slot, const SoftwareQueue& software)
+	{
+		releaseSlot(slot);
+		if (!software.slots)
+		{
+			error = AsyncVideoError::FrameBudget;
+			info.errorStage = "DMA-BUF readback";
+			return;
+		}
+		firstSlot = slots;
+		configureQueue(0, software);
+	}
+#endif
+
 	void beginSoftware(const SoftwareQueue& software)
 	{
 		info.hardwareVideo = false;
@@ -204,7 +221,7 @@ struct VideoDecodeWorker::State
 		info.videoEnded = false;
 		// Use separate slots while direct pictures are still in flight.
 		// Hardware readback already uses the RGBA pool and must reuse it.
-		firstSlot = info.hardwareQueueCapacity ? slots : 0;
+		if (info.hardwareQueueCapacity) firstSlot = slots;
 		configureQueue(0, software);
 	}
 
@@ -644,6 +661,12 @@ VideoDecodeWorker::Read VideoDecodeWorker::take(std::optional<double> deadline, 
 	}
 	if (state->stop)
 		return {ReadStatus::Closed};
+#if CC_VIDEO_DMABUF
+	// A silent player has no audio sink. Pass its scheduler deadline to
+	// the worker even when the RGBA queue is empty after import failure.
+	if (!state->options.audioEnabled && latest && deadline && state->mode == PlayMode::REALTIME)
+		state->info.mediaSeconds = *deadline;
+#endif
 	if (state->ready.empty())
 	{
 		if (state->error != AsyncVideoError::None)
@@ -779,6 +802,9 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 #else
 	const int directSlots = capacity;
 #endif
+#if CC_VIDEO_DMABUF
+	bool sharing = directSlots != 0;
+#endif
 	const size_t width = decoder->rawWidth;
 	const size_t height = decoder->rawHeight;
 	const auto software = softwareQueue(width, height, state.options.softwareQueueDepth);
@@ -865,7 +891,37 @@ void VideoDecodeWorker::runSilent(State& state, StreamPtr source)
 		auto result = decoder->fillPendingFrame();
 		if (result == Decoder::ReadResult::FrameReady && !state.stop)
 		{
-#if CC_VIDEO_NATIVE_OUTPUT
+#if CC_VIDEO_DMABUF
+			if (gpu && !sharing && capacity && decoder->pendingDuration > 0.0 &&
+				duration > decoder->pendingTime + 2 * decoder->pendingDuration)
+			{
+				lock.lock();
+				if (state.generation == generation && state.presentedGeneration == generation &&
+					state.mode == PlayMode::REALTIME && state.playbackActive &&
+					decoder->pendingTime + decoder->pendingDuration < state.info.mediaSeconds)
+				{
+					decoder->consumePendingFrame();
+					state.releaseSlot(slot);
+					++state.info.skippedFrames;
+					continue;
+				}
+				lock.unlock();
+			}
+			if (gpu && sharing)
+			{
+				frame.nativeImage = decoder->shareVideo();
+				if (!frame.nativeImage)
+				{
+					VWARN("DMA-BUF import unavailable, using frame readback");
+					sharing = false;
+					lock.lock();
+					state.beginReadback(slot, software);
+					continue;
+				}
+				frame.hardwareDecoded = true;
+			}
+			else
+#elif CC_VIDEO_NATIVE_OUTPUT
 			if (gpu)
 			{
 				result = decoder->acquireNativeImage(frame.nativeImage, state.stop);
@@ -953,6 +1009,9 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 	const int directSlots = decoder.usesHardwareReadback() ? 0 : capacity;
 #else
 	const int directSlots = capacity;
+#endif
+#if CC_VIDEO_DMABUF
+	bool sharing = directSlots != 0;
 #endif
 	const auto& metadata = decoder.info();
 	const size_t width = static_cast<size_t>(std::max(0, metadata.width));
@@ -1284,7 +1343,7 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 				// With a third slot, tolerate a late tick while the next frame is
 				// queued. A two-slot pool must also budget the pending readback.
 				const auto pending = decoder.video();
-				const double grace = software.slots > 2 ? pending.duration + 0.5 * renderInterval(pending.duration)
+				const double grace = state.slots > 2 ? pending.duration + 0.5 * renderInterval(pending.duration)
 					: 0.5 * pending.duration;
 				catchUp = pending.seconds + grace < mediaSeconds;
 			}
@@ -1308,6 +1367,23 @@ void VideoDecodeWorker::runWithAudio(State& state, StreamPtr source)
 			const auto video = decoder.video();
 			size_t allocated = 0;
 			bool converted;
+#if CC_VIDEO_DMABUF
+			if (gpu && sharing)
+			{
+				frame.nativeImage = decoder.shareVideo();
+				if (!frame.nativeImage)
+				{
+					VWARN("DMA-BUF import unavailable, using frame readback");
+					sharing = false;
+					std::lock_guard lock(state.mutex);
+					state.beginReadback(freeSlot, software);
+					continue;
+				}
+				frame.hardwareDecoded = true;
+				converted = true;
+			}
+			else
+#endif
 			if (gpu && decoder.nativeImage())
 			{
 				frame.nativeImage = decoder.nativeImage();
